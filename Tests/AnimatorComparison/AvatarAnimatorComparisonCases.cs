@@ -267,6 +267,9 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return HandsUnderThumb();
             yield return HandsUnderThumbHalf();
             yield return TreeFallback();
+            yield return DirectFallback("");
+            yield return DirectFallback("Off");
+            yield return DirectFallback("Nested");
             yield return FrozenMuscles();
         }
 
@@ -1321,6 +1324,41 @@ namespace VRVlog.AvatarAnimator.Comparison
             var hand = c.Layer("Tree Hand", mask: Mask(new[] { 7 }));
             c.State(hand, "Thumb", c.Tree("1d", mix, (c.Constant(1, true, (leftThumb, .6)), 0, 1), (c.Constant(1, true), 1, 1)), writeDefaults: false);
             c.Input(.4, mix, .25).Input(.8, go, 1).Input(1.2, mix, .75);
+            return c.Case;
+        }
+
+        // Direct trees whose children write different blend shapes, as
+        // material values are blended: with Write Defaults over a ramp below,
+        // without, and inside a 1D tree inside a direct tree (a brightness
+        // menu: an off clip, or a direct tree of one slider per value). What
+        // a child that does not write a target gives while the weights sum to
+        // under, exactly and over 1, and all 0.
+        static Case DirectFallback(string kind)
+        {
+            var c = new Builder("directFallback" + kind, 3);
+            var w0 = c.Parameter("W0", "float", 1);
+            var w1 = c.Parameter("W1", "float", 1);
+            var mix = c.Parameter("Mix", "float", 1);
+            var one = c.Parameter("One", "float", 1);
+            var a = c.Morph(30);
+            var b = c.Morph(20);
+            if (kind == "Nested")
+            {
+                var sliders = c.Tree("direct", -1, (c.Constant(1, true, (a, 8)), w0, 1), (c.Constant(1, true, (b, 9)), w1, 1));
+                var gate = c.Tree("1d", mix, (c.Constant(1, true, (a, 1), (b, 0)), 0, 1), (sliders, 1, 1));
+                c.State(c.Layer("Nested"), "Tree", c.Tree("direct", -1, (gate, one, 1)));
+            }
+            else
+            {
+                c.State(c.Layer("Bottom"), "Ramp", c.Ramp(1, true, a, 0, 20));
+                c.State(c.Layer("Direct"), "Tree", c.Tree("direct", -1, (c.Constant(1, true, (a, 10)), w0, 1), (c.Constant(1, true, (b, 5)), w1, 1)),
+                    writeDefaults: kind != "Off");
+            }
+            // Without Write Defaults the last frame's value comes back with the
+            // weight of the child that does not write it, so a weight over 1
+            // there grows it past what float holds exactly.
+            c.Input(.5, w0, .5).Input(1, w0, kind == "Off" ? .8 : 2).Input(1, w1, .5).Input(1.5, w0, .3).Input(1.5, w1, .2)
+                .Input(2, w0, 0).Input(2, w1, 0).Input(2.4, w0, 1).Input(2.4, mix, .5).Input(2.7, w1, 1.5);
             return c.Case;
         }
 
