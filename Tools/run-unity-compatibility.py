@@ -131,6 +131,10 @@ BEHAVIOR_CASES = {
         'UnifiedEyesOnDifferentRenderersFormOneBilateralClosure': 1,
         'UnknownClosingNamesExportWithoutBlinkInsteadOfGuessing': 3,
     },
+    'CustomExpressionOverridesTests': {
+        'EachMenuFaceBlocksOnlyThePartsItMoves': 2,
+        'APartWithoutItsPresetsKeepsWhatTheMenuWrote': 1,
+    },
     'ExportFallbackConfirmationTests': {
         'AMaterialWithAMissingShaderIsFoundOnceAndOtherSlotsAreIgnored': 1,
         'ARealExportReportsBlinkAndMaterialFallbacksOnce': 1,
