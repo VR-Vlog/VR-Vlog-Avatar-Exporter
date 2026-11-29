@@ -59,7 +59,7 @@ or Mesh Cutter: `modularAvatarMinimum` (1.12.2) or later, with no upper bound.
 A pre-release `X.Y.Z-pre` counts as its `X.Y.Z`. The freeze reflects MA's
 preview API; a newer MA is tried, and if a type or member the freeze reads is
 missing, the export stops naming the installed version and the checked release
-`modularAvatarReference` (1.18.7). A newer MA that keeps those members but
+`modularAvatarReference` (1.19.1). A newer MA that keeps those members but
 changes what they mean is not caught and can export a different appearance;
 new MA releases are checked when they come out
 (decision record `Documentation~/decisions/2026-11-27-ma-no-upper-bound.md`).
@@ -100,7 +100,10 @@ pre-releases stop.
 MA 1.14.0 and 1.14.1 change an Int or Bool menu parameter to Float in place
 during their own build, and NDMF logs an error for it while the build goes on;
 MA 1.14.2 fixed this. Users on 1.14.0 or 1.14.1 with Int or Bool menu toggles
-should update MA to 1.14.2 or later. Results:
+should update MA to 1.14.2 or later. MA 1.19.1 with NDMF 1.15.1 gives the same
+focused test results and the same exported files as 1.18.7 with 1.14.8, except
+that the FX of avatars with Reactive Components uses MA's new blend tree layers.
+Results:
 [Evidence/ModularAvatarRange](Evidence/ModularAvatarRange/README.md).
 
 ## Supported lilToon versions
