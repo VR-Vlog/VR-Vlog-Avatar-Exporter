@@ -81,7 +81,7 @@ namespace VRVlog.LilToonExporter
                 {
                     if (weight <= 0) continue;
                     var mesh = reader.MeshOf(node);
-                    for (var primitive = 0; primitive < reader.PrimitiveCount(mesh); primitive++)
+                    foreach (var primitive in reader.DistinctPrimitives(mesh))
                         part.Add(mesh, primitive, reader.Lengths(mesh, primitive, index), weight);
                 }
             return part.Close().Moves ? part : null;
@@ -144,7 +144,7 @@ namespace VRVlog.LilToonExporter
                     if (weight <= 0) continue;
                     var mesh = reader.MeshOf(node);
                     if (!limit.TryGetValue(mesh, out var threshold) || threshold <= 0) continue;
-                    for (var primitive = 0; primitive < reader.PrimitiveCount(mesh); primitive++)
+                    foreach (var primitive in reader.DistinctPrimitives(mesh))
                     {
                         if (!largest.TryGetValue((mesh, primitive), out var part)) continue;
                         var lengths = reader.Lengths(mesh, primitive, index);
@@ -164,6 +164,8 @@ namespace VRVlog.LilToonExporter
             readonly GlbDocument glb;
             readonly List<object> nodes, meshes, accessors, views;
             readonly Dictionary<(int, int, int), float[]> cache = new Dictionary<(int, int, int), float[]>();
+            readonly Dictionary<int, float[]> decoded = new Dictionary<int, float[]>();
+            readonly Dictionary<int, List<int>> distinct = new Dictionary<int, List<int>>();
 
             internal MorphReader(GlbDocument glb)
             {
@@ -183,7 +185,24 @@ namespace VRVlog.LilToonExporter
 
             List<object> Primitives(int mesh) => JsonAccess.List((Dictionary<string, object>)meshes[mesh], "primitives") ?? new List<object>();
 
-            internal int PrimitiveCount(int mesh) => Primitives(mesh).Count;
+            // UniVRM gives every primitive of a mesh the same vertex buffer and
+            // the same morph target accessors; such primitives are read once.
+            internal List<int> DistinctPrimitives(int mesh)
+            {
+                if (distinct.TryGetValue(mesh, out var cached)) return cached;
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var result = new List<int>();
+                var primitives = Primitives(mesh);
+                for (var primitive = 0; primitive < primitives.Count; primitive++)
+                {
+                    var value = (Dictionary<string, object>)primitives[primitive];
+                    var key = Convert.ToString(JsonAccess.Object(value, "attributes")?["POSITION"]) + "|" + string.Join(",",
+                        (JsonAccess.List(value, "targets") ?? new List<object>()).Select(target => target is Dictionary<string, object> morph &&
+                            morph.TryGetValue("POSITION", out var position) ? Convert.ToString(position) : "-"));
+                    if (seen.Add(key)) result.Add(primitive);
+                }
+                return distinct[mesh] = result;
+            }
 
             internal float[] Lengths(int mesh, int primitive, int target)
             {
@@ -204,6 +223,12 @@ namespace VRVlog.LilToonExporter
             }
 
             float[] Read(int index)
+            {
+                if (decoded.TryGetValue(index, out var known)) return known;
+                return decoded[index] = Decode(index);
+            }
+
+            float[] Decode(int index)
             {
                 var accessor = (Dictionary<string, object>)accessors[index];
                 if (Convert.ToInt32(accessor["componentType"]) != Float || accessor["type"] as string != "VEC3" ||

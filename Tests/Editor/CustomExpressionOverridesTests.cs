@@ -72,21 +72,24 @@ namespace VRVlog.LilToonExporter.Tests
             var binary = new List<byte>();
             var accessors = new List<object>();
             var views = new List<object>();
-            int View(IEnumerable<byte> bytes)
+            int View(IEnumerable<byte> bytes, long stride = 0)
             {
                 var data = bytes.ToArray();
-                views.Add(new Dictionary<string, object> { ["buffer"] = 0L, ["byteOffset"] = (long)binary.Count, ["byteLength"] = (long)data.Length });
+                var view = new Dictionary<string, object> { ["buffer"] = 0L, ["byteOffset"] = (long)binary.Count, ["byteLength"] = (long)data.Length };
+                if (stride > 0) view["byteStride"] = stride;
+                views.Add(view);
                 binary.AddRange(data);
                 while (binary.Count % 4 != 0) binary.Add(0);
                 return views.Count - 1;
             }
             IEnumerable<byte> Floats(IEnumerable<float> values) => values.SelectMany(BitConverter.GetBytes);
+            // As UniVRM writes them: a strided view, here behind one padding vertex.
             int Dense(float[] lengths)
             {
                 accessors.Add(new Dictionary<string, object>
                 {
-                    ["bufferView"] = (long)View(Floats(lengths.SelectMany(length => new[] { 0f, length, 0f }))),
-                    ["componentType"] = 5126L, ["count"] = (long)lengths.Length, ["type"] = "VEC3"
+                    ["bufferView"] = (long)View(Floats(new[] { 9f, 9f, 9f }.Concat(lengths.SelectMany(length => new[] { 0f, length, 0f }))), 12),
+                    ["byteOffset"] = 12L, ["componentType"] = 5126L, ["count"] = (long)lengths.Length, ["type"] = "VEC3"
                 });
                 return accessors.Count - 1;
             }
@@ -99,7 +102,7 @@ namespace VRVlog.LilToonExporter.Tests
                     ["sparse"] = new Dictionary<string, object>
                     {
                         ["count"] = (long)moved.Length,
-                        ["indices"] = new Dictionary<string, object> { ["bufferView"] = (long)View(moved.SelectMany(v => BitConverter.GetBytes((ushort)v))), ["componentType"] = 5123L },
+                        ["indices"] = new Dictionary<string, object> { ["bufferView"] = (long)View(moved.SelectMany(v => BitConverter.GetBytes((uint)v))), ["componentType"] = 5125L },
                         ["values"] = new Dictionary<string, object> { ["bufferView"] = (long)View(Floats(moved.SelectMany(v => new[] { lengths[v], 0f, 0f }))) },
                     }
                 });
@@ -113,14 +116,19 @@ namespace VRVlog.LilToonExporter.Tests
                 ["POSITION"] = (long)(target == Blink && sparseBlink ? Sparse(Lengths(10, vertices, FaceLengths[target])) : Dense(Lengths(10, vertices, FaceLengths[target])))
             }).ToList();
             var outfitTargets = new List<object> { new Dictionary<string, object> { ["POSITION"] = (long)Dense(Lengths(4, new[] { 0, 1, 2, 3 }, 1)) } };
-            Dictionary<string, object> Mesh(int vertices, List<object> targets) => new Dictionary<string, object>
+            // The face has two materials sharing one vertex buffer and its targets.
+            Dictionary<string, object> Mesh(int vertices, List<object> targets, int materials)
             {
-                ["primitives"] = new List<object> { new Dictionary<string, object>
+                var position = (long)Dense(new float[vertices]);
+                return new Dictionary<string, object>
                 {
-                    ["attributes"] = new Dictionary<string, object> { ["POSITION"] = (long)Dense(new float[vertices]) }, ["targets"] = targets
-                } }
-            };
-            var meshes = new List<object> { Mesh(10, faceTargets), Mesh(4, outfitTargets) };
+                    ["primitives"] = Enumerable.Range(0, materials).Select(_ => (object)new Dictionary<string, object>
+                    {
+                        ["attributes"] = new Dictionary<string, object> { ["POSITION"] = position }, ["targets"] = targets
+                    }).ToList()
+                };
+            }
+            var meshes = new List<object> { Mesh(10, faceTargets, 2), Mesh(4, outfitTargets, 1) };
 
             Dictionary<string, object> Bind(long node, long index, double weight = 1) =>
                 new Dictionary<string, object> { ["node"] = node, ["index"] = index, ["weight"] = weight };
