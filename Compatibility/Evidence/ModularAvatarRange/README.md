@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.18.7 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.19.1 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -96,6 +96,37 @@ parameter types to Float (#1765). 1.14.1 was not run.
 1.15.x and 1.16.x did not run either. MA's `RemoveVerticesFromMesh.cs`, which
 the freeze calls on 1.14.0 to 1.17.1, is the same file in 1.14.0 and 1.17.1, so
 those versions rely on the 1.14.2 and 1.17.1 runs and that comparison.
+
+## 1.19.1 with NDMF 1.15.1
+
+N1 (Modular Avatar 1.18.7, NDMF 1.14.8) and N2 (Modular Avatar 1.19.1, NDMF
+1.15.1) ran on commit af3b74a on a third Windows PC (PC 3), with VRChat SDK
+3.10.1, lilToon 2.3.4, no project UniVRM and no AAO. MA 1.19.1 needs NDMF
+1.15.0-beta.1 or later, so the two packages were changed together. The test
+fixtures have changed since the sets above, so the case counts differ.
+`ExperimentalExpressionCaptureTests` ran in the signed-in desktop session; the
+other four fixtures ran in a service session.
+
+| Set | Modular Avatar | NDMF | AppearancePreparation | MaReactiveExpressionExport | MaDeletionExport | NdmfPreparation | ExperimentalExpressionCapture |
+|---|---|---|---|---|---|---|---|
+| N1 | 1.18.7 | 1.14.8 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 193/2/4 |
+| N2 | 1.19.1 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 193/2/4 |
+
+The same cases fail and skip on both sets: the two simulated IMGUI drags and the
+four pose library cases listed below.
+
+MA 1.19.0 rebuilt Reactive Components on blend trees (#2095). The freeze reads
+the same `ReactiveObjectAnalyzer` members and action types as on 1.19.0-alpha.2,
+so it runs unchanged. Twelve test avatars in an existing project were also
+exported through the expression board with each set. All twelve exported, and
+the screenshots of the body, the face and every expression were the same pixels
+on both sets. The meshes, materials, spring bones, expressions and menus in the
+VRM files were the same; only the FX controller of the two avatars that use
+Reactive Components changed, to MA's new `MA/RC Base` and `MA/RC Apply` layers,
+and the exporter's comparison of that controller against Unity found no
+mismatch on either set. `results.json` holds only the focused test counts; the
+export comparison was run with `Tools/compare-exports.py` and is not recorded
+there, because the avatars cannot be published.
 
 ## Failures outside the range
 
