@@ -124,7 +124,9 @@ on both sets. The meshes, materials, spring bones, expressions and menus in the
 VRM files were the same; only the FX controller of the two avatars that use
 Reactive Components changed, to MA's new `MA/RC Base` and `MA/RC Apply` layers,
 and the exporter's comparison of that controller against Unity found no
-mismatch on either set.
+mismatch on either set. `results.json` holds only the focused test counts; the
+export comparison was run with `Tools/compare-exports.py` and is not recorded
+there, because the avatars cannot be published.
 
 ## Failures outside the range
 
