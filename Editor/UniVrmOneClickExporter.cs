@@ -1220,6 +1220,10 @@ namespace VRVlog.LilToonExporter
                     return output;
                 }, () => exported);
                 exported = guard.Run(ExportStage.BlinkOutput, () => blink.Apply(exported), () => exported);
+                // Only the menu faces that move the eyes or the mouth stop blink,
+                // gaze or the visemes; switches and overlays leave them on.
+                exported = guard.Run(ExportStage.ExpressionOverrides, () => CustomExpressionOverrides.Apply(exported,
+                    expressions.Select(expression => expression.RegisteredName).Where(name => name != null)), () => exported);
                 exported = guard.Run(ExportStage.TrackingOutput, () =>
                 {
                     var tracked = trackingProfile != null ? optimizerBindings.ApplyTracking(exported) : optimizerBindings.ApplyUnified(exported, warnings);
