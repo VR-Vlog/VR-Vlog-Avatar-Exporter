@@ -1770,9 +1770,9 @@ namespace VRVlog.AvatarAnimator
                 var missing = s.WriteDefaults ? Math.Max(0, 1 - side.AccumulatedWeight[t]) : side.Total - side.AccumulatedWeight[t];
                 var unweighted = s.WriteDefaults ? 0 : Math.Max(0, 1 - side.Total);
                 // The motions that do not write a stepped target give the
-                // fallback with their weight together (not measured with weights
-                // short of 1).
-                side.Value[t] = stepped[t] ? (side.Best[t] >= missing ? side.Accumulated[t] : fallback)
+                // fallback with their weight together (not measured in a tree whose
+                // weights do not sum to 1, so it stays as before).
+                side.Value[t] = stepped[t] ? (side.Best[t] >= side.Total - side.AccumulatedWeight[t] ? side.Accumulated[t] : fallback)
                     : side.Accumulated[t] + missing * fallback + unweighted * rest[t];
             }
         }
