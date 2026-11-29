@@ -36,7 +36,12 @@ namespace VRVlog.AvatarAnimator
     // rest; otherwise a Write Defaults state leaves it to the layers below
     // (the rest when none wrote it), and a state without Write Defaults
     // gives what the layers below leave (the last frame's value when none
-    // wrote it) and applies it with the layer's weight. A state without a motion gives, with Write Defaults,
+    // wrote it) and applies it with the layer's weight. In a direct tree, whose
+    // weights need not sum to 1, a Write Defaults state adds the rest only with
+    // what the motions writing the target leave of 1 (none once they reach 1);
+    // without Write Defaults the motions that do not write it add that value
+    // with their own weights and what all the weights leave of 1 is the rest.
+    // A motion whose weights are all 0 is a state without a motion, which gives, with Write Defaults,
     // the layers below (the rest when none wrote it); without, the layer's
     // own last value, held from the start of a transition out of it and
     // approached frame by frame in a transition into it. Unity poses a
@@ -1743,7 +1748,9 @@ namespace VRVlog.AvatarAnimator
             if (s.Motion < 0) return;
             var normalized = time + ParameterOr(s.CycleOffsetParameter, s.CycleOffset);
             Accumulate(side, s.Motion, 1, normalized);
-            // A motion with no weight at all writes nothing, as a state without a motion.
+            // A motion with no weight at all writes nothing, as a state without a
+            // motion: with Write Defaults the layers below, without the layer's own
+            // last value (measured in directFallback).
             if (side.Total <= 0)
             {
                 side.Current++;
@@ -1755,10 +1762,18 @@ namespace VRVlog.AvatarAnimator
                 // Without Write Defaults, a child that does not write the target
                 // gives what the layers below leave this frame (measured in treeFallback).
                 var fallback = s.WriteDefaults || (isMuscle[t] && side.Muscles) ? rest[t] : Wrote(t) ? values[t] : previous[t];
+                // With Write Defaults the rest fills only what the writing motions
+                // leave of 1, so direct weights summing over 1 do not add the rest
+                // again. Without it the motions that do not write the target give
+                // the fallback with their weight, and what all the weights leave
+                // of 1 is the rest (both measured in directFallback).
+                var missing = s.WriteDefaults ? Math.Max(0, 1 - side.AccumulatedWeight[t]) : side.Total - side.AccumulatedWeight[t];
+                var unweighted = s.WriteDefaults ? 0 : Math.Max(0, 1 - side.Total);
                 // The motions that do not write a stepped target give the
-                // fallback with their weight together.
-                side.Value[t] = stepped[t] ? (side.Best[t] >= side.Total - side.AccumulatedWeight[t] ? side.Accumulated[t] : fallback)
-                    : side.Accumulated[t] + (side.Total - side.AccumulatedWeight[t]) * fallback;
+                // fallback with their weight together (not measured with weights
+                // short of 1).
+                side.Value[t] = stepped[t] ? (side.Best[t] >= missing ? side.Accumulated[t] : fallback)
+                    : side.Accumulated[t] + missing * fallback + unweighted * rest[t];
             }
         }
 
@@ -1822,7 +1837,7 @@ namespace VRVlog.AvatarAnimator
             // motion's targets, marks the rest written at once, and rebuilds its own values
             // from the last frame's log in the first frame it stops passing.
             var passes = !layer.Transitioning && !layer.Frozen && weight >= 1 && layer.AnimatesAll
-                && states[layer.State].Motion >= 0 && !states[layer.State].WriteDefaults && !layer.StateMuscles[layer.State];
+                && states[layer.State].Motion >= 0 && sideA.Total > 0 && !states[layer.State].WriteDefaults && !layer.StateMuscles[layer.State];
             if (layer.Passed >= 0 && !passes) Rebuild(layer);
             if (passes)
             {
@@ -1968,16 +1983,15 @@ namespace VRVlog.AvatarAnimator
                 value = side.Value[t];
                 return true;
             }
-            if (s.Motion >= 0)
+            if (s.Motion >= 0 && side.Total > 0)
             {
-                // A Write Defaults motion with no weight at all, or one side of a
-                // transition whose other side writes the target (a muscle with or
-                // without Write Defaults, and when either side writes any muscle),
+                // One side of a transition whose other side writes the target (a muscle with or
+                // without Write Defaults, and when either side writes any muscle)
                 // gives the rest, and so does a motion
                 // writing other muscles for a muscle; otherwise the layers
                 // below keep the target, and with Write Defaults it is the rest
                 // when none of them wrote it.
-                if ((s.WriteDefaults && side.Total <= 0) || (isMuscle[t] && side.Muscles) || ((s.WriteDefaults || isMuscle[t]) && bound))
+                if ((isMuscle[t] && side.Muscles) || ((s.WriteDefaults || isMuscle[t]) && bound))
                 {
                     value = rest[t];
                     return true;
