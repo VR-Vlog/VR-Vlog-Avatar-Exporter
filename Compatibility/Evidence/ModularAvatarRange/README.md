@@ -124,9 +124,34 @@ on both sets. The meshes, materials, spring bones, expressions and menus in the
 VRM files were the same; only the FX controller of the two avatars that use
 Reactive Components changed, to MA's new `MA/RC Base` and `MA/RC Apply` layers,
 and the exporter's comparison of that controller against Unity found no
-mismatch on either set. `results.json` holds only the focused test counts; the
+mismatch on either set. A later run with 1.19.1 (below) found 3 mismatches on
+one of the two avatars, from the evaluator; why this run did not find them was
+not looked into. `results.json` holds only the focused test counts; the
 export comparison was run with `Tools/compare-exports.py` and is not recorded
 there, because the avatars cannot be published.
+
+## 1.19.2-beta.0
+
+Modular Avatar 1.19.1 and 1.19.2-beta.0, both with NDMF 1.15.1, ran on commit
+67dcca7 in a copy of another project with twelve test avatars, with Unity
+2022.3.22f1 in batch mode with graphics. Each zip was checked against the
+SHA-256 of its GitHub release. All twelve avatars exported through the
+expression board with each version, and 1.19.1 was exported twice to find what
+changes between runs (mesh, image and node names, and PhysBone GUIDs in the
+warnings). Apart from those, the screenshots (467) were the same pixels, and the
+meshes, materials, bones, spring bones, expressions, menus and parameters in
+the VRM files were the same. Only the FX controller of the two avatars that use
+Reactive Components changed: 1.19.2-beta.0 goes back to one `MA/RC Effect`
+layer per toggle (#2236).
+
+On 1.19.1 the exporter's comparison against Unity found 3 of 18 menu items
+mismatched on one of the two avatars, which the 1.19.1 run above had not found:
+turning off a toggle that is on by default gives its `MA/RC Apply` tree all its
+weight on empty clips, and the evaluator set the object to its rest while Unity
+keeps `MA/RC Base`'s value. The evaluator was fixed for this (see
+[the decision](../../../Documentation~/decisions/2026-11-30-avatar-animator-zero-weight.md));
+1.19.2-beta.0 has no such tree and had no mismatch. The focused fixtures were
+not run for this beta, and `results.json` is unchanged.
 
 ## Failures outside the range
 
