@@ -744,6 +744,10 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(((Dictionary<string, object>)json["extensions"]).ContainsKey(LilToonMobileProfile.ExtensionName), Is.False);
                 var materials = ((List<object>)json["materials"]).Cast<Dictionary<string, object>>();
                 Assert.That(materials.Select(value => (string)value["name"]), Has.None.EndsWith(UniVrmOneClickExporter.HiddenByDefaultSuffix));
+                // A file without the lilToon extension still says which exporter wrote it.
+                var extras = (Dictionary<string, object>)((Dictionary<string, object>)json["asset"])["extras"];
+                Assert.That(extras[LilToonGlbExtension.WithoutLilToonKey], Is.True);
+                Assert.That(extras[AvatarFormatRequirements.ExporterVersionKey], Is.EqualTo(ExportEntry.PackageVersion()));
             }
             finally { Object.DestroyImmediate(material); }
         }
