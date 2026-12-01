@@ -77,7 +77,37 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(() => AvatarFormatRequirements.Write(undeclared),
                 Throws.TypeOf<InvalidOperationException>().With.Message.EqualTo("Declared extension is missing: VRVLOG_missing"));
             var plain = Glb(new Dictionary<string, object>());
-            Assert.That(AvatarFormatRequirements.Write(plain), Is.SameAs(plain));
+            var stamped = AvatarFormatRequirements.Write(plain);
+            Assert.That(AvatarFormatRequirements.Write(stamped), Is.SameAs(stamped));
+        }
+
+        // Every file gets the exporter version in asset.extras, and nothing
+        // else changes: the other keys, the rest of the JSON and the BIN stay.
+        [Test]
+        public void FormatRequirementsWriteTheExporterVersionAndKeepTheRest()
+        {
+            var binary = new byte[] { 1, 2, 3, 4 };
+            var json = new Dictionary<string, object> { ["buffers"] = new List<object> { new Dictionary<string, object> { ["byteLength"] = 4L } } };
+            json["asset"] = new Dictionary<string, object>
+            {
+                ["generator"] = "UniVRM-0.131.4", ["version"] = "2.0",
+                ["extras"] = new Dictionary<string, object> { ["other"] = "kept" }
+            };
+            var before = GlbDocument.Create(json, binary).Write();
+            var after = GlbDocument.Read(AvatarFormatRequirements.Write(before));
+            var asset = (Dictionary<string, object>)after.Json["asset"];
+            var extras = (Dictionary<string, object>)asset["extras"];
+            Assert.That(extras[AvatarFormatRequirements.ExporterVersionKey], Is.EqualTo(ExportEntry.PackageVersion()));
+            Assert.That(asset["generator"], Is.EqualTo("UniVRM-0.131.4"));
+            Assert.That(after.Binary, Is.EqualTo(binary));
+            extras.Remove(AvatarFormatRequirements.ExporterVersionKey);
+            Assert.That(after.Json, Is.EqualTo(GlbDocument.Read(before).Json));
+
+            // A version left by an earlier exporter is replaced.
+            var stale = GlbDocument.Read(before);
+            ((Dictionary<string, object>)((Dictionary<string, object>)stale.Json["asset"])["extras"])[AvatarFormatRequirements.ExporterVersionKey] = "0.0.1";
+            var restamped = (Dictionary<string, object>)((Dictionary<string, object>)GlbDocument.Read(AvatarFormatRequirements.Write(stale.Write())).Json["asset"])["extras"];
+            Assert.That(restamped[AvatarFormatRequirements.ExporterVersionKey], Is.EqualTo(ExportEntry.PackageVersion()));
         }
 
         static Exception Invalid() => new FormatException("invalid");

@@ -96,6 +96,10 @@ lilToon専用表示のレイヤー合成には、書き出し元のUnityプロ�
 
 Exporterは書き出し元のプロジェクトに導入されていたlilToonのバージョンを`asset.extras.VRVLOG_lilToonInstalledVersion`に保存します。`VRVLOG_materials_liltoon`の`sourceLilToonVersion`は、導入済みのバージョンにかかわらず、マテリアルが準拠するlilToonのカタログのバージョン（2.3.4）のままです。lilToonのマテリアルが無いアバターの書き出しには保存しません。アプリの読み込みはこの値を使いません。
 
+### 書き出したExporterのバージョン
+
+Exporterは、書き出しに使ったExporterのパッケージのバージョン（例: `2.0.2`）を、すべてのVRMの`asset.extras.VRVLOG_exporterVersion`に保存します。lilToonのマテリアルや拡張の有無にかかわらず保存し、`asset.generator`はUniVRMの値のままです。アプリの読み込みはこの値を使いません。UniVRMで読み込んで書き出し直すと残りません。
+
 ## 脆弱性の報告
 
 脆弱性は[セキュリティポリシー](https://github.com/VR-Vlog/VR-Vlog-Avatar-Exporter/security/policy)に従い、[GitHubの非公開報告](https://github.com/VR-Vlog/VR-Vlog-Avatar-Exporter/security/advisories/new)から管理者へ連絡してください（GitHubへのログインが必要です）。再現手順や悪用条件を公開Issue・PRへ投稿しないでください。
