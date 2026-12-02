@@ -4,7 +4,7 @@ Captured from Unity 2022.3.22f1 on Windows in an isolated project that holds onl
 
 ![Before and after, 3x](before-after.png)
 
-The right half of the band in the quick transfer window at 620 px, at 100% Editor UI scale, enlarged 3x without smoothing. Red outlines mark the button and the close mark. From the top: before and after with 2.0.2 available (Japanese), before and after a failed update (English).
+The right half of the band in a 620 px window at 100% Editor UI scale, enlarged 3x without smoothing. Red outlines mark the button and the close mark. From the top: before and after with 2.0.2 available (Japanese), before and after a failed update (English). The Japanese after panel is the environment window, whose background is a shade lighter; the others are the quick transfer window.
 
 Before, the blue button's colour was drawn 1 px lower at the top and 2 px lower at the bottom than the rect its text is centred in. The button copied the skin's `overflow` (top -1, bottom +2), which fits the skin's own image with a shadow below; with a plain colour it only moved the box down. The × was the "×" of a font, and that glyph sits below the middle of its line.
 
@@ -12,11 +12,11 @@ Gaps between the box and the ink of its text, in capture pixels (top / bottom):
 
 | Element | Before 100% | After 100% | Before 150% | After 150% |
 | --- | --- | --- | --- | --- |
-| Blue button (Update) | 5 / 7 | 6 / 5 | 6 / 13 | 8 / 9 |
-| × | 15 / 11 | 12 / 12 | 21 / 17 | 18 / 18 |
+| Blue button (Update) | 5 / 7 | 6 / 5 to 7 / 6 | 6 / 13 | 8 / 9 to 10 / 10 |
+| × | 15 / 11 | 12 / 12 | 21 / 17 | 18 / 18 to 18 / 19 |
 | Grey button (Try again) | 7 / 6 | 7 / 6 | 9 / 10 | 9 / 10 |
 | Message, link | within 1 | within 1 | within 1 | within 1 |
 
 After the change every element is within 1 px in both states (available, failed), both languages, the 620 px transfer window and the 420 px environment window, at 100% and 150%. For English, the rows of descenders (g, p, y) are left out of the ink, so "Try again" is measured on its body.
 
-The close icon is the Editor's own `winbtn_win_close`, tinted with the band's text colour. It is about 2 px wider than the old glyph and slightly darker.
+The × is now two anti-aliased lines in the band's text colour, crossing at the middle of the band. An Editor icon tinted with `GUI.color` came out darker than the text, near black on the light skin. On the light skin at 100% the × is 12 / 12 and the buttons 7 / 6 and 6 / 6.
