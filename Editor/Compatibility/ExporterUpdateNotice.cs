@@ -441,7 +441,9 @@ namespace VRVlog.LilToonExporter
             {
                 // Other packages may have been added or updated since: the manifest is taken
                 // again while it still has this version, and kept from the copy only when not.
-                if (LockedVersion(project) == version) File.Copy(VpmManifestPath(project), savedManifest, true);
+                // A copy that fails keeps the one already there, rather than losing the folder's copy.
+                try { if (LockedVersion(project) == version) File.Copy(VpmManifestPath(project), savedManifest, true); }
+                catch (Exception e) { Debug.LogWarning("[VR Vlog Exporter] Kept the earlier copy of vpm-manifest.json: " + e.Message); }
                 return;
             }
             DeleteBackup(project);
