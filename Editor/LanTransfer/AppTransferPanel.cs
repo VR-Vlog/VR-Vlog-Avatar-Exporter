@@ -122,7 +122,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
         [NonSerialized] private Image qrImage, qrCover, qrMarkIcon, warningIcon;
         [NonSerialized] private ScrollView formScroll, transferScroll;
         [NonSerialized] private VisualElement transferBody, fillBeforeSave, fillAfterSave;
-        [NonSerialized] private IMGUIContainer uploadBar, previewView;
+        [NonSerialized] private IMGUIContainer uploadBar, previewView, updateNotice;
+        [NonSerialized] private Label versionLabel;
 
         // The third page of the expression board, for the board's avatar (AppTransferBoardPage).
         // It lives while it is on the board's page: leaving the page
@@ -228,6 +229,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             AssemblyReloadEvents.beforeAssemblyReload += StopAndClean;
             ObjectChangeEvents.changesPublished += SceneChanged;
             Undo.undoRedoPerformed += SceneChanged;
+            ExporterUpdateNotice.Changed += Refresh;
         }
 
         internal void Disable()
@@ -240,6 +242,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             AssemblyReloadEvents.beforeAssemblyReload -= StopAndClean;
             ObjectChangeEvents.changesPublished -= SceneChanged;
             Undo.undoRedoPerformed -= SceneChanged;
+            ExporterUpdateNotice.Changed -= Refresh;
             StopAndClean();
             exporter?.ReleaseQuickPreview();
         }
@@ -943,9 +946,13 @@ namespace VRVlog.LilToonExporter.LanTransfer
             phone.AddToClassList("t");
             phone.AddToClassList("scan-phone");
             scanCaption.Insert(0, phone);
-            var versionLabel = root.Q<Label>("version");
+            versionLabel = root.Q<Label>("version");
             versionLabel.text = ExporterWindowHeader.Version;
             Show(versionLabel, ExporterWindowHeader.Version.Length > 0);
+            // The band of a new version, drawn by the same code as in the IMGUI windows' header.
+            updateNotice = root.Q<IMGUIContainer>("update-notice");
+            updateNotice.onGUIHandler = () => ExporterUpdateNotice.Draw(new Rect(0f, 0f, updateNotice.contentRect.width, ExporterUpdateNotice.Height));
+            versionLabel.RegisterCallback<ClickEvent>(_ => { if (ExporterUpdateNotice.HeaderIsLink) ExporterUpdateNotice.ShowAgain(); });
             warningIcon = root.Q<Image>("warning-icon");
             warningIcon.image = EditorGUIUtility.IconContent("console.warnicon").image;
             warningIcon.scaleMode = ScaleMode.ScaleToFit;
@@ -1095,6 +1102,10 @@ namespace VRVlog.LilToonExporter.LanTransfer
             Show(subtitle, sending);
             Show(form, !sending);
             Show(transfer, sending);
+            // The board shows its own band. Not while uploading or showing the QR: updating reloads the scripts and ends the transfer.
+            Show(updateNotice, !embedded && !Transferring && ExporterUpdateNotice.Shown);
+            versionLabel.text = ExporterUpdateNotice.HeaderText(ExporterWindowHeader.Version);
+            versionLabel.EnableInClassList("link", ExporterUpdateNotice.HeaderIsLink);
             if (sending) RefreshTransfer(view);
             else RefreshForm();
             RefreshSaveRow();

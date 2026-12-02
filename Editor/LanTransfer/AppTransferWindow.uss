@@ -141,6 +141,12 @@
 }
 
 /* The same place and width as ExporterWindowHeader.VersionWidth / VersionGap in the IMGUI windows. */
+/* ExporterUpdateNotice.Height: the 32px band and its line. */
+.update-notice {
+    height: 33px;
+    flex-shrink: 0;
+}
+
 .version {
     width: 110px;
     flex-shrink: 0;

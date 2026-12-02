@@ -1,0 +1,87 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+
+namespace VRVlog.LilToonExporter.Tests
+{
+    public class ExporterUpdateNoticeTests
+    {
+        [TestCase("2.0.2", "2.0.1", true)]
+        [TestCase("2.0.1", "2.0.2", false)]
+        [TestCase("2.0.2", "2.0.2", false)]
+        [TestCase("2.10.0", "2.9.9", true)]
+        [TestCase("3.0.0", "2.99.99", true)]
+        [TestCase("2.0.0", "2.0.0-beta.3", true)]
+        [TestCase("2.0.0-beta.3", "2.0.0", false)]
+        [TestCase("2.0.0-beta.4", "2.0.0-beta.3", true)]
+        [TestCase("2.0.2+build.1", "2.0.1", true)]
+        [TestCase("", "2.0.1", false)]
+        [TestCase("2.0.2", "", false)]
+        [TestCase("2.0", "1.0.0", false)]
+        [TestCase("v2.0.2", "2.0.1", false)]
+        public void NewerComparesVersionNumbersNotText(string candidate, string installed, bool expected)
+        {
+            Assert.That(ExporterUpdateNotice.Newer(candidate, installed), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void LatestReleaseSkipsPreReleasesAndOtherPackages()
+        {
+            const string listing = "{\"name\":\"VR Vlog\",\"packages\":{" +
+                "\"com.example.other\":{\"versions\":{\"9.0.0\":{}}}," +
+                "\"com.vrvlog.liltoon-vrm-exporter\":{\"versions\":{" +
+                "\"1.0.0\":{\"version\":\"1.0.0\"},\"2.0.2\":{\"version\":\"2.0.2\"},\"2.0.10\":{\"version\":\"2.0.10\"}," +
+                "\"2.1.0-beta.1\":{\"version\":\"2.1.0-beta.1\",\"url\":\"https://example.com/a.zip\"}}}}}";
+            Assert.That(ExporterUpdateNotice.LatestRelease(listing), Is.EqualTo("2.0.10"));
+        }
+
+        [TestCase("")]
+        [TestCase("not json")]
+        [TestCase("{\"packages\":{}}")]
+        [TestCase("{\"packages\":{\"com.vrvlog.liltoon-vrm-exporter\":{\"versions\":{\"2.1.0-beta.1\":{}}}}}")]
+        [TestCase("{\"packages\":{\"com.vrvlog.liltoon-vrm-exporter\":{\"versions\":[\"2.0.2\"]}}}")]
+        public void LatestReleaseIsEmptyWithoutARelease(string listing)
+        {
+            Assert.That(ExporterUpdateNotice.LatestRelease(listing), Is.EqualTo(""));
+        }
+
+        [Test]
+        public void OnlyALockedPackageCountsAsManagedByVpm()
+        {
+            Assert.That(ExporterUpdateNotice.LockedInVpmManifest(
+                "{\"dependencies\":{},\"locked\":{\"com.vrvlog.liltoon-vrm-exporter\":{\"version\":\"2.0.1\",\"dependencies\":{}}}}"), Is.True);
+            // A ZIP in Packages leaves the manifest without it; a project without VPM has no manifest.
+            Assert.That(ExporterUpdateNotice.LockedInVpmManifest("{\"dependencies\":{},\"locked\":{\"com.vrchat.base\":{\"version\":\"3.7.0\"}}}"), Is.False);
+            Assert.That(ExporterUpdateNotice.LockedInVpmManifest("{\"dependencies\":{\"com.vrvlog.liltoon-vrm-exporter\":{\"version\":\"2.0.1\"}}}"), Is.False);
+            Assert.That(ExporterUpdateNotice.LockedInVpmManifest("{"), Is.False);
+        }
+
+        [Test]
+        public void StepsOpenTheSectionForTheWayOfInstalling()
+        {
+            Assert.That(ExporterUpdateNotice.StepsUrl("ja", true), Does.EndWith("/blob/main/README.md#vcc%E3%81%8Balcom%E3%81%A7%E5%85%A5%E3%82%8C%E3%81%9F%E5%A0%B4%E5%90%88"));
+            Assert.That(ExporterUpdateNotice.StepsUrl("ja", false), Does.EndWith("/blob/main/README.md#zip%E3%81%A7%E5%85%A5%E3%82%8C%E3%81%9F%E5%A0%B4%E5%90%88"));
+            Assert.That(ExporterUpdateNotice.StepsUrl("en", true), Does.EndWith("/blob/main/README.en.md#installed-with-vcc-or-alcom"));
+            Assert.That(ExporterUpdateNotice.StepsUrl("zh-Hans", false), Does.EndWith("/blob/main/README.en.md#installed-from-a-zip"));
+        }
+
+        [Test]
+        public void JsonReadsTheShapesOfTheListing()
+        {
+            var parsed = ExporterUpdateNotice.Json.Parse("{\"a\":[1,-2.5e1,true,false,null],\"b\":\"\\u3042\\n\\\"x\\\"\",\"c\":{}}") as Dictionary<string, object>;
+            Assert.That(parsed, Is.Not.Null);
+            var list = parsed["a"] as List<object>;
+            Assert.That(list, Is.EqualTo(new object[] { 1d, -25d, true, false, null }));
+            Assert.That(parsed["b"], Is.EqualTo("あ\n\"x\""));
+            Assert.That(parsed["c"], Is.InstanceOf<Dictionary<string, object>>());
+        }
+
+        [TestCase("{\"a\":1")]
+        [TestCase("{\"a\":1} x")]
+        [TestCase("[1,]")]
+        [TestCase("\"\\uZZZZ\"")]
+        public void JsonIsNullWhenBroken(string text)
+        {
+            Assert.That(ExporterUpdateNotice.Json.Parse(text), Is.Null);
+        }
+    }
+}
