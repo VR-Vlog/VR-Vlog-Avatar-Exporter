@@ -178,8 +178,17 @@ namespace VRVlog.LilToonExporter.Tests
                 ExporterUpdateNotice.Backup(project, "2.0.1");
                 File.WriteAllText(PackageFile(project, "Editor", "A.cs"), "damaged");
 
+                // The manifest is taken again: another package was added since the first copy.
+                var manifest = "{\"dependencies\":{},\"locked\":{\"com.vrvlog.liltoon-vrm-exporter\":{\"version\":\"2.0.1\"},\"com.example.other\":{\"version\":\"1.0.0\"}}}";
+                File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), manifest);
                 ExporterUpdateNotice.Backup(project, "2.0.1");
                 Assert.That(File.ReadAllText(Path.Combine(BackupPath(project), "package", "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(File.ReadAllText(Path.Combine(BackupPath(project), "vpm-manifest.json")), Is.EqualTo(manifest));
+
+                // A manifest without this version, as a failed update leaves it, is not taken.
+                File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"dependencies\":{},\"locked\":{}}");
+                ExporterUpdateNotice.Backup(project, "2.0.1");
+                Assert.That(File.ReadAllText(Path.Combine(BackupPath(project), "vpm-manifest.json")), Is.EqualTo(manifest));
 
                 // A copy of another version, left from an earlier session, is replaced.
                 ExporterUpdateNotice.Backup(project, "2.0.0");

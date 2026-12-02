@@ -437,7 +437,13 @@ namespace VRVlog.LilToonExporter
             var backup = BackupDirectory(project);
             var savedManifest = Path.Combine(backup, "vpm-manifest.json");
             var savedPackage = Path.Combine(backup, "package");
-            if (version.Length > 0 && File.Exists(savedManifest) && VersionIn(savedPackage) == version) return;
+            if (version.Length > 0 && File.Exists(savedManifest) && VersionIn(savedPackage) == version)
+            {
+                // Other packages may have been added or updated since: the manifest is taken
+                // again while it still has this version, and kept from the copy only when not.
+                if (LockedVersion(project) == version) File.Copy(VpmManifestPath(project), savedManifest, true);
+                return;
+            }
             DeleteBackup(project);
             CopyDirectory(PackageDirectory(project), savedPackage);
             File.Copy(VpmManifestPath(project), savedManifest);
@@ -475,7 +481,12 @@ namespace VRVlog.LilToonExporter
                 foreach (var file in Directory.GetFiles(source))
                 {
                     names.Add(Path.GetFileName(file));
-                    try { File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true); }
+                    var target = Path.Combine(destination, Path.GetFileName(file));
+                    try
+                    {
+                        if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
+                        File.Copy(file, target, true);
+                    }
                     catch (Exception e) { errors.Add(e.Message); }
                 }
                 foreach (var directory in Directory.GetDirectories(source))
