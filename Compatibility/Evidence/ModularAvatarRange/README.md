@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.19.1 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.19.3 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -152,6 +152,39 @@ keeps `MA/RC Base`'s value. The evaluator was fixed for this (see
 [the decision](../../../Documentation~/decisions/2026-11-30-avatar-animator-zero-weight.md));
 1.19.2-beta.0 has no such tree and had no mismatch. The focused fixtures were
 not run for this beta, and `results.json` is unchanged.
+
+## 1.19.3
+
+P1 (Modular Avatar 1.19.1) and P2 (Modular Avatar 1.19.3), both with NDMF
+1.15.1, VRChat SDK 3.10.5, lilToon 2.3.4, no project UniVRM and no AAO, ran
+on commit bf9c43b on a fourth Windows PC (PC 4). Each zip was checked against
+the SHA-256 of its GitHub release. As for N1 and N2,
+`ExperimentalExpressionCaptureTests` ran in the signed-in desktop session and
+the other four fixtures in a service session.
+
+| Set | Modular Avatar | NDMF | AppearancePreparation | MaReactiveExpressionExport | MaDeletionExport | NdmfPreparation | ExperimentalExpressionCapture |
+|---|---|---|---|---|---|---|---|
+| P1 | 1.19.1 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 193/2/4 |
+| P2 | 1.19.3 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 193/2/4 |
+
+The failures and skips are the same cases as on N1 and N2. In the service
+session the same fixture failed 41 cases on both sets, all from the session
+having no desktop (`SUCCEEDED(hr)` assertions from window creation and the
+cases that follow them); those runs are not recorded.
+
+Twelve test avatars in a copy of another project, five of them with Object
+Toggles, were exported through the expression board with each version, twice,
+with Unity 2022.3.22f1 in batch mode. All exports succeeded. The two runs of
+1.19.1 differ only in mesh and node names, which change between runs. Between
+the versions the screenshots (512) were the same pixels, and the BIN chunk and
+everything in the VRM files outside `VRVLOG_avatar_animator` were the same.
+The FX of the five avatars with Object Toggles changed from MA's `MA/RC Base`
+and `MA/RC Apply` blend trees to one layer per toggle (#2236 in 1.19.2), and
+the exporter's comparison of that controller against Unity found no mismatch on
+either version. On one of the five, 1.19.1 also gave the warning that the
+FX's initial state of seven BlendShapes could not be fixed and the export
+copy's values were kept; 1.19.3 does not, and the exported meshes and
+screenshots are the same.
 
 ## Failures outside the range
 
