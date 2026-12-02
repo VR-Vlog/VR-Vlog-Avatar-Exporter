@@ -20,3 +20,19 @@ Gaps between the box and the ink of its text, in capture pixels (top / bottom):
 After the change every element is within 1 px in both states (available, failed), both languages, the 620 px transfer window and the 420 px environment window, at 100% and 150%. For English, the rows of descenders (g, p, y) are left out of the ink, so "Try again" is measured on its body.
 
 The × is now two anti-aliased lines in the band's text colour, crossing at the middle of the band. An Editor icon tinted with `GUI.color` came out darker than the text, near black on the light skin. On the light skin at 100% the × is 12 / 12 and the buttons 7 / 6 and 6 / 6.
+
+## Width of the ×'s lines
+
+![Before and after at 150% and 300%](line-width.png)
+
+The right end of the band in the environment window (dark skin), cropped from captures at 150% (zoomed 4x) and 300% (zoomed 2x). The red outline marks the ×.
+
+The width passed to `Handles.DrawAAPolyLine` was multiplied by `EditorGUIUtility.pixelsPerPoint`, but Handles already scales it by the Editor's UI scale, so the lines grew with the square of the scale and the × became a blurred blob at 300%. The width is now passed in points. The ink of the × divided by the length of its lines, in points (the anti-aliased edge makes it read below the nominal 2):
+
+| Scale | Before | After |
+| --- | --- | --- |
+| 100% | 1.00 | 1.00 (captures identical pixel for pixel) |
+| 150% | 1.22 | 0.88 |
+| 300% | 2.16 | 0.82 |
+
+The × stays centred: at 300% its gaps to the band are 36 / 36 (Japanese) and 36 / 37 (English) capture pixels.
