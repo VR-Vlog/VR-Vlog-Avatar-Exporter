@@ -122,19 +122,31 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ExportMeshMerge.Sources(avatar.Root, null), Is.Empty);
         }
 
+        // The merge follows whether AAO is installed, not whether the avatar
+        // has AAO components: AAO is a dependency of the exporter.
         [Test]
-        public void AnAvatarWithoutAvatarOptimizerIsNotMerged()
+        public void AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled()
         {
             using var avatar = new Avatar();
             avatar.Skin("Body");
             avatar.Skin("Hair");
-            Assert.That(ExportMeshMerge.UsesAvatarOptimizer(avatar.Root), Is.False);
-            Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.False);
-            Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName), Is.Null);
+            Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.EqualTo(ExportMeshMerge.Available));
+            Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.EqualTo(ExportMeshMerge.Available));
+            Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName) != null, Is.EqualTo(ExportMeshMerge.Available));
         }
 
-        // 最大 is the same choice for every avatar; only its note says that an
-        // avatar without Avatar Optimizer gets what 標準 writes.
+        [Test]
+        public void OneRendererLeftMayNotBeMerged()
+        {
+            using var avatar = new Avatar();
+            avatar.Skin("Body");
+            avatar.Skin("Face", "Blink");
+            Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.False);
+            Assert.That(ExportMeshMerge.MayApply(null), Is.False);
+        }
+
+        // 最大 is the same choice for every avatar; only its note says that
+        // without Avatar Optimizer installed it writes what 標準 writes.
         [Test]
         public void TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets()
         {

@@ -47,9 +47,6 @@ namespace VRVlog.LilToonExporter
         // 軽量化 is the avatar's saved level, so a choice made in the quick
         // transfer while the board is open is what the board shows and exports.
         LightweightLevel Lightweight => source != null ? SavedSettings().Lightweight : LightweightLevel.Standard;
-        // Whether the avatar uses Avatar Optimizer: Max merges meshes only
-        // then, and its note says so. Read once when the avatar is prepared.
-        bool usesAvatarOptimizer;
         // 視線の動く範囲 the export writes; the section edits it and saves it for the avatar.
         GazeRangeOptions gazeRange = new GazeRangeOptions();
         readonly GazeRangeSection gazeSection = new GazeRangeSection();
@@ -849,7 +846,6 @@ namespace VRVlog.LilToonExporter
                 // So does the blink, as the blink settings window would set it.
                 var storedBlink = stored.Blink ?? new BlinkExportOptions();
                 if (storedBlink.Mode != BlinkExportMode.Auto) configuredBlink = storedBlink.Copy();
-                usesAvatarOptimizer = ExportMeshMerge.UsesAvatarOptimizer(source);
                 gazeRange = (stored.Gaze ?? new GazeRangeOptions()).Copy();
                 session = ExperimentalExpressionCaptureSession.Create(source, objects, stored.Gimmicks(), keptPoses);
                 // And the poses, as the export window writes them.
@@ -2238,19 +2234,19 @@ namespace VRVlog.LilToonExporter
         internal const string LightweightNoneNote = "テクスチャもメッシュも元のまま書き出します";
         internal const string LightweightStandardNote = "見た目の変化を抑えてファイルとメモリを小さくします";
         internal const string LightweightMaxNote = "標準に加えメッシュをまとめて表示を速くします";
-        internal const string LightweightMaxWithoutOptimizerNote = "このアバターでは標準と同じです（Avatar Optimizerなし）";
+        internal const string LightweightMaxWithoutOptimizerNote = "Avatar Optimizerが入っていないため標準と同じです";
         internal const string LightweightMaxTooltip = "他のVRMアプリではまとめた部分を個別に切り替えられません";
 
-        internal static string LightweightNote(LightweightLevel level, bool usesAvatarOptimizer) =>
+        internal static string LightweightNote(LightweightLevel level, bool optimizerInstalled) =>
             level == LightweightLevel.None ? LightweightNoneNote
             : level == LightweightLevel.Standard ? LightweightStandardNote
-            : usesAvatarOptimizer ? LightweightMaxNote : LightweightMaxWithoutOptimizerNote;
+            : optimizerInstalled ? LightweightMaxNote : LightweightMaxWithoutOptimizerNote;
 
         // 軽量化: a label and three buttons of a fixed width on one line, and
         // the note of the chosen level under them. The lines and their heights
         // stay the same for every avatar and language; Max stays selectable
-        // without Avatar Optimizer and its note says it writes what Standard
-        // writes. Saved at once for the avatar, like the gimmick choices, so the
+        // when Avatar Optimizer is not installed and its note says it writes
+        // what Standard writes. Saved at once for the avatar, like the gimmick choices, so the
         // next board and the quick transfer start from it (LightweightChoice).
         void DrawLightweight()
         {
@@ -2260,10 +2256,10 @@ namespace VRVlog.LilToonExporter
                 var label = ExporterLocalization.T(LightweightLabel);
                 var width = Mathf.Max(0, position.width - 32 - LightweightChoice.Width - 30);
                 EditorGUILayout.LabelField(new GUIContent(Fit(label, EditorStyles.label, width), label), EditorStyles.label);
-                var chosen = GUILayout.Toolbar((int)level, LightweightChoice.Buttons(usesAvatarOptimizer, GUI.skin.button), GUI.skin.button, GUI.ToolbarButtonSize.Fixed, GUILayout.Width(LightweightChoice.Width));
+                var chosen = GUILayout.Toolbar((int)level, LightweightChoice.Buttons(ExportMeshMerge.Available, GUI.skin.button), GUI.skin.button, GUI.ToolbarButtonSize.Fixed, GUILayout.Width(LightweightChoice.Width));
                 if (chosen != (int)level && LightweightLevels.IsDefined(chosen)) LightweightChoice.Choose(source, (LightweightLevel)chosen);
             }
-            var note = LightweightChoice.Note(Lightweight, usesAvatarOptimizer);
+            var note = LightweightChoice.Note(Lightweight, ExportMeshMerge.Available);
             var noteRect = GUILayoutUtility.GetRect(100, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
             GUI.Label(noteRect, new GUIContent(Fit(note, dimMini, noteRect.width), note), dimMini);
         }
@@ -2871,7 +2867,6 @@ namespace VRVlog.LilToonExporter
         {
             SaveGazeRange();
             Cleanup(); CloseChildWindows();
-            usesAvatarOptimizer = false;
             gazeRange = new GazeRangeOptions();
             licenseOptions = new AvatarLicenseOptions();
             status = null;

@@ -619,7 +619,8 @@ namespace VRVlog.LilToonExporter
         // bake do; the other passes, Merge Armature among them, still apply.
         internal static NdmfExportPreparation Prepare(GameObject source, GameObject clone, ICollection<string> warnings = null,
             Action<Material, Material> materialCopyObserver = null, Action<NdmfExportPreparation> afterTransforming = null,
-            bool skipProcessing = false, bool tolerateLostMorphs = false, bool stopBeforeOptimizing = false, bool tolerateFailedPasses = false)
+            bool skipProcessing = false, bool tolerateLostMorphs = false, bool stopBeforeOptimizing = false, bool tolerateFailedPasses = false,
+            bool processAnyway = false)
         {
             RequireOwnedCopy(source, clone);
             // The build tools failed on an earlier attempt: export the copy as
@@ -634,7 +635,9 @@ namespace VRVlog.LilToonExporter
             // Canonical resolution runs with the selected avatar root. Normalize
             // supported stale direct references only on this owned hierarchy.
             ResolveMaSceneReferences(clone);
-            if (!NeedsProcessing(clone))
+            // processAnyway: the caller adds build components itself in
+            // afterTransforming (the automatic mesh merge).
+            if (!processAnyway && !NeedsProcessing(clone))
             {
                 var lease = new NdmfExportPreparation(); lease.CaptureShapes(clone);
                 var callbacks = AvatarBuildCallbacks.For(clone);
