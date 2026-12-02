@@ -45,13 +45,21 @@ namespace VRVlog.LilToonExporter
         // Whether a merge may be added: AAO is installed and, before the
         // routes are known, at least two renderers qualify. The export runs
         // the NDMF build for it even when the avatar has nothing else to build.
-        internal static bool MayApply(GameObject avatar) => Available && avatar != null && Sources(avatar, null).Count != 0;
+        internal static bool MayApply(GameObject avatar) => Available && RunsOn(avatar) && Sources(avatar, null).Count != 0;
+
+        // Without a VRChat avatar descriptor NDMF builds for its generic
+        // platform, where AAO before 1.9 does not run: the merge would stay
+        // unprocessed and leave an empty renderer behind.
+        static bool RunsOn(GameObject avatar) =>
+            avatar != null && (ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform ||
+                avatar.GetComponents<Component>().Any(component => component != null &&
+                    component.GetType().FullName == "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor"));
 
         // Adds the merge when AAO is installed and at least two renderers
         // qualify. Returns whether a merge was added.
         internal static bool Apply(GameObject avatar, IEnumerable<Renderer> routed)
         {
-            if (!Available) return false;
+            if (!Available || !RunsOn(avatar)) return false;
             var sources = Sources(avatar, routed);
             if (sources.Count == 0) return false;
             var largest = sources.OrderByDescending(source => source.sharedMesh.vertexCount).First();

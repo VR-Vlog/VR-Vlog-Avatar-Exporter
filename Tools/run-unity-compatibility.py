@@ -1032,6 +1032,7 @@ BEHAVIOR_CASES = {
         'OneRendererLeftIsNotAMerge': 1,
         'AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled': 1,
         'OneRendererLeftMayNotBeMerged': 1,
+        'OlderAaoDoesNotMergeAnAvatarWithoutADescriptor': 1,
         'TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets': 1,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },

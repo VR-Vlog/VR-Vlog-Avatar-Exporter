@@ -17,6 +17,7 @@ AAOの部品が無いアバターで、判定を変えた複製を使ってア�
 - 結合の判定を「アバターがAAOを使うか」から「AAOが入っているか」（`ExportMeshMerge.Available`）に変える。
   - `ExportMeshMerge.Apply`はアバターの部品を見ない。
   - 書き出しは、最大で結合の候補が2つ以上あるとき（`ExportMeshMerge.MayApply`）、アバターにNDMFで処理する物が無くてもNDMFの処理を回す（`NdmfExportPreparation.Prepare`の`processAnyway`）。回さないと足した結合の部品が処理されず、空の`VRVlog Merged`が残る。
+  - VRChatのアバターの設定（`VRCAvatarDescriptor`）が無いアバターは、NDMFが汎用のプラットフォームで処理し、AAO 1.9より前はそこで動かない。そのためAAOが1.9より前で設定が無いときは結合しない。
   - `NeedsProcessing`は変えない。最大以外の書き出しと、結合を外して書き出し直すときの動きは今までと同じ。
 - 「最大」の注記は、AAOが入っていないときだけ「Avatar Optimizerが入っていないため標準と同じです」と出す。ZIPやunitypackageの中身だけを手で置いたときは依存が入らないので、この注記を残す。
 
@@ -31,5 +32,5 @@ AAOの部品が無いアバターで、判定を変えた複製を使ってア�
 
 - AAO 1.9.25は`com.vrchat.avatars`の`>=3.7.0 <3.11.0`を求める。VRChat SDK 3.5・3.6のプロジェクトで、AAOがまだ入っていないと、VCC・ALCOMでの導入が依存の解決で止まる。先にAAOの古いバージョン（1.8系はSDK 3.5以上）を作者のリポジトリから入れるか、SDKを3.7以上にする。
 - VRChat SDKの入っていないプロジェクトでは、AAOの依存としてVRChat SDKも入る。
-- 一覧のAAO・NDMFのバージョンは自動では上がらない。新しいバージョンを載せるときは`source.json`のURLを書き換え、`Tools/check-listing.py`を通す。
+- 一覧のAAO・NDMFのバージョンは自動では上がらない。新しいバージョンを載せるときは`source.json`の`releases`にURLを書き足し（ミラーの同期は前に載せたバージョンが消えると止まるので、置き換えない）、`Tools/check-listing.py`を通す。
 - 最大を選んだ書き出しは、AAOの部品が無いアバターでもNDMFの処理を通るので、書き出しの時間が少し延びる。NDMFの処理が失敗したときは、今までと同じく結合を外して書き出し直す。

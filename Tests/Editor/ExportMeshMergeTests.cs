@@ -130,9 +130,34 @@ namespace VRVlog.LilToonExporter.Tests
             using var avatar = new Avatar();
             avatar.Skin("Body");
             avatar.Skin("Hair");
-            Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.EqualTo(ExportMeshMerge.Available));
-            Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.EqualTo(ExportMeshMerge.Available));
-            Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName) != null, Is.EqualTo(ExportMeshMerge.Available));
+            var descriptor = OptionalTools.Find("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
+            if (descriptor != null) avatar.Root.AddComponent(descriptor);
+            var expected = ExportMeshMerge.Available && (descriptor != null || ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform);
+            Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.EqualTo(expected));
+            Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.EqualTo(expected));
+            Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName) != null, Is.EqualTo(expected));
+        }
+
+        // AAO before 1.9 does not run on NDMF's generic platform, so an avatar
+        // without a VRChat avatar descriptor gets no merge it would leave empty.
+        [Test]
+        public void OlderAaoDoesNotMergeAnAvatarWithoutADescriptor()
+        {
+            var runs = ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform;
+            try
+            {
+                ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform = false;
+                using var avatar = new Avatar();
+                avatar.Skin("Body");
+                avatar.Skin("Hair");
+                Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.False);
+                Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.False);
+                Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName), Is.Null);
+            }
+            finally
+            {
+                ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform = runs;
+            }
         }
 
         [Test]
