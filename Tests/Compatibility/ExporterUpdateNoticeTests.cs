@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace VRVlog.LilToonExporter.Tests
 {
@@ -97,11 +100,71 @@ namespace VRVlog.LilToonExporter.Tests
                 Directory.Delete(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor"), true);
                 File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"dependencies\":{},\"locked\":{}}");
 
-                ExporterUpdateNotice.Restore(project);
+                Assert.That(ExporterUpdateNotice.Restore(project), Is.True);
 
                 Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
                 Assert.That(ExporterUpdateNotice.LockedInVpmManifest(File.ReadAllText(Path.Combine(project, "Packages", "vpm-manifest.json"))), Is.True);
                 Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+            }
+            finally { Directory.Delete(project, true); }
+        }
+
+        // vpm-resolver deleted the folder and failed before it wrote anything.
+        [Test]
+        public void RestorePutsBackAPackageThatIsGone()
+        {
+            var project = MakeProject();
+            try
+            {
+                ExporterUpdateNotice.Backup(project);
+                Directory.Delete(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId), true);
+
+                Assert.That(ExporterUpdateNotice.Restore(project), Is.True);
+
+                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo("2.0.1"));
+            }
+            finally { Directory.Delete(project, true); }
+        }
+
+        // When the folder cannot be swapped (a file held open), the old folder stays and the
+        // copy is kept in Library, which Unity does not clear on exit.
+        [Test]
+        public void RestoreKeepsTheCopyInLibraryWhenItCannotPutItBack()
+        {
+            if (Application.platform != RuntimePlatform.WindowsEditor) Assert.Ignore("Open files block a move only on Windows.");
+            var project = MakeProject();
+            try
+            {
+                ExporterUpdateNotice.Backup(project);
+                File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"dependencies\":{},\"locked\":{}}");
+                bool restored;
+                using (new FileStream(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    LogAssert.Expect(LogType.Error, new Regex("Could not put back"));
+                    restored = ExporterUpdateNotice.Restore(project);
+                }
+
+                Assert.That(restored, Is.False);
+                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo("2.0.1"));
+                Assert.That(File.Exists(Path.Combine(project, "Library", "VRVlogExporterUpdate", "package", "Editor", "A.cs")), Is.True);
+                Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+            }
+            finally { Directory.Delete(project, true); }
+        }
+
+        [Test]
+        public void LockedVersionReadsTheManifest()
+        {
+            var project = MakeProject();
+            try
+            {
+                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo("2.0.1"));
+                File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"locked\":{}}");
+                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo(""));
+                File.Delete(Path.Combine(project, "Packages", "vpm-manifest.json"));
+                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo(""));
             }
             finally { Directory.Delete(project, true); }
         }

@@ -207,12 +207,13 @@ namespace VRVlog.LilToonExporter
         {
             ReadPending();
             if (SessionState.GetBool(CheckedKey, false)) { FindInVpm(); return; }
-            SessionState.SetBool(CheckedKey, true);
             if (Current.Length == 0) return;
             var request = UnityWebRequest.Get(ListingUrl);
             request.timeout = 15;
             request.SendWebRequest().completed += _ =>
             {
+                // Marked only when the request ends: a reload while it is out asks again.
+                SessionState.SetBool(CheckedKey, true);
                 try
                 {
                     // Nothing is shown when the listing cannot be read.
@@ -247,13 +248,14 @@ namespace VRVlog.LilToonExporter
             Task<bool> task;
             try { task = vpmFind(latest); }
             catch (Exception) { task = Task.FromResult(false); }
-            task.ContinueWith(done => EditorApplication.delayCall += () =>
+            // Continued on the main thread (Unity's synchronization context), where SessionState and the views are.
+            task.ContinueWith(done =>
             {
                 finding = false;
                 // "-" for a version VPM cannot fetch, such as when the listing is not added to VCC.
                 SessionState.SetString(VpmKey, done.Status == TaskStatus.RanToCompletion && done.Result ? latest : "-");
                 Notify();
-            });
+            }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
         // Draws the band in area (Height tall) and handles its clicks. A click only queues its
@@ -355,7 +357,9 @@ namespace VRVlog.LilToonExporter
 
         static void Update()
         {
-            if (updating || vpmUpdate == null || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            // Pending: an update has finished and waits for the reload, which reads it.
+            if (updating || vpmUpdate == null || EditorApplication.isPlayingOrWillChangePlaymode ||
+                SessionState.GetString(PendingKey, "").Length > 0) return;
             var target = Latest;
             if (!NewerAvailable) return;
             if (!EditorUtility.DisplayDialog(ExporterLocalization.Format("v{0} に更新します", target),
@@ -384,7 +388,9 @@ namespace VRVlog.LilToonExporter
             }
             // The files decide, not the exception: vpm-resolver can throw after it has replaced
             // them, for example when it sets up Packages/.gitignore without VCC on the PC.
-            if (DiskVersion() == target)
+            // Both the folder and vpm-manifest.json must have the new version, or VCC would put
+            // back the one in the manifest.
+            if (DiskVersion() == target && LockedVersion(ProjectDirectory) == target)
             {
                 if (error != null) Debug.LogWarning("[VR Vlog Exporter] The update to v" + target + " finished with: " + error);
                 DeleteBackup();
@@ -393,7 +399,7 @@ namespace VRVlog.LilToonExporter
                 vpmRefresh();
                 return;
             }
-            Debug.LogError("[VR Vlog Exporter] Could not update to v" + target + ": " + (error?.ToString() ?? (DiskVersion() is string disk && disk.Length > 0 ? "the package has v" + disk : "vpm-resolver left no package, see the errors above")));
+            Debug.LogError("[VR Vlog Exporter] Could not update to v" + target + ": " + (error?.ToString() ?? "the package has \"" + DiskVersion() + "\" and vpm-manifest.json \"" + LockedVersion(ProjectDirectory) + "\", see the errors above"));
             if (backedUp) Restore();
             else DeleteBackup();
             SessionState.SetString(ResultKey, "failed:" + target);
@@ -423,21 +429,63 @@ namespace VRVlog.LilToonExporter
             File.Copy(VpmManifestPath(project), Path.Combine(BackupDirectory(project), "vpm-manifest.json"));
         }
 
-        public static void Restore(string project)
+        // Puts the copy back. The manifest and the folder are put back each on its own, and the
+        // folder is swapped by renames, so a failure leaves either the old or the copied one in
+        // place, never neither. False when something could not be put back: the copy is then
+        // kept in Library, which Unity does not clear on exit, and the steps are logged.
+        public static bool Restore(string project)
         {
             var backup = BackupDirectory(project);
+            var savedManifest = Path.Combine(backup, "vpm-manifest.json");
+            var savedPackage = Path.Combine(backup, "package");
+            var package = PackageDirectory(project);
+            Exception error = null;
+            try { File.Copy(savedManifest, VpmManifestPath(project), true); }
+            catch (Exception e) { error = e; }
             try
             {
-                if (Directory.Exists(PackageDirectory(project))) Directory.Delete(PackageDirectory(project), true);
-                Directory.Move(Path.Combine(backup, "package"), PackageDirectory(project));
-                File.Copy(Path.Combine(backup, "vpm-manifest.json"), VpmManifestPath(project), true);
-                DeleteBackup(project);
+                var aside = Path.Combine(backup, "failed");
+                if (Directory.Exists(package)) Directory.Move(package, aside);
+                try { Directory.Move(savedPackage, package); }
+                catch (Exception)
+                {
+                    if (!Directory.Exists(package) && Directory.Exists(aside)) Directory.Move(aside, package);
+                    throw;
+                }
             }
-            catch (Exception e)
+            catch (Exception e) { error = error ?? e; }
+            if (error == null)
             {
-                // Left where it is, for the user to put back by hand.
-                Debug.LogError("[VR Vlog Exporter] Could not put back v" + Current + " from " + backup + ": " + e);
+                DeleteBackup(project);
+                return true;
             }
+            var kept = KeptDirectory(project);
+            try
+            {
+                if (Directory.Exists(kept)) Directory.Delete(kept, true);
+                Directory.CreateDirectory(Path.GetDirectoryName(kept));
+                Directory.Move(backup, kept);
+            }
+            catch (Exception) { kept = backup; }
+            Debug.LogError("[VR Vlog Exporter] Could not put back the version before the update: " + error.Message +
+                           "\nTo put it back by hand, replace " + package + " with the \"package\" folder in " + kept +
+                           " and " + VpmManifestPath(project) + " with the vpm-manifest.json in it, then reopen the project.\n" + error);
+            return false;
+        }
+
+        static string KeptDirectory(string project) => Path.Combine(project, "Library", "VRVlogExporterUpdate");
+
+        // The version of this package in vpm-manifest.json's locked list, or "".
+        public static string LockedVersion(string project)
+        {
+            try
+            {
+                return Json.Parse(File.ReadAllText(VpmManifestPath(project))) is Dictionary<string, object> root &&
+                       Get(root, "locked") is Dictionary<string, object> locked &&
+                       Get(locked, PackageId) is Dictionary<string, object> entry &&
+                       Get(entry, "version") is string version ? version : "";
+            }
+            catch (Exception) { return ""; }
         }
 
         public static void DeleteBackup(string project)
