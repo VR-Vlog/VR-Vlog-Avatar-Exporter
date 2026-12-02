@@ -651,7 +651,9 @@ namespace VRVlog.LilToonExporter
             if (!transferPage) transferPanel?.RemoveFromHierarchy();
             // Slots the fold hides drop out of slotRects until they are drawn again.
             if (repaint) { closableTiles.Clear(); thumbnailsShown.Clear(); slotRects.Clear(); boardDrawn = false; }
-            ExporterWindowHeader.Layout(ExporterLocalization.T(Title));
+            // No band of a new version while the app transfer is uploading or showing its QR:
+            // updating reloads the scripts, which would end the transfer.
+            ExporterWindowHeader.Layout(ExporterLocalization.T(Title), !TransferPanelTransferring);
             using (new EditorGUILayout.VerticalScope(new GUIStyle { padding = new RectOffset(16, 16, 12, 12) }))
             {
                 DrawSteps();

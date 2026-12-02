@@ -91,6 +91,32 @@ The export details and failure windows offer **Copy full text** and **Save text*
 
 Stable 1.0.0 and later include QR transfer through **アプリに転送**, as did stable 0.11.15. Previously published stable 0.11.14 remains export-only. QR transfer requires a compatible receiving app. Check the [Japanese release guidance](README.md#インストール) and [cloud transfer guide](Documentation~/CloudTransfer.md) for the supported app and platform before using it.
 
+## Updating
+
+When a new version is out, the exporter's windows, such as the expressions board and **アプリに転送**, show "New version v… is available" under the header. The check runs once each time Unity starts, and nothing is shown offline or during an export.
+
+Select **×** to hide the notice for that version. The version at the top right then reads "vOld → vNew"; select it to bring the notice back.
+
+### Installed with VCC or ALCOM
+
+Select **Update** in the notice and confirm. The same applies to installs from the installer unitypackage. Unity pauses while the files are replaced and reloads scripts when it finishes. The update is done when "Updated to v…" appears after the reload.
+
+You can also update from the package manager in VCC / ALCOM.
+
+If the button reads **How to update**, update from the package manager in VCC / ALCOM. If the new version is not listed there, add `https://vrvlog.fun/exporter/index.json` as described in [Installation](#installation).
+
+If "Update failed" appears, the version you had is kept. Select **Try again** or update from the package manager in VCC / ALCOM.
+
+### Installed from a ZIP
+
+The button cannot update a ZIP install.
+
+1. Close Unity.
+2. Delete the exporter's folder under `Packages`.
+3. Download the new ZIP from **ZIPで導入** on the [installation page](https://vrvlog.fun/exporter/) and extract it as in [Installation](#installation).
+
+To update with the button from then on, delete the ZIP folder and install again with VCC / ALCOM or the installer.
+
 ## Quick start
 
 The steps below describe stable 2.0.2. Previously published ZIPs are unchanged. The UI follows the editor locale; the labels below match the Japanese guide.
