@@ -30,7 +30,9 @@ namespace VRVlog.LilToonExporter
         public const float BandHeight = 32f, Height = BandHeight + 1f;
         // Every part has a fixed size, so no text or font moves the others.
         const float Padding = 16f, ButtonWidth = 110f, ButtonHeight = 22f, CloseSize = 22f, LinkWidth = 130f, Gap = 8f;
-        // The × of the close button: half its width and the width of its lines.
+        // The × of the close button: half its width and the width of its lines, in points. The width goes to Handles in
+        // points like the positions (Unity's own callers don't multiply it by pixelsPerPoint either); multiplying it
+        // here applied the UI scale twice.
         const float CloseMarkHalf = 3.5f, CloseLineWidth = 2f;
 
         public enum Kind { None, Available, Updated, Failed }
@@ -305,8 +307,8 @@ namespace VRVlog.LilToonExporter
                 var previous = Handles.color;
                 Handles.color = tone;
                 var mark = CloseMark(GUIUtility.AlignRectToDevice(new Rect(close.x, band.y, close.width, BandHeight)));
-                Handles.DrawAAPolyLine(CloseLineWidth * EditorGUIUtility.pixelsPerPoint, mark[0], mark[1]);
-                Handles.DrawAAPolyLine(CloseLineWidth * EditorGUIUtility.pixelsPerPoint, mark[2], mark[3]);
+                Handles.DrawAAPolyLine(CloseLineWidth, mark[0], mark[1]);
+                Handles.DrawAAPolyLine(CloseLineWidth, mark[2], mark[3]);
                 Handles.color = previous;
             }
             if (GUI.Button(close, new GUIContent(string.Empty, T(content.Kind == Kind.Available ? "このバージョンの案内を閉じる" : "閉じる")), GUIStyle.none))
