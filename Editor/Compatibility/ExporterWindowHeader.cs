@@ -20,6 +20,9 @@ namespace VRVlog.LilToonExporter
         public const float Height = RowHeight + 1f;
 
         private static GUIStyle headingStyle, versionStyle;
+
+        // The accent of the expressions board, for the version once it is a link.
+        private static Color LinkColor => EditorGUIUtility.isProSkin ? new Color32(0x7f, 0xa6, 0xc9, 255) : new Color32(0x3a, 0x72, 0xb0, 255);
         private static string version;
 
         // "v" and the version in this package's package.json, so a screenshot or a report
@@ -37,13 +40,27 @@ namespace VRVlog.LilToonExporter
             }
         }
 
-        // For windows laid out with GUILayout: call first in OnGUI, outside any padded scope.
-        public static void Layout(string title) =>
-            Draw(GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.Height(Height), GUILayout.ExpandWidth(true)), title);
+        // The header and, where the window shows it, the band of a new version under it
+        // (ExporterUpdateNotice). Windows opened in the middle of an export leave it out.
+        public static float HeightWith(bool notice) => notice && ExporterUpdateNotice.Shown ? Height + ExporterUpdateNotice.Height : Height;
 
-        // For windows that place their parts with rects: draw at the top and start the rest at Height.
-        public static void Draw(Rect area, string title)
+        // For windows laid out with GUILayout: call first in OnGUI, outside any padded scope.
+        public static void Layout(string title, bool notice = false) =>
+            Draw(GUILayoutUtility.GetRect(GUIContent.none, GUIStyle.none, GUILayout.Height(HeightWith(notice)), GUILayout.ExpandWidth(true)), title, notice);
+
+        // For windows that place their parts with rects: draw at the top and start the rest at HeightWith(notice).
+        public static void Draw(Rect area, string title, bool notice = false)
         {
+            if (notice && area.height >= Height + ExporterUpdateNotice.Height)
+                ExporterUpdateNotice.Draw(new Rect(area.x, area.y + Height, area.width, ExporterUpdateNotice.Height));
+            var link = notice && ExporterUpdateNotice.HeaderIsLink && Version.Length > 0;
+            var versionRect = new Rect(area.xMax - Padding - VersionWidth, area.y, VersionWidth, RowHeight);
+            if (link && ExporterUpdateNotice.DrawLink(versionRect, ExporterUpdateNotice.HeaderText(Version), LinkColor))
+            {
+                // Queued, so the height of the header does not change within this event.
+                Event.current.Use();
+                EditorApplication.delayCall += ExporterUpdateNotice.ShowAgain;
+            }
             if (Event.current.type != EventType.Repaint) return;
             headingStyle ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 14, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false };
             versionStyle ??= new GUIStyle(EditorStyles.miniLabel) { fontSize = 10, alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, wordWrap = false };
@@ -55,7 +72,7 @@ namespace VRVlog.LilToonExporter
             var textEnd = area.xMax - Padding;
             if (Version.Length > 0)
             {
-                GUI.Label(new Rect(textEnd - VersionWidth, area.y, VersionWidth, RowHeight), Version, versionStyle);
+                if (!link) GUI.Label(versionRect, Version, versionStyle);
                 textEnd -= VersionWidth + VersionGap;
             }
             GUI.Label(new Rect(textX, area.y, Mathf.Max(0f, textEnd - textX), RowHeight), title, headingStyle);

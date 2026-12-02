@@ -1,6 +1,6 @@
 {
   "name": "com.vrvlog.liltoon-vrm-exporter",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "vrvlogCloudTransfer": true,
   "displayName": "VR Vlog lilToon VRM Exporter",
   "description": "Exports a VRM 1.0 MToon fallback and validated lilToon extension in one step.",
@@ -15,7 +15,9 @@
     "com.unity.mathematics": "1.2.6",
     "com.unity.timeline": "1.7.6"
   },
-  "vpmDependencies": {},
+  "vpmDependencies": {
+    "com.anatawa12.avatar-optimizer": ">=1.7.0"
+  },
   "author": {
     "name": "VR Vlog"
   }

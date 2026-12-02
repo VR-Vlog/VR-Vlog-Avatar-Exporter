@@ -62,7 +62,7 @@ namespace VRVlog.LilToonExporter
         internal static string PackageVersion()
         {
             var info = PackageManagerPackageInfo.FindForAssembly(typeof(ExportEntry).Assembly);
-            return info != null && !string.IsNullOrWhiteSpace(info.version) ? info.version : "2.0.2";
+            return info != null && !string.IsNullOrWhiteSpace(info.version) ? info.version : "2.1.0";
         }
 
         // Stops only without lilToon, or when lilToon's baker that the avatar

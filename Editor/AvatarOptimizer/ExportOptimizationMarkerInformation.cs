@@ -13,6 +13,9 @@ namespace VRVlog.LilToonExporter
         {
             ExportOptimizationMarker.AvatarOptimizerAdapterAvailable = true;
             ExportOptimizationMarker.AddMergeComponent = AddMerge;
+#if VRVLOG_AAO_GENERIC_PLATFORM
+            ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform = true;
+#endif
         }
 
         // Version 1 renames clashing shapes on every supported AAO version.

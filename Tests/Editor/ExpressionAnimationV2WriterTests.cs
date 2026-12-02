@@ -592,13 +592,15 @@ namespace VRVlog.LilToonExporter.Tests
             var required = (Dictionary<string, object>)((Dictionary<string, object>)asset["extras"])[AvatarFormatVersions.RequiredAppVersionsKey];
             Assert.That(required.Keys, Is.EqualTo(new[] { ExpressionAnimationData.Extension }));
             Assert.That(required[ExpressionAnimationData.Extension], Is.EqualTo("1.0.5"));
+            Assert.That(((Dictionary<string, object>)asset["extras"])[AvatarFormatRequirements.ExporterVersionKey], Is.EqualTo(ExportEntry.PackageVersion()));
             Assert.That(AvatarFormatRequirements.Write(bytes), Is.SameAs(bytes), "Unchanged requirements keep the bytes.");
 
             var plain = Vrm10Exporter.Export(new GltfExportSettings(), scene.Avatar.Copy, textureSerializer: new MobileTextureSerializer(null),
                 vrmMeta: new VRM10ObjectMeta { Name = "No extension fixture", Version = "1", Authors = new List<string> { "Tests" } });
-            Assert.That(AvatarFormatRequirements.Write(plain), Is.SameAs(plain));
-            var plainAsset = (Dictionary<string, object>)GlbDocument.Read(plain).Json["asset"];
-            Assert.That(plainAsset.TryGetValue("extras", out var extras) && ((Dictionary<string, object>)extras).ContainsKey(AvatarFormatVersions.RequiredAppVersionsKey), Is.False);
+            var stamped = AvatarFormatRequirements.Write(plain);
+            Assert.That(AvatarFormatRequirements.Write(stamped), Is.SameAs(stamped));
+            var plainExtras = (Dictionary<string, object>)((Dictionary<string, object>)GlbDocument.Read(stamped).Json["asset"])["extras"];
+            Assert.That(plainExtras.Keys, Is.EqualTo(new[] { AvatarFormatRequirements.ExporterVersionKey }));
 
             // A key left from an earlier write is removed with the extension.
             var glb = GlbDocument.Read(plain);

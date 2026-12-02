@@ -6,8 +6,9 @@ using UnityEngine;
 
 namespace VRVlog.LilToonExporter
 {
-    // Merges the meshes of an avatar that already uses Avatar Optimizer into a
-    // few renderers before AAO's Optimizing pass. Three kinds stay separate:
+    // Merges the meshes of an avatar into a few renderers before AAO's
+    // Optimizing pass. AAO is a dependency of the exporter, so the merge
+    // does not wait for the avatar to use AAO itself. Three kinds stay separate:
     // renderers an animation switches (on/off, material or other renderer
     // properties), renderers holding shapes the app or the exporter drives by
     // name (the face), and renderers an authored merge or Cloth already owns.
@@ -41,11 +42,24 @@ namespace VRVlog.LilToonExporter
             return result;
         }
 
-        // Adds the merge when the avatar has AAO and at least two renderers
+        // Whether a merge may be added: AAO is installed and, before the
+        // routes are known, at least two renderers qualify. The export runs
+        // the NDMF build for it even when the avatar has nothing else to build.
+        internal static bool MayApply(GameObject avatar) => Available && RunsOn(avatar) && Sources(avatar, null).Count != 0;
+
+        // Without a VRChat avatar descriptor NDMF builds for its generic
+        // platform, where AAO before 1.9 does not run: the merge would stay
+        // unprocessed and leave an empty renderer behind.
+        static bool RunsOn(GameObject avatar) =>
+            avatar != null && (ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform ||
+                avatar.GetComponents<Component>().Any(component => component != null &&
+                    component.GetType().FullName == "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor"));
+
+        // Adds the merge when AAO is installed and at least two renderers
         // qualify. Returns whether a merge was added.
         internal static bool Apply(GameObject avatar, IEnumerable<Renderer> routed)
         {
-            if (!Available || !UsesAvatarOptimizer(avatar)) return false;
+            if (!Available || !RunsOn(avatar)) return false;
             var sources = Sources(avatar, routed);
             if (sources.Count == 0) return false;
             var largest = sources.OrderByDescending(source => source.sharedMesh.vertexCount).First();
@@ -64,10 +78,6 @@ namespace VRVlog.LilToonExporter
             ExportOptimizationMarker.AddMergeComponent(host, sources);
             return true;
         }
-
-        internal static bool UsesAvatarOptimizer(GameObject avatar) =>
-            avatar != null && avatar.GetComponentsInChildren<Component>(true)
-                .Any(component => component != null && ExportTypeNames.InheritsFrom(component.GetType(), ExportTypeNames.AaoAvatarTag));
 
         // Shapes the app moves by name (expressions, blink, Lip Sync, tracking)
         // and the shapes the exporter generated for its own expressions.

@@ -1759,6 +1759,16 @@ namespace VRVlog.AvatarAnimator
             }
             foreach (var t in targets)
             {
+                // With Write Defaults a target only children of weight 0 write is
+                // not written, as by a motion without it: the layers below keep
+                // it, and a muscle is the rest when a weighted child writes
+                // another muscle (measured in zeroWeight and zeroWeightMuscle;
+                // stepped targets not measured, so they stay as before).
+                if (s.WriteDefaults && side.AccumulatedWeight[t] <= 0 && !stepped[t])
+                {
+                    side.Stamp[t] = side.Current - 1;
+                    continue;
+                }
                 // Without Write Defaults, a child that does not write the target
                 // gives what the layers below leave this frame (measured in treeFallback).
                 var fallback = s.WriteDefaults || (isMuscle[t] && side.Muscles) ? rest[t] : Wrote(t) ? values[t] : previous[t];

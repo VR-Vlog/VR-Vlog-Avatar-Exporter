@@ -226,6 +226,18 @@ class PublicationTests(unittest.TestCase):
                 with self.assertRaisesRegex(publication.PreparationError, "ZIP origin"):
                     publication.validate_listing(json.dumps(self.listing).encode("utf-8"))
 
+    def test_dependency_zips_are_accepted_only_from_their_author_repository(self):
+        name = "com.anatawa12.avatar-optimizer"; version = "1.9.25"
+        manifest = {"name": name, "version": version, "zipSHA256": "c" * 64,
+                    "url": f"https://github.com/anatawa12/AvatarOptimizer/releases/download/v{version}/{name}-{version}.zip"}
+        self.listing["packages"][name] = {"versions": {version: manifest}}
+        self.assertEqual(self.listing, publication.validate_listing(json.dumps(self.listing).encode("utf-8")))
+        for repository in ("VR-Vlog/VR-Vlog-Avatar-Exporter", "bdunderscore/ndmf", "other/AvatarOptimizer"):
+            with self.subTest(repository=repository):
+                manifest["url"] = f"https://github.com/{repository}/releases/download/v{version}/{name}-{version}.zip"
+                with self.assertRaisesRegex(publication.PreparationError, "ZIP origin"):
+                    publication.validate_listing(json.dumps(self.listing).encode("utf-8"))
+
     def test_symlink_file_directory_and_root_are_rejected(self):
         target = self.root / "outside.bin"
         target.write_bytes(b"outside")

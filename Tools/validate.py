@@ -32,7 +32,9 @@ assert re.fullmatch(rf"{number}\.{number}\.{number}(?:-(?:alpha|beta)\.{number})
 assert one_click.index("AvatarBaseShape.Preserve(clone, clone,") < one_click.index("Vrm10AppearanceExporter.Export(")
 assert "foreach (var mesh in temporaryMeshes) UnityEngine.Object.DestroyImmediate(mesh);" in one_click
 # UniVRM is bundled under Editor/Vendor/UniVRM; the Unity modules it needs come from the Unity registry.
-assert package["vpmDependencies"] == {}
+# Avatar Optimizer is the only VPM dependency, kept to a lower bound so creators can update it freely.
+assert package["vpmDependencies"] == {"com.anatawa12.avatar-optimizer": ">=1.7.0"}
+assert {entry["id"] for entry in listing["packages"]} == {"com.anatawa12.avatar-optimizer", "nadena.dev.ndmf"}
 assert package["dependencies"] == {"com.unity.mathematics": "1.2.6", "com.unity.timeline": "1.7.6"}
 assert listing["url"].startswith("https://") and listing["url"].endswith("/index.json")
 assert listing["url"] == "https://vr-vlog.github.io/VR-Vlog-Avatar-Exporter/index.json"
