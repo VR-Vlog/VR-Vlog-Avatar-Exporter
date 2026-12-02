@@ -368,7 +368,7 @@ namespace VRVlog.LilToonExporter
             try
             {
                 // vpm-resolver cannot report how far it is, so the bar stays where it does in its own window.
-                EditorUtility.DisplayProgressBar("VR Vlog lilToon VRM Exporter", ExporterLocalization.Format("v{0} に入れ替えています", target), .5f);
+                EditorUtility.DisplayProgressBar("VR Vlog lilToon VRM Exporter", ExporterLocalization.Format("v{0} に更新しています", target), .5f);
                 try
                 {
                     Backup();
