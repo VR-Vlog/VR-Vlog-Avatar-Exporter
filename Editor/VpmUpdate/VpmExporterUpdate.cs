@@ -1,6 +1,7 @@
 using System.Threading.Tasks;
 using UnityEditor;
 using VRC.PackageManagement.Core;
+using VRC.PackageManagement.Core.Types;
 using VRC.PackageManagement.Resolver;
 
 namespace VRVlog.LilToonExporter
