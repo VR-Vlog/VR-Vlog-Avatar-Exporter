@@ -176,10 +176,11 @@ Twelve test avatars in a copy of another project, five of them with Object
 Toggles, were exported through the expression board with each version, twice,
 with Unity 2022.3.22f1 in batch mode. All exports succeeded. The two runs of
 1.19.1 differ only in mesh and node names, which change between runs. Between
-the versions the screenshots (512) were the same pixels, and the BIN chunk and
-everything in the VRM files outside `VRVLOG_avatar_animator` were the same.
-The FX of the five avatars with Object Toggles changed from MA's `MA/RC Base`
-and `MA/RC Apply` blend trees to one layer per toggle (#2236 in 1.19.2), and
+the versions the screenshots (512) were the same pixels, and apart from those
+names the BIN chunk and everything in the VRM files outside
+`VRVLOG_avatar_animator` were the same. In the FX of the five avatars with
+Object Toggles, MA's `MA/RC Apply` layer of 1.19.1 became one `MA/RC Effect`
+layer per toggle (#2236 in 1.19.2; both keep `MA/RC Base`), and
 the exporter's comparison of that controller against Unity found no mismatch on
 either version. On one of the five, 1.19.1 also gave the warning that the
 FX's initial state of seven BlendShapes could not be fixed and the export
