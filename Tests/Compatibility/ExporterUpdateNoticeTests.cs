@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -227,6 +229,60 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(Directory.Exists(BackupPath(project)), Is.False);
             }
             finally { Directory.Delete(project, true); }
+        }
+
+        // Pins the blue button's style: no overflow and the same padding above and below its text. With the skin's
+        // overflow (1 in at the top, 2 out at the bottom) the colour was painted lower than the text.
+        [Test]
+        public void PrimaryButtonPaintsItsColourOnTheRectOfItsText()
+        {
+            var primary = BandStyle("primaryButton");
+            Assert.That(new[] { primary.overflow.left, primary.overflow.right, primary.overflow.top, primary.overflow.bottom }, Is.All.Zero);
+            Assert.That(primary.padding.top, Is.EqualTo(primary.padding.bottom));
+            Assert.That(primary.alignment, Is.EqualTo(TextAnchor.MiddleCenter));
+        }
+
+        // The two lines of the × cross at the centre of its rect, the same size up and down, left and right.
+        [Test]
+        public void CloseMarkCrossesAtTheCentreOfItsRect()
+        {
+            var rect = new Rect(10f, 20f, 22f, 32f);
+            var mark = ExporterUpdateNotice.CloseMark(rect);
+            Assert.That(mark, Has.Length.EqualTo(4));
+            Assert.That((Vector2)((mark[0] + mark[1]) / 2f), Is.EqualTo(rect.center));
+            Assert.That((Vector2)((mark[2] + mark[3]) / 2f), Is.EqualTo(rect.center));
+            Assert.That(rect.center.y - mark[0].y, Is.EqualTo(mark[1].y - rect.center.y));
+            Assert.That(mark[3].x - mark[2].x, Is.EqualTo(mark[1].y - mark[0].y));
+            foreach (var end in mark) Assert.That(rect.Contains(end), Is.True);
+        }
+
+        // The band's styles are made from the skin, which can only be read in OnGUI.
+        static GUIStyle BandStyle(string name)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("Without a graphics device a window has no view, and its events do not reach OnGUI.");
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            var field = typeof(ExporterUpdateNotice).GetField(name, flags);
+            Assert.That(field, Is.Not.Null, name);
+            var window = ScriptableObject.CreateInstance<StyleWindow>();
+            window.Show();
+            try { window.SendEvent(new Event { type = EventType.Repaint }); }
+            finally { window.Close(); }
+            Assert.That(window.Drawn, Is.True, "OnGUI did not run");
+            return (GUIStyle)field.GetValue(null);
+        }
+
+        class StyleWindow : EditorWindow
+        {
+            public bool Drawn;
+
+            void OnGUI()
+            {
+                var ensure = typeof(ExporterUpdateNotice).GetMethod("EnsureStyles", BindingFlags.Static | BindingFlags.NonPublic);
+                Assert.That(ensure, Is.Not.Null, "EnsureStyles");
+                ensure.Invoke(null, null);
+                Drawn = true;
+            }
         }
 
         static string PackageFile(string project, params string[] path) =>

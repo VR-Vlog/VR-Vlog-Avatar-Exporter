@@ -30,6 +30,8 @@ namespace VRVlog.LilToonExporter
         public const float BandHeight = 32f, Height = BandHeight + 1f;
         // Every part has a fixed size, so no text or font moves the others.
         const float Padding = 16f, ButtonWidth = 110f, ButtonHeight = 22f, CloseSize = 22f, LinkWidth = 130f, Gap = 8f;
+        // The × of the close button: half its width and the width of its lines.
+        const float CloseMarkHalf = 3.5f, CloseLineWidth = 2f;
 
         public enum Kind { None, Available, Updated, Failed }
 
@@ -295,10 +297,32 @@ namespace VRVlog.LilToonExporter
             var text = new Rect(band.x + Padding, band.y, Mathf.Max(0f, textRight - band.x - Padding), BandHeight);
             var message = content.Short != null && messageStyle.CalcSize(new GUIContent(content.Message)).x > text.width ? content.Short : content.Message;
             GUI.Label(text, new GUIContent(Fit(message, messageStyle, text.width), content.Message), messageStyle);
-            closeStyle.normal.textColor = tone;
-            if (GUI.Button(close, new GUIContent("×", T(content.Kind == Kind.Available ? "このバージョンの案内を閉じる" : "閉じる")), closeStyle))
+            // Two lines in the text's colour, crossing at the middle of the band: the "×" of a font sits below the middle of
+            // its line, and an icon tinted with GUI.color comes out darker than the text (near black on the light skin).
+            // The band's colour is drawn on whole device pixels, so the middle is taken from the band put on them too.
+            if (Event.current.type == EventType.Repaint)
+            {
+                var previous = Handles.color;
+                Handles.color = tone;
+                var mark = CloseMark(GUIUtility.AlignRectToDevice(new Rect(close.x, band.y, close.width, BandHeight)));
+                Handles.DrawAAPolyLine(CloseLineWidth * EditorGUIUtility.pixelsPerPoint, mark[0], mark[1]);
+                Handles.DrawAAPolyLine(CloseLineWidth * EditorGUIUtility.pixelsPerPoint, mark[2], mark[3]);
+                Handles.color = previous;
+            }
+            if (GUI.Button(close, new GUIContent(string.Empty, T(content.Kind == Kind.Available ? "このバージョンの案内を閉じる" : "閉じる")), GUIStyle.none))
                 Later(Close);
             EditorGUIUtility.AddCursorRect(close, MouseCursor.Link);
+        }
+
+        // The ends of the ×'s two lines around the centre of rect, the first pair from top left and the second from bottom left.
+        public static Vector3[] CloseMark(Rect rect)
+        {
+            var c = rect.center;
+            return new[]
+            {
+                new Vector3(c.x - CloseMarkHalf, c.y - CloseMarkHalf), new Vector3(c.x + CloseMarkHalf, c.y + CloseMarkHalf),
+                new Vector3(c.x - CloseMarkHalf, c.y + CloseMarkHalf), new Vector3(c.x + CloseMarkHalf, c.y - CloseMarkHalf),
+            };
         }
 
         // A right-aligned underlined link in a slot of fixed width. True when clicked.
@@ -573,7 +597,7 @@ namespace VRVlog.LilToonExporter
         static Color AccentColor => EditorGUIUtility.isProSkin ? new Color32(0x7f, 0xa6, 0xc9, 255) : new Color32(0x3a, 0x72, 0xb0, 255);
         static Color ErrorColor => EditorGUIUtility.isProSkin ? new Color32(0xe0, 0x67, 0x5f, 255) : new Color32(0xb3, 0x26, 0x1e, 255);
 
-        static GUIStyle messageStyle, linkStyle, closeStyle, primaryButton, plainButton;
+        static GUIStyle messageStyle, linkStyle, primaryButton, plainButton;
         static Texture2D primaryNormal, primaryHover, primaryActive;
         static bool stylesForProSkin;
         static readonly Dictionary<(string, GUIStyle, int), string> fitted = new Dictionary<(string, GUIStyle, int), string>();
@@ -585,7 +609,6 @@ namespace VRVlog.LilToonExporter
             fitted.Clear();
             messageStyle = new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false, padding = new RectOffset() };
             linkStyle = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false, padding = new RectOffset() };
-            closeStyle = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleCenter, fontSize = 14, padding = new RectOffset() };
             plainButton = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset() };
             // The blue of the board's "次へ" (ExperimentalExpressionCaptureWindow.accentButton).
             Texture2D Solid(Color32 color)
@@ -598,7 +621,9 @@ namespace VRVlog.LilToonExporter
             primaryNormal = Solid(new Color32(0x2c, 0x5d, 0x87, 255));
             primaryHover = Solid(new Color32(0x35, 0x69, 0xa0, 255));
             primaryActive = Solid(new Color32(0x24, 0x50, 0x7a, 255));
-            primaryButton = new GUIStyle(GUI.skin.button) { border = new RectOffset(), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset(), fontStyle = FontStyle.Bold };
+            // The skin's overflow (1 in at the top, 2 out at the bottom) fits its own image with a shadow below. With the
+            // plain colour it would draw the box lower than the rect the text is centred in, so the text looked high.
+            primaryButton = new GUIStyle(GUI.skin.button) { border = new RectOffset(), overflow = new RectOffset(), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset(), fontStyle = FontStyle.Bold };
             void State(GUIStyleState state, Texture2D background)
             {
                 state.background = background; state.scaledBackgrounds = Array.Empty<Texture2D>(); state.textColor = Color.white;
