@@ -96,60 +96,94 @@ namespace VRVlog.LilToonExporter.Tests
             var project = MakeProject();
             try
             {
-                ExporterUpdateNotice.Backup(project);
+                ExporterUpdateNotice.Backup(project, "2.0.1");
                 Directory.Delete(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor"), true);
                 File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"dependencies\":{},\"locked\":{}}");
 
                 Assert.That(ExporterUpdateNotice.Restore(project), Is.True);
 
-                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
-                Assert.That(ExporterUpdateNotice.LockedInVpmManifest(File.ReadAllText(Path.Combine(project, "Packages", "vpm-manifest.json"))), Is.True);
-                Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+                Assert.That(File.ReadAllText(PackageFile(project, "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo("2.0.1"));
+                Assert.That(Directory.Exists(BackupPath(project)), Is.False);
             }
             finally { Directory.Delete(project, true); }
         }
 
-        // vpm-resolver deleted the folder and failed before it wrote anything.
+        // vpm-resolver deleted the folder and failed before it wrote anything, or it unpacked
+        // part of the new version: the folder ends up as the copy, without the new files.
         [Test]
-        public void RestorePutsBackAPackageThatIsGone()
+        public void RestorePutsBackAPackageThatIsGoneOrHalfReplaced()
         {
             var project = MakeProject();
             try
             {
-                ExporterUpdateNotice.Backup(project);
+                ExporterUpdateNotice.Backup(project, "2.0.1");
                 Directory.Delete(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId), true);
 
                 Assert.That(ExporterUpdateNotice.Restore(project), Is.True);
+                Assert.That(File.ReadAllText(PackageFile(project, "Editor", "A.cs")), Is.EqualTo("old"));
 
-                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
-                Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo("2.0.1"));
+                ExporterUpdateNotice.Backup(project, "2.0.1");
+                File.WriteAllText(PackageFile(project, "Editor", "A.cs"), "new");
+                File.WriteAllText(PackageFile(project, "Editor", "B.cs"), "new");
+                Directory.CreateDirectory(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Runtime"));
+
+                Assert.That(ExporterUpdateNotice.Restore(project), Is.True);
+                Assert.That(File.ReadAllText(PackageFile(project, "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(File.Exists(PackageFile(project, "Editor", "B.cs")), Is.False);
+                Assert.That(Directory.Exists(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Runtime")), Is.False);
             }
             finally { Directory.Delete(project, true); }
         }
 
-        // When the folder cannot be swapped (a file held open), the old folder stays and the
-        // copy is kept in Library, which Unity does not clear on exit.
+        // A file held open is not written; the others are, and the copy stays in Library so
+        // that a second try, or the user, can finish.
         [Test]
-        public void RestoreKeepsTheCopyInLibraryWhenItCannotPutItBack()
+        public void RestoreKeepsTheCopyWhenAFileCannotBeWritten()
         {
-            if (Application.platform != RuntimePlatform.WindowsEditor) Assert.Ignore("Open files block a move only on Windows.");
+            if (Application.platform != RuntimePlatform.WindowsEditor) Assert.Ignore("Open files block a write only on Windows.");
             var project = MakeProject();
             try
             {
-                ExporterUpdateNotice.Backup(project);
+                File.WriteAllText(PackageFile(project, "Editor", "B.cs"), "old");
+                ExporterUpdateNotice.Backup(project, "2.0.1");
+                File.Delete(PackageFile(project, "Editor", "B.cs"));
                 File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"dependencies\":{},\"locked\":{}}");
                 bool restored;
-                using (new FileStream(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs"), FileMode.Open, FileAccess.Read, FileShare.None))
+                using (new FileStream(PackageFile(project, "Editor", "A.cs"), FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     LogAssert.Expect(LogType.Error, new Regex("Could not put back"));
                     restored = ExporterUpdateNotice.Restore(project);
                 }
 
                 Assert.That(restored, Is.False);
-                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(File.ReadAllText(PackageFile(project, "Editor", "B.cs")), Is.EqualTo("old"));
                 Assert.That(ExporterUpdateNotice.LockedVersion(project), Is.EqualTo("2.0.1"));
-                Assert.That(File.Exists(Path.Combine(project, "Library", "VRVlogExporterUpdate", "package", "Editor", "A.cs")), Is.True);
-                Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+                Assert.That(File.ReadAllText(Path.Combine(BackupPath(project), "package", "Editor", "A.cs")), Is.EqualTo("old"));
+
+                Assert.That(ExporterUpdateNotice.Restore(project), Is.True);
+                Assert.That(Directory.Exists(BackupPath(project)), Is.False);
+            }
+            finally { Directory.Delete(project, true); }
+        }
+
+        // After a restore that failed, the folder may be damaged: the next update keeps the copy
+        // it already has instead of copying the damaged folder over it.
+        [Test]
+        public void BackupKeepsACopyOfTheLoadedVersion()
+        {
+            var project = MakeProject();
+            try
+            {
+                ExporterUpdateNotice.Backup(project, "2.0.1");
+                File.WriteAllText(PackageFile(project, "Editor", "A.cs"), "damaged");
+
+                ExporterUpdateNotice.Backup(project, "2.0.1");
+                Assert.That(File.ReadAllText(Path.Combine(BackupPath(project), "package", "Editor", "A.cs")), Is.EqualTo("old"));
+
+                // A copy of another version, left from an earlier session, is replaced.
+                ExporterUpdateNotice.Backup(project, "2.0.0");
+                Assert.That(File.ReadAllText(Path.Combine(BackupPath(project), "package", "Editor", "A.cs")), Is.EqualTo("damaged"));
             }
             finally { Directory.Delete(project, true); }
         }
@@ -175,16 +209,21 @@ namespace VRVlog.LilToonExporter.Tests
             var project = MakeProject();
             try
             {
-                ExporterUpdateNotice.Backup(project);
-                File.WriteAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs"), "new");
+                ExporterUpdateNotice.Backup(project, "2.0.1");
+                File.WriteAllText(PackageFile(project, "Editor", "A.cs"), "new");
 
                 ExporterUpdateNotice.DeleteBackup(project);
 
-                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("new"));
-                Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+                Assert.That(File.ReadAllText(PackageFile(project, "Editor", "A.cs")), Is.EqualTo("new"));
+                Assert.That(Directory.Exists(BackupPath(project)), Is.False);
             }
             finally { Directory.Delete(project, true); }
         }
+
+        static string PackageFile(string project, params string[] path) =>
+            Path.Combine(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId), Path.Combine(path));
+
+        static string BackupPath(string project) => Path.Combine(project, "Library", "VRVlogExporterUpdate");
 
         static string MakeProject()
         {

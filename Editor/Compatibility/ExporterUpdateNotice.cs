@@ -244,18 +244,19 @@ namespace VRVlog.LilToonExporter
             if (vpmFind == null || finding || !NewerAvailable || !ManagedByVpm()) return;
             var latest = Latest;
             if (SessionState.GetString(VpmKey, "") == latest) return;
+            // Continued on the main thread (Unity's synchronization context), where SessionState and the views are.
+            var mainThread = TaskScheduler.FromCurrentSynchronizationContext();
             finding = true;
             Task<bool> task;
             try { task = vpmFind(latest); }
             catch (Exception) { task = Task.FromResult(false); }
-            // Continued on the main thread (Unity's synchronization context), where SessionState and the views are.
             task.ContinueWith(done =>
             {
                 finding = false;
                 // "-" for a version VPM cannot fetch, such as when the listing is not added to VCC.
                 SessionState.SetString(VpmKey, done.Status == TaskStatus.RanToCompletion && done.Result ? latest : "-");
                 Notify();
-            }, TaskScheduler.FromCurrentSynchronizationContext());
+            }, mainThread);
         }
 
         // Draws the band in area (Height tall) and handles its clicks. A click only queues its
@@ -396,7 +397,13 @@ namespace VRVlog.LilToonExporter
                 DeleteBackup();
                 SessionState.SetString(PendingKey, target);
                 Notify();
-                vpmRefresh();
+                // The reload reads Pending: without it the band would stay hidden until the next one.
+                try { vpmRefresh(); }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[VR Vlog Exporter] vpm-resolver could not refresh: " + e.Message);
+                    AssetDatabase.Refresh();
+                }
                 return;
             }
             Debug.LogError("[VR Vlog Exporter] Could not update to v" + target + ": " + (error?.ToString() ?? "the package has \"" + DiskVersion() + "\" and vpm-manifest.json \"" + LockedVersion(ProjectDirectory) + "\", see the errors above"));
@@ -408,9 +415,10 @@ namespace VRVlog.LilToonExporter
 
         // vpm-resolver removes the installed version, and its entries in vpm-manifest.json,
         // before it downloads the new one: when the download fails the project is left without
-        // the exporter. A copy in the project's Temp folder, which Unity does not import, is put
-        // back then.
-        static void Backup() => Backup(ProjectDirectory);
+        // the exporter. A copy in the project's Library folder, which Unity neither imports nor
+        // clears on exit, is put back then. The copy is only read while it is put back, and is
+        // deleted once that has worked, so a restore that fails can be done again.
+        static void Backup() => Backup(ProjectDirectory, Current);
 
         static void Restore() => Restore(ProjectDirectory);
 
@@ -420,60 +428,72 @@ namespace VRVlog.LilToonExporter
 
         static string VpmManifestPath(string project) => Path.Combine(project, "Packages", "vpm-manifest.json");
 
-        static string BackupDirectory(string project) => Path.Combine(project, "Temp", "VRVlogExporterUpdate");
+        static string BackupDirectory(string project) => Path.Combine(project, "Library", "VRVlogExporterUpdate");
 
-        public static void Backup(string project)
-        {
-            DeleteBackup(project);
-            CopyDirectory(PackageDirectory(project), Path.Combine(BackupDirectory(project), "package"));
-            File.Copy(VpmManifestPath(project), Path.Combine(BackupDirectory(project), "vpm-manifest.json"));
-        }
-
-        // Puts the copy back. The manifest and the folder are put back each on its own, and the
-        // folder is swapped by renames, so a failure leaves either the old or the copied one in
-        // place, never neither. False when something could not be put back: the copy is then
-        // kept in Library, which Unity does not clear on exit, and the steps are logged.
-        public static bool Restore(string project)
+        // version is the one loaded now. A copy of it left by a restore that failed is kept
+        // as it is: the folder it came from may be the damaged one now.
+        public static void Backup(string project, string version)
         {
             var backup = BackupDirectory(project);
             var savedManifest = Path.Combine(backup, "vpm-manifest.json");
             var savedPackage = Path.Combine(backup, "package");
-            var package = PackageDirectory(project);
-            Exception error = null;
-            try { File.Copy(savedManifest, VpmManifestPath(project), true); }
-            catch (Exception e) { error = e; }
-            try
-            {
-                var aside = Path.Combine(backup, "failed");
-                if (Directory.Exists(package)) Directory.Move(package, aside);
-                try { Directory.Move(savedPackage, package); }
-                catch (Exception)
-                {
-                    if (!Directory.Exists(package) && Directory.Exists(aside)) Directory.Move(aside, package);
-                    throw;
-                }
-            }
-            catch (Exception e) { error = error ?? e; }
-            if (error == null)
+            if (version.Length > 0 && File.Exists(savedManifest) && VersionIn(savedPackage) == version) return;
+            DeleteBackup(project);
+            CopyDirectory(PackageDirectory(project), savedPackage);
+            File.Copy(VpmManifestPath(project), savedManifest);
+        }
+
+        // Writes the copy over the manifest and the folder, file by file, and deletes what the
+        // failed update added. A file that cannot be written, such as one held open, does not
+        // stop the others. False when anything could not be put back: the copy is then left in
+        // Library and the steps to put it back by hand are logged.
+        public static bool Restore(string project)
+        {
+            var backup = BackupDirectory(project);
+            var errors = new List<string>();
+            try { File.Copy(Path.Combine(backup, "vpm-manifest.json"), VpmManifestPath(project), true); }
+            catch (Exception e) { errors.Add(e.Message); }
+            Mirror(Path.Combine(backup, "package"), PackageDirectory(project), errors);
+            if (errors.Count == 0)
             {
                 DeleteBackup(project);
                 return true;
             }
-            var kept = KeptDirectory(project);
-            try
-            {
-                if (Directory.Exists(kept)) Directory.Delete(kept, true);
-                Directory.CreateDirectory(Path.GetDirectoryName(kept));
-                Directory.Move(backup, kept);
-            }
-            catch (Exception) { kept = backup; }
-            Debug.LogError("[VR Vlog Exporter] Could not put back the version before the update: " + error.Message +
-                           "\nTo put it back by hand, replace " + package + " with the \"package\" folder in " + kept +
-                           " and " + VpmManifestPath(project) + " with the vpm-manifest.json in it, then reopen the project.\n" + error);
+            Debug.LogError("[VR Vlog Exporter] Could not put back the version before the update:\n" + string.Join("\n", errors) +
+                           "\nTo put it back by hand, close Unity, replace " + PackageDirectory(project) + " with the \"package\" folder in " +
+                           backup + " and " + VpmManifestPath(project) + " with the vpm-manifest.json in it, then open the project again.");
             return false;
         }
 
-        static string KeptDirectory(string project) => Path.Combine(project, "Library", "VRVlogExporterUpdate");
+        static void Mirror(string source, string destination, List<string> errors)
+        {
+            try
+            {
+                Directory.CreateDirectory(destination);
+                // Windows and macOS ignore case in names by default: a file renamed only in case is the same file.
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in Directory.GetFiles(source))
+                {
+                    names.Add(Path.GetFileName(file));
+                    try { File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), true); }
+                    catch (Exception e) { errors.Add(e.Message); }
+                }
+                foreach (var directory in Directory.GetDirectories(source))
+                {
+                    names.Add(Path.GetFileName(directory));
+                    Mirror(directory, Path.Combine(destination, Path.GetFileName(directory)), errors);
+                }
+                foreach (var file in Directory.GetFiles(destination))
+                    if (!names.Contains(Path.GetFileName(file)))
+                        try { File.Delete(file); }
+                        catch (Exception e) { errors.Add(e.Message); }
+                foreach (var directory in Directory.GetDirectories(destination))
+                    if (!names.Contains(Path.GetFileName(directory)))
+                        try { Directory.Delete(directory, true); }
+                        catch (Exception e) { errors.Add(e.Message); }
+            }
+            catch (Exception e) { errors.Add(e.Message); }
+        }
 
         // The version of this package in vpm-manifest.json's locked list, or "".
         public static string LockedVersion(string project)
@@ -502,16 +522,19 @@ namespace VRVlog.LilToonExporter
             foreach (var directory in Directory.GetDirectories(source)) CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
         }
 
-        static string DiskVersion()
+        // The version in a package folder's package.json, or "".
+        static string VersionIn(string package)
         {
             try
             {
-                var path = Path.Combine(ProjectDirectory, "Packages", PackageId, "package.json");
-                return File.Exists(path) && Json.Parse(File.ReadAllText(path)) is Dictionary<string, object> package &&
-                       Get(package, "version") is string version ? version : "";
+                var path = Path.Combine(package, "package.json");
+                return File.Exists(path) && Json.Parse(File.ReadAllText(path)) is Dictionary<string, object> json &&
+                       Get(json, "version") is string version ? version : "";
             }
             catch (Exception) { return ""; }
         }
+
+        static string DiskVersion() => VersionIn(PackageDirectory(ProjectDirectory));
 
         static string ProjectDirectory => Path.GetDirectoryName(Application.dataPath);
 
