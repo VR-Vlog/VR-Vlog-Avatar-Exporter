@@ -18,6 +18,11 @@
       "name": "com.anatawa12.avatar-optimizer",
       "expression": "[1.7,2.0)",
       "define": "VRVLOG_AAO_COMPAT"
+    },
+    {
+      "name": "com.anatawa12.avatar-optimizer",
+      "expression": "[1.9,2.0)",
+      "define": "VRVLOG_AAO_GENERIC_PLATFORM"
     }
   ]
 }

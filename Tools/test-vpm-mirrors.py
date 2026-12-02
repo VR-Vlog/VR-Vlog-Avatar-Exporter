@@ -28,6 +28,14 @@ def listing():
                 for name in (sync.EXPORTER, "com.vrmc.gltf", "com.vrmc.vrm")}}
 
 
+def with_dependency(data):
+    data = copy.deepcopy(data)
+    name = "com.anatawa12.avatar-optimizer"
+    data["packages"][name] = {"versions": {"1.9.25": {"name": name, "version": "1.9.25", "zipSHA256": "c" * 64,
+        "url": f"https://github.com/{sync.DEPENDENCY_REPOSITORIES[name]}/releases/download/v1.9.25/{name}-1.9.25.zip"}}}
+    return data
+
+
 def new_version(data):
     data = copy.deepcopy(data)
     version = copy.deepcopy(data["packages"][sync.EXPORTER]["versions"]["1.0.0"])
@@ -625,6 +633,26 @@ class MirrorTests(unittest.TestCase):
         self.run_sync(source, api)
         for target in sync.TARGETS:
             self.assertEqual(api.files[target][target.listing_path], desired(source)[target.repository][target.listing_path])
+
+    def test_dependencies_keep_their_author_release_urls_across_alias_migration(self):
+        source = with_dependency(listing()); api = FakeApi()
+        for target in sync.TARGETS:
+            previous = json.loads(sync.render_listing(source, target.listing_url))
+            for name, package in previous["packages"].items():
+                for manifest in package["versions"].values():
+                    if name not in sync.DEPENDENCY_REPOSITORIES:
+                        manifest["url"] = manifest["url"].replace(sync.RELEASE_PATH, sync.HISTORICAL_RELEASE_PATH)
+            api.files[target][target.listing_path] = json.dumps(previous).encode()
+        self.run_sync(source, api)
+        for target in sync.TARGETS:
+            self.assertEqual(api.files[target][target.listing_path], desired(source)[target.repository][target.listing_path])
+
+    def test_dependency_zip_from_another_repository_is_rejected(self):
+        source = with_dependency(listing())
+        manifest = source["packages"]["com.anatawa12.avatar-optimizer"]["versions"]["1.9.25"]
+        manifest["url"] = "https://github.com" + sync.RELEASE_PATH + "v1.9.25/com.anatawa12.avatar-optimizer-1.9.25.zip"
+        with self.assertRaises(sync.SyncError):
+            sync.parse_listing(json.dumps(source).encode(), sync.CANONICAL_URL)
 
     def test_published_manifest_changes_beyond_release_aliases_abort_before_any_commit(self):
         for target in sync.TARGETS:

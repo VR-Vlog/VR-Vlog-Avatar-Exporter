@@ -1030,7 +1030,9 @@ BEHAVIOR_CASES = {
         'ShapesTheExporterGeneratedAndRoutedRenderersStaySeparate': 1,
         'HiddenClothAndEmptyRenderersAreNotMerged': 1,
         'OneRendererLeftIsNotAMerge': 1,
-        'AnAvatarWithoutAvatarOptimizerIsNotMerged': 1,
+        'AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled': 1,
+        'OneRendererLeftMayNotBeMerged': 1,
+        'OlderAaoDoesNotMergeAnAvatarWithoutADescriptor': 1,
         'TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets': 1,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },
@@ -1080,6 +1082,7 @@ INTEGRATION_CASES = {
     },
     'InstalledAaoMeshMergeExportTests': {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
+        'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
         'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
     },
     'NdmfAnimationModeSamplingTests': {

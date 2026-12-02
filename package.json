@@ -15,7 +15,9 @@
     "com.unity.mathematics": "1.2.6",
     "com.unity.timeline": "1.7.6"
   },
-  "vpmDependencies": {},
+  "vpmDependencies": {
+    "com.anatawa12.avatar-optimizer": ">=1.7.0"
+  },
   "author": {
     "name": "VR Vlog"
   }

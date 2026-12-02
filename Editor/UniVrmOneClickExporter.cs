@@ -685,7 +685,11 @@ namespace VRVlog.LilToonExporter
                 guard.Watch(ExportStage.GimmickDetection, () => gimmicks.Apply(null, menu, warnings));
                 // All actual baking waits for the final appearance.
                 if (exporterVersion == null) LilToonMainTextureBaker.ValidateAvatar(clone);
-                var requiresPreparation = NdmfExportPreparation.NeedsProcessing(clone) || NdmfExportPreparation.HasVrcFuryComponent(clone);
+                // The automatic mesh merge is an AAO component, so it needs the
+                // NDMF build even on an avatar that authored nothing for it.
+                var mergePossible = mergeMeshes && !guard.IsOmitted(ExportStage.BuildProcess) && !guard.IsOmitted(ExportStage.Optimizing)
+                    && !guard.IsOmitted(ExportStage.MeshMerge) && ExportMeshMerge.MayApply(clone);
+                var requiresPreparation = mergePossible || NdmfExportPreparation.NeedsProcessing(clone) || NdmfExportPreparation.HasVrcFuryComponent(clone);
                 if (requiresPreparation)
                     SkinnedMeshFallbackWeights.Preserve(clone, temporaryMeshes, warnings, fixedRootJoints, guard.ContinueOnFailure);
                 var unifiedPreparation = trackingProfile == null ? new UnifiedExpressionPreparation(clone,
@@ -945,7 +949,8 @@ namespace VRVlog.LilToonExporter
                     if (mergeMeshes && optimizes && optimizerBindings != null)
                         merged = guard.Step(ExportStage.MeshMerge, () => ExportMeshMerge.Apply(clone, optimizerBindings.RoutedRenderers), () => false);
                 }, skipProcessing: guard.IsOmitted(ExportStage.BuildProcess), tolerateLostMorphs: guard.ContinueOnFailure,
-                    stopBeforeOptimizing: guard.IsOmitted(ExportStage.Optimizing), tolerateFailedPasses: guard.ContinueOnFailure)));
+                    stopBeforeOptimizing: guard.IsOmitted(ExportStage.Optimizing), tolerateFailedPasses: guard.ContinueOnFailure,
+                    processAnyway: mergePossible)));
                 if (merged) optimizerStage = ExportStage.MeshMerge;
                 if (requiresPreparation && !guard.IsOmitted(ExportStage.BuildProcess)) builtStage = optimizerStage;
                 // AAO can remove the root Animator (generic platform) or

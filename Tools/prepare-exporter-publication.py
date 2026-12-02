@@ -31,6 +31,10 @@ ZIP_REPOSITORIES = (PUBLISHER_REPOSITORY, LEGACY_PUBLISHER_REPOSITORY,
 PREFLIGHT_FILE = "vpm-mirror-preflight.json"
 # UniVRM is bundled inside the exporter; earlier dependency packages stay only as published history.
 REQUIRED_PACKAGES = ("com.vrvlog.liltoon-vrm-exporter",)
+# Packages the exporter depends on, listed beside it so that an install does not
+# need their authors' repositories. Their ZIPs stay on the authors' GitHub releases.
+DEPENDENCY_REPOSITORIES = {"com.anatawa12.avatar-optimizer": "anatawa12/AvatarOptimizer",
+                           "nadena.dev.ndmf": "bdunderscore/ndmf"}
 MAX_FILE_BYTES = 4 * 1024 * 1024
 # Read-only, never through a symlink in the final component, never blocking on a
 # special file. Windows has no O_NOFOLLOW or O_NONBLOCK, so there only the lstat
@@ -301,7 +305,9 @@ def validate_listing(raw):
                 parsed = urlsplit(url)
             except ValueError as error:
                 raise PreparationError("Invalid listed ZIP URL") from error
-            prefix = next((f"/{repository}/releases/download/" for repository in ZIP_REPOSITORIES
+            repositories = ((DEPENDENCY_REPOSITORIES[name],) if name in DEPENDENCY_REPOSITORIES
+                            else ZIP_REPOSITORIES)
+            prefix = next((f"/{repository}/releases/download/" for repository in repositories
                            if parsed.path.startswith(f"/{repository}/releases/download/")), None)
             require(parsed.scheme == "https" and parsed.netloc == "github.com"
                     and not parsed.query and not parsed.fragment and prefix is not None,
