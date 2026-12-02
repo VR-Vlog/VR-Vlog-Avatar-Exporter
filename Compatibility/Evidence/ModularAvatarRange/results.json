@@ -12,7 +12,8 @@
     "a0c37f9": "1.10.4",
     "ddbee33": "1.11.2",
     "97d1ae7": "1.12.2",
-    "af3b74a": "1.12.2"
+    "af3b74a": "1.12.2",
+    "bf9c43b": "1.12.2"
   },
   "sets": {
     "E2": {
@@ -66,6 +67,22 @@
       "modularAvatar": "1.19.1",
       "ndmf": "1.15.1",
       "vrchatSdk": "3.10.1",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "P1": {
+      "modularAvatar": "1.19.1",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "P2": {
+      "modularAvatar": "1.19.3",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
       "uniVrm": null,
       "lilToon": "2.3.4",
       "aao": null
@@ -499,6 +516,42 @@
       "run": "focused",
       "commit": "af3b74a",
       "pc": "PC 3",
+      "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 193, "failed": 2, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "P1",
+      "run": "focused",
+      "commit": "bf9c43b",
+      "pc": "PC 4",
+      "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 193, "failed": 2, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "P2",
+      "run": "focused",
+      "commit": "bf9c43b",
+      "pc": "PC 4",
       "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
       "fixtures": {
         "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
