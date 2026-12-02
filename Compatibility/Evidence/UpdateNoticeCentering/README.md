@@ -27,7 +27,9 @@ The × is now two anti-aliased lines in the band's text colour, crossing at the 
 
 The right end of the band in the environment window (dark skin), cropped from captures at 150% (zoomed 4x) and 300% (zoomed 2x). The red outline marks the ×.
 
-The width passed to `Handles.DrawAAPolyLine` was multiplied by `EditorGUIUtility.pixelsPerPoint`, but Handles already scales it by the Editor's UI scale, so the lines grew with the square of the scale and the × became a blurred blob at 300%. The width is now passed in points. The ink of the × divided by the length of its lines, in points (the anti-aliased edge makes it read below the nominal 2):
+The width passed to `Handles.DrawAAPolyLine` was multiplied by `EditorGUIUtility.pixelsPerPoint`, but Handles already scales it by the Editor's UI scale, so in pixels the lines grew with the square of the scale (in points, as in the table below, they grew in proportion to it) and the × became a blurred blob at 300%. The width is now passed in points.
+
+The table gives the width of the lines in points. Around the ×, each capture pixel counts as ink in proportion to how far its colour is from the band's, with the strongest pixel as 1. The sum is divided by the length of the two lines and by the scale. The anti-aliased edge makes it read below the nominal 2:
 
 | Scale | Before | After |
 | --- | --- | --- |

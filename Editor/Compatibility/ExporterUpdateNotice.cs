@@ -30,8 +30,9 @@ namespace VRVlog.LilToonExporter
         public const float BandHeight = 32f, Height = BandHeight + 1f;
         // Every part has a fixed size, so no text or font moves the others.
         const float Padding = 16f, ButtonWidth = 110f, ButtonHeight = 22f, CloseSize = 22f, LinkWidth = 130f, Gap = 8f;
-        // The × of the close button: half its width and the width of its lines, in points. Handles scales the width by
-        // the Editor's UI scale itself, so it is not multiplied by pixelsPerPoint here.
+        // The × of the close button: half its width and the width of its lines, in points. The width goes to Handles in
+        // points like the positions (Unity's own callers don't multiply it by pixelsPerPoint either); multiplying it
+        // here applied the UI scale twice.
         const float CloseMarkHalf = 3.5f, CloseLineWidth = 2f;
 
         public enum Kind { None, Available, Updated, Failed }
