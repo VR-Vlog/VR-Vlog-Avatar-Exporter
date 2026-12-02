@@ -56,6 +56,7 @@ Removed and reviewed objects appear in the export result list. To keep one, choo
 | VR Vlog | 0.1.1 (build 345) or later for basic lilToon import; newer features require a compatible app version |
 | VRChat SDK | Optional; checked with 3.5.0 or later and below 3.11.0, including pre-releases below 3.11.0. Expression files with VRC Animator Play Audio need 3.5.2 or later and below 3.11.0 |
 | NDMF | Optional; a stable release from 1.6.0 up to (but not including) 2.0.0 when the avatar uses Modular Avatar or another NDMF tool; the pre-releases 1.15.0-beta.1 and beta.2 also pass for Modular Avatar 1.19.0-alpha.2 |
+| Avatar Optimizer | 1.7.0 or later. VCC and ALCOM install it (and NDMF) together with the Exporter. Avatar Optimizer 1.9 needs VRChat SDK 3.7.0 or later and below 3.11.0, so in an SDK 3.5 or 3.6 project, update the SDK to 3.7 or later first, or install an older Avatar Optimizer from its author's repository. In a project without the VRChat SDK, the VRChat SDK is installed along with Avatar Optimizer |
 | Modular Avatar | Optional; 1.12.2 or later (pre-releases included, no upper bound) when the avatar uses Shape Changer, Object Toggle, Material Setter, Material Swap or Mesh Cutter. Other avatars export with any version |
 
 Install Modular Avatar and its dependencies beforehand if your avatar uses them. The [dependency policy](Compatibility/dependencies.json) records supported versions; the exporter reports missing or unsupported packages without automatically changing them.
