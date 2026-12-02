@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -227,6 +229,56 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(Directory.Exists(BackupPath(project)), Is.False);
             }
             finally { Directory.Delete(project, true); }
+        }
+
+        // The blue button paints its colour on the rect its text is centred in. With the skin's overflow
+        // (1 in at the top, 2 out at the bottom) the colour sat lower than the text.
+        [Test]
+        public void PrimaryButtonPaintsItsColourOnTheRectOfItsText()
+        {
+            var primary = BandStyle("primaryButton");
+            Assert.That(new[] { primary.overflow.left, primary.overflow.right, primary.overflow.top, primary.overflow.bottom }, Is.All.Zero);
+            Assert.That(primary.padding.top, Is.EqualTo(primary.padding.bottom));
+            Assert.That(primary.alignment, Is.EqualTo(TextAnchor.MiddleCenter));
+        }
+
+        // The close mark is the editor's icon, centred in its rect, not the "×" of a font that sits below the middle.
+        [Test]
+        public void CloseMarkIsAnImageCentredInItsRect()
+        {
+            var close = BandStyle("closeStyle");
+            Assert.That(close.imagePosition, Is.EqualTo(ImagePosition.ImageOnly));
+            Assert.That(close.alignment, Is.EqualTo(TextAnchor.MiddleCenter));
+            Assert.That(new[] { close.padding.top, close.padding.bottom, close.overflow.top, close.overflow.bottom }, Is.All.Zero);
+            Assert.That(EditorGUIUtility.IconContent("winbtn_win_close").image, Is.Not.Null);
+        }
+
+        // The band's styles are made from the skin, which can only be read in OnGUI.
+        static GUIStyle BandStyle(string name)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("Without a graphics device a window has no view, and its events do not reach OnGUI.");
+            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+            var window = ScriptableObject.CreateInstance<StyleWindow>();
+            try
+            {
+                window.Show();
+                window.SendEvent(new Event { type = EventType.Repaint });
+            }
+            finally { window.Close(); }
+            Assert.That(window.Drawn, Is.True, "OnGUI did not run");
+            return (GUIStyle)typeof(ExporterUpdateNotice).GetField(name, flags).GetValue(null);
+        }
+
+        class StyleWindow : EditorWindow
+        {
+            public bool Drawn;
+
+            void OnGUI()
+            {
+                typeof(ExporterUpdateNotice).GetMethod("EnsureStyles", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+                Drawn = true;
+            }
         }
 
         static string PackageFile(string project, params string[] path) =>
