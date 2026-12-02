@@ -1,0 +1,22 @@
+# Update notice: text centred in the band's boxes
+
+Captured from Unity 2022.3.22f1 on Windows in an isolated project that holds only vpm-resolver 0.1.29 and this branch installed as 2.0.1, with a local listing serving 2.0.2. The windows contain no user avatar.
+
+![Before and after, 3x](before-after.png)
+
+The right half of the band in the quick transfer window at 620 px, at 100% Editor UI scale, enlarged 3x without smoothing. Red outlines mark the button and the close mark. From the top: before and after with 2.0.2 available (Japanese), before and after a failed update (English).
+
+Before, the blue button's colour was drawn 1 px lower at the top and 2 px lower at the bottom than the rect its text is centred in. The button copied the skin's `overflow` (top -1, bottom +2), which fits the skin's own image with a shadow below; with a plain colour it only moved the box down. The × was the "×" of a font, and that glyph sits below the middle of its line.
+
+Gaps between the box and the ink of its text, in capture pixels (top / bottom):
+
+| Element | Before 100% | After 100% | Before 150% | After 150% |
+| --- | --- | --- | --- | --- |
+| Blue button (Update) | 5 / 7 | 6 / 5 | 6 / 13 | 8 / 9 |
+| × | 15 / 11 | 12 / 12 | 21 / 17 | 18 / 18 |
+| Grey button (Try again) | 7 / 6 | 7 / 6 | 9 / 10 | 9 / 10 |
+| Message, link | within 1 | within 1 | within 1 | within 1 |
+
+After the change every element is within 1 px in both states (available, failed), both languages, the 620 px transfer window and the 420 px environment window, at 100% and 150%. For English, the rows of descenders (g, p, y) are left out of the ink, so "Try again" is measured on its body.
+
+The close icon is the Editor's own `winbtn_win_close`, tinted with the band's text colour. It is about 2 px wider than the old glyph and slightly darker.
