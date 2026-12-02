@@ -105,7 +105,7 @@ You can also update from the package manager in VCC / ALCOM.
 
 If the button reads **How to update**, update from the package manager in VCC / ALCOM. If the new version is not listed there, add `https://vrvlog.fun/exporter/index.json` as described in [Installation](#installation).
 
-If "Update failed" appears, select **Try again** or update from the package manager in VCC / ALCOM.
+If "Update failed" appears, the version you had is kept. Select **Try again** or update from the package manager in VCC / ALCOM.
 
 ### Installed from a ZIP
 

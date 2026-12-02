@@ -33,15 +33,16 @@ namespace VRVlog.LilToonExporter
 
         public enum Kind { None, Available, Updated, Failed }
 
-        // What the band shows. Button is null when there is none.
+        // What the band shows. Button is null when there is none. Short is the message for a
+        // band too narrow for it, which keeps the version in sight; null when there is none.
         public readonly struct Content
         {
             public readonly Kind Kind;
-            public readonly string Message, Link, Button;
+            public readonly string Message, Short, Link, Button;
             public readonly bool Primary;
-            public Content(Kind kind, string message, string link, string button, bool primary)
+            public Content(Kind kind, string message, string link, string button, bool primary, string shortMessage = null)
             {
-                Kind = kind; Message = message; Link = link; Button = button; Primary = primary;
+                Kind = kind; Message = message; Short = shortMessage; Link = link; Button = button; Primary = primary;
             }
         }
 
@@ -119,9 +120,10 @@ namespace VRVlog.LilToonExporter
             var way = Way();
             if (way == UpdateWay.Unknown) return default;
             var message = ExporterLocalization.Format("新しいバージョン v{0} があります", Latest);
+            var shortMessage = ExporterLocalization.Format("v{0} があります", Latest);
             return way == UpdateWay.Button
-                ? new Content(Kind.Available, message, T("更新内容"), T("更新する"), true)
-                : new Content(Kind.Available, message, T("更新内容"), T("更新方法を見る"), false);
+                ? new Content(Kind.Available, message, T("更新内容"), T("更新する"), true, shortMessage)
+                : new Content(Kind.Available, message, T("更新内容"), T("更新方法を見る"), false, shortMessage);
         }
 
         enum UpdateWay { Unknown, Button, Guide }
@@ -188,11 +190,12 @@ namespace VRVlog.LilToonExporter
         {
             numbers = new int[3]; pre = "";
             if (string.IsNullOrEmpty(version)) return false;
+            // Build metadata ("+build.1") does not order versions, with or without a pre-release.
+            var plus = version.IndexOf('+');
+            if (plus >= 0) version = version.Substring(0, plus);
             var core = version;
             var dash = version.IndexOf('-');
             if (dash >= 0) { core = version.Substring(0, dash); pre = version.Substring(dash + 1); }
-            var plus = pre.IndexOf('+');
-            if (plus >= 0) pre = pre.Substring(0, plus);
             var parts = core.Split('.');
             if (parts.Length != 3) return false;
             for (var i = 0; i < 3; i++)
@@ -284,8 +287,11 @@ namespace VRVlog.LilToonExporter
             if (DrawLink(link, content.Link, failed ? ErrorColor : AccentColor))
                 Later(failed ? (Action)OpenSteps : OpenReleaseNotes);
             messageStyle.normal.textColor = tone;
-            var text = new Rect(band.x + Padding, band.y, Mathf.Max(0f, link.x - Gap - band.x - Padding), BandHeight);
-            GUI.Label(text, new GUIContent(Fit(content.Message, messageStyle, text.width), content.Message), messageStyle);
+            // Up to where the link's text starts, not its slot: "更新できませんでした" fits next to a short link at 420.
+            var textRight = link.xMax - LinkTextWidth(link.width, content.Link) - Gap * 2f;
+            var text = new Rect(band.x + Padding, band.y, Mathf.Max(0f, textRight - band.x - Padding), BandHeight);
+            var message = content.Short != null && messageStyle.CalcSize(new GUIContent(content.Message)).x > text.width ? content.Short : content.Message;
+            GUI.Label(text, new GUIContent(Fit(message, messageStyle, text.width), content.Message), messageStyle);
             closeStyle.normal.textColor = tone;
             if (GUI.Button(close, new GUIContent("×", T(content.Kind == Kind.Available ? "このバージョンの案内を閉じる" : "閉じる")), closeStyle))
                 Later(Close);
@@ -298,7 +304,7 @@ namespace VRVlog.LilToonExporter
             EnsureStyles();
             linkStyle.normal.textColor = linkStyle.hover.textColor = color;
             var shown = Fit(text, linkStyle, slot.width);
-            var width = Mathf.Min(slot.width, linkStyle.CalcSize(new GUIContent(shown)).x);
+            var width = LinkTextWidth(slot.width, text);
             var hit = new Rect(slot.xMax - width, slot.y, width, slot.height);
             if (Event.current.type == EventType.Repaint)
             {
@@ -308,6 +314,12 @@ namespace VRVlog.LilToonExporter
             }
             EditorGUIUtility.AddCursorRect(hit, MouseCursor.Link);
             return GUI.Button(hit, new GUIContent("", text), GUIStyle.none);
+        }
+
+        static float LinkTextWidth(float slot, string text)
+        {
+            EnsureStyles();
+            return Mathf.Min(slot, linkStyle.CalcSize(new GUIContent(Fit(text, linkStyle, slot))).x);
         }
 
         static void Later(Action action)
@@ -352,11 +364,17 @@ namespace VRVlog.LilToonExporter
             updating = true;
             SessionState.EraseString(ResultKey);
             Exception error = null;
+            var backedUp = false;
             try
             {
                 // vpm-resolver cannot report how far it is, so the bar stays where it does in its own window.
                 EditorUtility.DisplayProgressBar("VR Vlog lilToon VRM Exporter", ExporterLocalization.Format("v{0} に入れ替えています", target), .5f);
-                try { vpmUpdate(target); }
+                try
+                {
+                    Backup();
+                    backedUp = true;
+                    vpmUpdate(target);
+                }
                 catch (Exception e) { error = e; }
             }
             finally
@@ -369,14 +387,71 @@ namespace VRVlog.LilToonExporter
             if (DiskVersion() == target)
             {
                 if (error != null) Debug.LogWarning("[VR Vlog Exporter] The update to v" + target + " finished with: " + error);
+                DeleteBackup();
                 SessionState.SetString(PendingKey, target);
                 Notify();
                 vpmRefresh();
                 return;
             }
-            Debug.LogError("[VR Vlog Exporter] Could not update to v" + target + ": " + (error?.ToString() ?? "the package still has v" + DiskVersion()));
+            Debug.LogError("[VR Vlog Exporter] Could not update to v" + target + ": " + (error?.ToString() ?? (DiskVersion() is string disk && disk.Length > 0 ? "the package has v" + disk : "vpm-resolver left no package, see the errors above")));
+            if (backedUp) Restore();
+            else DeleteBackup();
             SessionState.SetString(ResultKey, "failed:" + target);
             Notify();
+        }
+
+        // vpm-resolver removes the installed version, and its entries in vpm-manifest.json,
+        // before it downloads the new one: when the download fails the project is left without
+        // the exporter. A copy in the project's Temp folder, which Unity does not import, is put
+        // back then.
+        static void Backup() => Backup(ProjectDirectory);
+
+        static void Restore() => Restore(ProjectDirectory);
+
+        static void DeleteBackup() => DeleteBackup(ProjectDirectory);
+
+        static string PackageDirectory(string project) => Path.Combine(project, "Packages", PackageId);
+
+        static string VpmManifestPath(string project) => Path.Combine(project, "Packages", "vpm-manifest.json");
+
+        static string BackupDirectory(string project) => Path.Combine(project, "Temp", "VRVlogExporterUpdate");
+
+        public static void Backup(string project)
+        {
+            DeleteBackup(project);
+            CopyDirectory(PackageDirectory(project), Path.Combine(BackupDirectory(project), "package"));
+            File.Copy(VpmManifestPath(project), Path.Combine(BackupDirectory(project), "vpm-manifest.json"));
+        }
+
+        public static void Restore(string project)
+        {
+            var backup = BackupDirectory(project);
+            try
+            {
+                if (Directory.Exists(PackageDirectory(project))) Directory.Delete(PackageDirectory(project), true);
+                Directory.Move(Path.Combine(backup, "package"), PackageDirectory(project));
+                File.Copy(Path.Combine(backup, "vpm-manifest.json"), VpmManifestPath(project), true);
+                DeleteBackup(project);
+            }
+            catch (Exception e)
+            {
+                // Left where it is, for the user to put back by hand.
+                Debug.LogError("[VR Vlog Exporter] Could not put back v" + Current + " from " + backup + ": " + e);
+            }
+        }
+
+        public static void DeleteBackup(string project)
+        {
+            var backup = BackupDirectory(project);
+            try { if (Directory.Exists(backup)) Directory.Delete(backup, true); }
+            catch (Exception e) { Debug.LogWarning("[VR Vlog Exporter] Could not delete " + backup + ": " + e.Message); }
+        }
+
+        static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var file in Directory.GetFiles(source)) File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            foreach (var directory in Directory.GetDirectories(source)) CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
         }
 
         static string DiskVersion()

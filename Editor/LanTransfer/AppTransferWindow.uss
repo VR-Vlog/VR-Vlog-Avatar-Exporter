@@ -156,6 +156,12 @@
     overflow: hidden;
 }
 
+/* "v2.0.1 → v2.0.2" once the band is dismissed: keeps the version's place, not .link's. */
+.version.link {
+    flex-shrink: 0;
+    -unity-text-align: middle-right;
+}
+
 .scale-probe {
     position: absolute;
     left: 0;

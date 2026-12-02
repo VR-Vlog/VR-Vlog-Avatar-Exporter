@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 
 namespace VRVlog.LilToonExporter.Tests
@@ -82,6 +83,56 @@ namespace VRVlog.LilToonExporter.Tests
         public void JsonIsNullWhenBroken(string text)
         {
             Assert.That(ExporterUpdateNotice.Json.Parse(text), Is.Null);
+        }
+
+        // vpm-resolver removes the old version and its entries in vpm-manifest.json before the
+        // download: a failed download is put back from the copy.
+        [Test]
+        public void RestorePutsBackThePackageAndTheManifest()
+        {
+            var project = MakeProject();
+            try
+            {
+                ExporterUpdateNotice.Backup(project);
+                Directory.Delete(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor"), true);
+                File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"), "{\"dependencies\":{},\"locked\":{}}");
+
+                ExporterUpdateNotice.Restore(project);
+
+                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("old"));
+                Assert.That(ExporterUpdateNotice.LockedInVpmManifest(File.ReadAllText(Path.Combine(project, "Packages", "vpm-manifest.json"))), Is.True);
+                Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+            }
+            finally { Directory.Delete(project, true); }
+        }
+
+        [Test]
+        public void DeleteBackupLeavesTheUpdatedPackage()
+        {
+            var project = MakeProject();
+            try
+            {
+                ExporterUpdateNotice.Backup(project);
+                File.WriteAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs"), "new");
+
+                ExporterUpdateNotice.DeleteBackup(project);
+
+                Assert.That(File.ReadAllText(Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId, "Editor", "A.cs")), Is.EqualTo("new"));
+                Assert.That(Directory.Exists(Path.Combine(project, "Temp", "VRVlogExporterUpdate")), Is.False);
+            }
+            finally { Directory.Delete(project, true); }
+        }
+
+        static string MakeProject()
+        {
+            var project = Path.Combine(Path.GetTempPath(), "VRVlogUpdateNoticeTests_" + System.Guid.NewGuid().ToString("N"));
+            var package = Path.Combine(project, "Packages", ExporterUpdateNotice.PackageId);
+            Directory.CreateDirectory(Path.Combine(package, "Editor"));
+            File.WriteAllText(Path.Combine(package, "package.json"), "{\"version\":\"2.0.1\"}");
+            File.WriteAllText(Path.Combine(package, "Editor", "A.cs"), "old");
+            File.WriteAllText(Path.Combine(project, "Packages", "vpm-manifest.json"),
+                "{\"dependencies\":{},\"locked\":{\"com.vrvlog.liltoon-vrm-exporter\":{\"version\":\"2.0.1\",\"dependencies\":{}}}}");
+            return project;
         }
     }
 }
