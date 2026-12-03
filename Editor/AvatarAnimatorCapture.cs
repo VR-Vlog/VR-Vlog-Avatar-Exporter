@@ -99,6 +99,9 @@ namespace VRVlog.LilToonExporter
         readonly List<(GameObject Object, (string Property, string Channel, bool Euler) Moves)> transforms = new List<(GameObject, (string, string, bool))>();
         readonly Dictionary<(GameObject, (string, string, bool)), int> transformIndex = new Dictionary<(GameObject, (string, string, bool)), int>();
         readonly List<List<(int Transform, ExpressionAnimationData.Curve Curve)>> clipTransformTracks = new List<List<(int, ExpressionAnimationData.Curve)>>();
+        // Each clip's keys when read, all kinds together (at most
+        // MaximumKeysPerClip), which TransformTargets keeps within it.
+        readonly List<int> clipKeysRead = new List<int>();
         // Each clip's muscle curves, by the muscle's index (Muscle).
         readonly List<List<(int Muscle, ExpressionAnimationData.Curve Curve)>> clipMuscleTracks = new List<List<(int, ExpressionAnimationData.Curve)>>();
         // The layers' masks with the objects their transform masks let move,
@@ -690,7 +693,7 @@ namespace VRVlog.LilToonExporter
             }
             var (floatMap, channelMap) = MaterialTargets(node, material, room, constraintTracks, out var materialMissing, out var materialLost);
             var slotMap = SlotTargets(node, material, out var slotMissing, out var slotLost, out var slotShader);
-            var transformMap = TransformTargets(node, out var mixedRotation);
+            var transformMap = TransformTargets(node, out var transformTracks, out var mixed);
             // Then the muscles a clip of a layer that is not additive moves,
             // by index, each at the T-pose's 0.
             var muscleTarget = new Dictionary<int, int>();
@@ -711,7 +714,6 @@ namespace VRVlog.LilToonExporter
             var muscleLost = 0;
             var missing = materialMissing + slotMissing;
             var transformLost = 0;
-            var mixed = 0;
             var lost = 0;
             var off = 0;
             for (var i = 0; i < data.Clips.Count; i++)
@@ -780,12 +782,11 @@ namespace VRVlog.LilToonExporter
                     data.Clips[i].Tracks.Add(track);
                 }
                 // The Transform channels, added after them, take the room left.
-                foreach (var (index, curve) in clipTransformTracks[i])
+                foreach (var (index, curve) in transformTracks[i])
                 {
                     // Unity adds an additive layer's Transform curves to the pose,
                     // which a player blending floats does not do.
                     if (additiveClips.Contains(i)) { transformLost++; continue; }
-                    if (mixedRotation[index]) { mixed++; continue; }
                     if (transformMap[index] < 0) { missing++; continue; }
                     if (data.Clips[i].Tracks.Count >= AvatarAnimatorData.MaximumTracksPerClip) { transformLost++; continue; }
                     var track = new AvatarAnimatorData.Track { Target = transformMap[index] };
@@ -860,30 +861,58 @@ namespace VRVlog.LilToonExporter
         // when the file has no node for its object. Rest is the object's local
         // value when the file is written, which its glTF node holds; that of
         // an Euler rotation is the angles the inspector shows, those Unity's
-        // Animator starts the channels a clip leaves from. A node that Euler
+        // Animator starts the channels a clip leaves from. The rotation
+        // targets of a node are all Euler or all quaternion: a node that Euler
         // and quaternion rotation curves both move, in any clips of the
-        // controller, has its rotation curves left out: mixed is true for
-        // them, and they are counted as rotationMixed.
-        int[] TransformTargets(Func<GameObject, int> node, out bool[] mixed)
+        // controller, has quaternion targets, and each clip's Euler curves on
+        // it become the quaternion curves of the same turn (QuaternionCurves).
+        // tracks are each clip's Transform curves with those in their place.
+        // A clip that moves such a node both ways itself, or that the new
+        // keys would take past MaximumKeysPerClip, has the node's rotation
+        // curves left out: mixed counts them, as rotationMixed.
+        int[] TransformTargets(Func<GameObject, int> node, out List<(int Transform, ExpressionAnimationData.Curve Curve)>[] tracks, out int mixed)
         {
-            var map = new int[transforms.Count];
-            mixed = new bool[transforms.Count];
+            bool IsRotation(int i) => transforms[i].Moves.Property == "rotation" && transforms[i].Object != null;
             var eulerOf = new Dictionary<GameObject, bool>();
             var mixedObjects = new HashSet<GameObject>();
-            var played = new HashSet<int>(clipTransformTracks.Where((_, clip) => !additiveClips.Contains(clip)).SelectMany(tracks => tracks.Select(track => track.Item1)));
-            foreach (var i in played)
+            foreach (var i in clipTransformTracks.Where((_, clip) => !additiveClips.Contains(clip)).SelectMany(each => each.Select(track => track.Transform)).Where(IsRotation))
             {
                 var (gameObject, moves) = transforms[i];
-                if (moves.Property != "rotation" || gameObject == null) continue;
                 if (eulerOf.TryGetValue(gameObject, out var euler) && euler != moves.Euler) mixedObjects.Add(gameObject);
                 eulerOf[gameObject] = moves.Euler;
             }
+            mixed = 0;
+            tracks = new List<(int, ExpressionAnimationData.Curve)>[clipTransformTracks.Count];
+            for (var clip = 0; clip < tracks.Length; clip++)
+            {
+                tracks[clip] = clipTransformTracks[clip].ToList();
+                if (additiveClips.Contains(clip)) continue;
+                var keys = clipKeysRead[clip];
+                foreach (var gameObject in mixedObjects)
+                {
+                    var turns = tracks[clip].Where(track => IsRotation(track.Transform) && transforms[track.Transform].Object == gameObject).ToList();
+                    if (turns.All(track => !transforms[track.Transform].Moves.Euler)) continue;
+                    tracks[clip].RemoveAll(turns.Contains);
+                    var euler = new ExpressionAnimationData.Curve[3];
+                    foreach (var (index, curve) in turns)
+                        if (transforms[index].Moves.Euler) euler[Array.IndexOf(AvatarAnimatorData.VectorChannels, transforms[index].Moves.Channel)] = curve;
+                    var turned = turns.All(track => transforms[track.Transform].Moves.Euler)
+                        ? QuaternionCurves(euler, gameObject.transform.localRotation, data.Clips[clip].Duration)
+                        : null;
+                    var added = turned == null ? 0 : turned.Sum(curve => curve.Keys.Count) - turns.Sum(track => track.Curve.Keys.Count);
+                    if (turned == null || keys + added > AvatarAnimatorData.MaximumKeysPerClip) { mixed += turns.Count; continue; }
+                    keys += added;
+                    for (var c = 0; c < 4; c++)
+                        tracks[clip].Add((TransformTarget(gameObject, ("rotation", AvatarAnimatorData.QuaternionChannels[c], false)), turned[c]));
+                }
+            }
+            var played = new HashSet<int>(tracks.Where((_, clip) => !additiveClips.Contains(clip)).SelectMany(each => each.Select(track => track.Transform)));
+            var map = new int[transforms.Count];
             var order = new List<(int Index, int Node)>();
             for (var i = 0; i < transforms.Count; i++)
             {
-                var (gameObject, moves) = transforms[i];
-                mixed[i] = moves.Property == "rotation" && mixedObjects.Contains(gameObject);
-                var index = gameObject == null || mixed[i] || !played.Contains(i) ? -1 : node(gameObject);
+                var gameObject = transforms[i].Object;
+                var index = gameObject == null || !played.Contains(i) ? -1 : node(gameObject);
                 map[i] = -1;
                 if (index >= 0) order.Add((i, index));
             }
@@ -903,6 +932,102 @@ namespace VRVlog.LilToonExporter
             }
             return map;
         }
+
+        // How far a quaternion curve made from Euler ones may stray from the
+        // turn, per component (about 0.01 degree, a tenth of what
+        // AvatarAnimatorCrossCheck allows), and the shortest stretch it is
+        // split into to follow the turn.
+        internal static readonly double TurnTolerance = Math.Sin(0.01 / 2 * Math.PI / 180);
+        internal const double MinimumStep = 1.0 / 240;
+
+        // The quaternion curves (x, y, z and w) of the turn that the Euler
+        // curves x, y and z make from 0 to duration, a channel without a curve
+        // at 0 as in Unity's Animator, not at the angle the inspector shows.
+        // Unity turns the angles into a rotation as
+        // Quaternion.Euler does (z, then x, then y). Between the Euler curves'
+        // keys the turn is sampled, each stretch split in halves until a
+        // straight line, normalized as a player normalizes a quaternion, stays
+        // within TurnTolerance of the turn or the stretch is MinimumStep long;
+        // the keys are the samples with straight tangents. A stretch that
+        // jumps at its end, as at a stepped key, holds as a stepped key if it
+        // does not turn, and otherwise ends in a stepped key just before the
+        // jump. Each sample takes the sign nearest the one before, the
+        // first that nearest near.
+        internal static ExpressionAnimationData.Curve[] QuaternionCurves(ExpressionAnimationData.Curve[] euler, Quaternion near, double duration)
+        {
+            double[] Turn(double time)
+            {
+                double[] About(int axis)
+                {
+                    var half = (euler[axis]?.Evaluate(time) ?? 0) * Math.PI / 360;
+                    var q = new double[4];
+                    q[axis] = Math.Sin(half);
+                    q[3] = Math.Cos(half);
+                    return q;
+                }
+                return Product(Product(About(1), About(0)), About(2));
+            }
+            double[] Signed(double[] q, double[] to) => q.Zip(to, (a, b) => a * b).Sum() < 0 ? q.Select(v => -v).ToArray() : q;
+            bool Close(double[] a, double[] b) => a.Zip(b, (x, y) => Math.Abs(x - y)).Max() <= TurnTolerance;
+            double[] Between(double[] a, double[] b, double s)
+            {
+                var q = a.Zip(b, (x, y) => x + (y - x) * s).ToArray();
+                var length = Math.Sqrt(q.Sum(v => v * v));
+                return q.Select(v => v / length).ToArray();
+            }
+            var points = new List<(double Time, double[] Turn, bool Stepped)>();
+            // A time just before time, where a curve that jumps at a key
+            // still has the value before the jump.
+            double Before(double time) => time - Math.Max(1, time) * 1e-9;
+            // From the last point to the turn at time to: end is the turn just
+            // before it, after the turn at it.
+            void Stretch(double to, double[] end, double[] after)
+            {
+                var (from, start, _) = points[points.Count - 1];
+                end = Signed(end, start);
+                var straight = new[] { .25, .5, .75 }.All(s => Close(Between(start, end, s), Signed(Turn(from + (to - from) * s), start)));
+                if (!straight && to - from > MinimumStep)
+                {
+                    var middle = Turn((from + to) / 2);
+                    Stretch((from + to) / 2, middle, middle);
+                    Stretch(to, end, after);
+                    return;
+                }
+                after = Signed(after, end);
+                if (!Close(end, after))
+                {
+                    if (straight && Close(start, end)) points[points.Count - 1] = (from, start, true);
+                    else points.Add((Before(to), end, true));
+                }
+                points.Add((to, after, false));
+            }
+            var times = new SortedSet<double> { 0, Math.Max(0, duration) };
+            foreach (var curve in euler.Where(curve => curve != null))
+                times.UnionWith(curve.Keys.Select(key => key.Time).Where(time => time > 0 && time < duration));
+            points.Add((0, Signed(Turn(0), new double[] { near.x, near.y, near.z, near.w }), false));
+            foreach (var time in times.Skip(1)) Stretch(time, Turn(Before(time)), Turn(time));
+            var curves = new ExpressionAnimationData.Curve[4];
+            for (var c = 0; c < 4; c++)
+            {
+                curves[c] = new ExpressionAnimationData.Curve();
+                double? Slope(int a) => points[a].Stepped ? (double?)null : (points[a + 1].Turn[c] - points[a].Turn[c]) / (points[a + 1].Time - points[a].Time);
+                for (var i = 0; i < points.Count; i++)
+                    curves[c].Keys.Add(new ExpressionAnimationData.Key
+                    {
+                        Time = points[i].Time, Value = points[i].Turn[c], InTangent = i == 0 ? 0 : Slope(i - 1), OutTangent = i == points.Count - 1 ? 0 : Slope(i)
+                    });
+            }
+            return curves;
+        }
+
+        // The Hamilton product of quaternions a and b (x, y, z, w): b's turn, then a's.
+        static double[] Product(double[] a, double[] b) => new[]
+        {
+            a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+            a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+            a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+        };
 
         // The local value of a Transform channel, in Unity's space.
         static double TransformValue(Transform transform, (string Property, string Channel, bool Euler) moves)
@@ -2198,6 +2323,7 @@ namespace VRVlog.LilToonExporter
                 if (converted == null) { Omit("missingNode"); continue; }
                 partTracks.Add((ActivePartSource(binding.path, -1), converted));
             }
+            clipKeysRead.Add(keys);
             return index;
         }
 
