@@ -1,24 +1,30 @@
 # トグルで骨を縮めて隠す動きは、2.0.0 以降で書き出し直して届ける
 
 - 日付: 2026-12-03
-- 対象: `Documentation~/decisions/2026-12-03-toggle-bone-scale-old-export.md`、`Documentation~/Verification/toggle-bone-scale-diagram.svg`（コードの変更なし）
+- 対象: 説明と模式図だけ（コードの変更なし）。模式図は `Documentation~/Verification/toggle-bone-scale-diagram.svg`
 
 ## 背景
 
 Studio でフェイストラッキング入りのアバターの帽子をオンにすると、帽子の上に髪の一部が出ているという報告があった。元のアバターの帽子のトグルのクリップは、帽子のメッシュを表示するのと一緒に、髪の骨を `m_LocalScale` 0.01 に縮めて位置と角度も動かし、帽子からはみ出す髪を隠している。
 
-報告の VRM を読むと、2026-11-15 の 01 時台に、`d070c184`（2026-11-15 21:10「Transform のカーブを translation・rotation・scale の対象として拡張に書く」、v2.0.0 で入った）より前の書き出しで作られていた。
+報告の VRM を読むと、2026-11-15 の 01 時台に、2.0 系の開発中のビルドで作られていた。`VRVLOG_avatar_animator` を書き始めた `ee1a897c`（2026-11-12）より後で、`d070c184`（2026-11-15 21:10「Transform のカーブを translation・rotation・scale の対象として拡張に書く」）より前の、タグの無いビルドにあたる。
 
 - `VRVLOG_avatar_animator` は `schemaVersion` 1 で、`omitted` の `transform` が 417 だった。Transform のカーブはどれも書かれていない
 - 帽子をオンにするクリップのトラックは、帽子のメッシュとそれに付く小物の `active` だけで、髪の骨の対象が無い
-- `VRVLOG_object_toggle_transforms` も無い（2026-11-17 の `28deb513` で入った）
+- `VRVLOG_object_toggle_transforms` も無い（2.0 系には 2026-11-17 の `28deb513` で入った）
 
 このため受け手は帽子だけを出し、髪の骨は大きさ 1 のまま残る。仕組みは [模式図](../Verification/toggle-bone-scale-diagram.svg) のとおり。
 
+骨の動きを書く 2 つの拡張は、入ったバージョンが違う。
+
+- `VRVLOG_object_toggle_transforms`（トグルの値ごとの骨の形）: 1.x の系列は 1.15.2 から（`2e7ba5f2`）、2.0 系は 2.0.0-alpha.1 から（`28deb513`）
+- `VRVLOG_avatar_animator` の translation・rotation・scale の対象（クリップの Transform のカーブ）: 2.0.0-alpha.1 から（`d070c184`）。1.x の公開バージョンは `VRVLOG_avatar_animator` 自体を書かない
+
 ## 決めたこと
 
-- exporter のコードは変えない。2.0.0 からは、トグルで骨を縮めて隠す動きを特定の骨の名前に頼らずに書いている。`VRVLOG_avatar_animator` の translation・rotation・scale の対象と、`VRVLOG_object_toggle_transforms` のトグルの値ごとの骨の形の 2 か所で、テストもある（`ObjectToggleCaptureTests.ExportWritesTheTogglesAndTheMeshesThatAreOffByDefault` の帽子が縮める髪の骨、`AvatarAnimatorCaptureTests` の Transform のカーブ）
-- 2.0.0 より前に書き出した VRM は、2.0.0 以降で書き出し直して直す。古い VRM には骨の動きが入っていないので、受け手を新しくしても直らない
+- exporter のコードは変えない。2.0.0 からは、トグルで骨を縮めて隠す動きを特定の骨の名前に頼らずに、上の 2 つの拡張に書いている。テストもある（`ObjectToggleCaptureTests.ExportWritesTheTogglesAndTheMeshesThatAreOffByDefault` は帽子が髪の骨を 0.01 に縮める形、`AvatarAnimatorCaptureTests.TransformCurvesAreWrittenAndHumanoidBonesCounted` は Transform のカーブが translation・rotation・scale の対象になること）
+- 骨の動きが入っていない VRM は、2.0.0 以降で書き出し直して直す。当たるのは、1.15.1 以前と、2.0 系の開発中のビルドのうち `d070c184` より前で作った VRM。骨の動きが VRM に無いので、受け手を新しくしても直らない
+- 1.15.2〜1.17.0 で作った VRM は、トグルの値ごとの骨の形は持つが、Transform のカーブは持たない。どのバージョンで作ったか分からないときも、2.0.0 以降で書き出し直せば両方が入る
 - 受け手は、骨の動きを当てられるバージョンにする。アプリは 1.2.9 以降（`AvatarFormatVersions` が animator の `schemaVersion` 2 と `VRVLOG_object_toggle_transforms` に 1.2.9 を求める）。Studio は 2026-11-27 以降の公開ビルド
 
 ## 採らなかった案
@@ -36,3 +42,4 @@ Studio でフェイストラッキング入りのアバターの帽子をオン�
 ## 残したこと
 
 - アプリの実機では確かめていない（アプリ 1.2.9 の評価器と同じソースで確かめた）
+- 1.15.2〜1.17.0 で作った VRM が、今の受け手でトグルの骨の形を当てるかは確かめていない
