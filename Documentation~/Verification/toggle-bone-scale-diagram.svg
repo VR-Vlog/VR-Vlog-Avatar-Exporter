@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="560" viewBox="0 0 960 560" font-family="'Yu Gothic UI','Meiryo','Hiragino Sans',sans-serif" font-size="15">
+  <title>トグルで骨を縮めて隠す動きが、書き出しのバージョンでどう届くか（模式図）</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <rect width="960" height="560" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="bold" fill="#222">トグルで骨を縮めて隠す動きが、書き出しのバージョンでどう届くか（模式図）</text>
+
+  <!-- Unity side -->
+  <rect x="24" y="60" width="250" height="210" rx="8" fill="#f4f6fa" stroke="#9aa6b8"/>
+  <text x="40" y="86" font-weight="bold" fill="#222">Unity のアバター</text>
+  <text x="40" y="114" fill="#333">帽子のトグルのクリップ</text>
+  <rect x="40" y="126" width="218" height="34" rx="4" fill="#ffffff" stroke="#b8c0cc"/>
+  <text x="52" y="148" fill="#333">帽子のメッシュ: 表示</text>
+  <rect x="40" y="168" width="218" height="34" rx="4" fill="#ffffff" stroke="#b8c0cc"/>
+  <text x="52" y="190" fill="#333">髪の骨: scale 0.01</text>
+  <text x="40" y="228" font-size="13" fill="#555">骨を縮めて、帽子から</text>
+  <text x="40" y="246" font-size="13" fill="#555">はみ出す髪を隠す</text>
+
+  <!-- arrows to exporters -->
+  <path d="M274,130 C320,130 320,110 352,110" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M274,200 C320,200 320,370 352,370" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <!-- old exporter row -->
+  <rect x="356" y="60" width="270" height="140" rx="8" fill="#fff6f4" stroke="#d99a8c"/>
+  <text x="372" y="86" font-weight="bold" fill="#222">2.0.0 より前の書き出し</text>
+  <text x="372" y="114" fill="#333">表示の切り替えだけを書く</text>
+  <text x="372" y="140" fill="#333">Transform のカーブは書かず、</text>
+  <text x="372" y="162" fill="#333">omitted の transform に数える</text>
+  <text x="372" y="186" font-size="13" fill="#9a3a2a">髪の骨の scale 0.01 が VRM に無い</text>
+
+  <path d="M626,130 L668,130" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="672" y="60" width="264" height="140" rx="8" fill="#fff6f4" stroke="#d99a8c"/>
+  <text x="688" y="86" font-weight="bold" fill="#222">受け手で帽子をオン</text>
+  <text x="688" y="114" fill="#333">帽子は出るが、髪の骨は</text>
+  <text x="688" y="136" fill="#333">大きさ 1 のまま</text>
+  <text x="688" y="170" font-weight="bold" fill="#c0392b">帽子の上に髪が出る</text>
+
+  <!-- new exporter row -->
+  <rect x="356" y="290" width="270" height="170" rx="8" fill="#f2f8f3" stroke="#8cbf98"/>
+  <text x="372" y="316" font-weight="bold" fill="#222">2.0.0 以降の書き出し</text>
+  <text x="372" y="344" fill="#333">VRVLOG_avatar_animator の</text>
+  <text x="372" y="366" fill="#333">translation・rotation・scale の対象</text>
+  <text x="372" y="394" fill="#333">VRVLOG_object_toggle_transforms</text>
+  <text x="372" y="416" fill="#333">（トグルの値ごとの骨の形）</text>
+  <text x="372" y="444" font-size="13" fill="#2e7d32">髪の骨の scale 0.01 が VRM に入る</text>
+
+  <path d="M626,370 L668,370" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="672" y="290" width="264" height="170" rx="8" fill="#f2f8f3" stroke="#8cbf98"/>
+  <text x="688" y="316" font-weight="bold" fill="#222">受け手で帽子をオン</text>
+  <text x="688" y="344" fill="#333">アプリ 1.2.9 以降・Studio の</text>
+  <text x="688" y="366" fill="#333">2026-11-27 以降の公開ビルドが</text>
+  <text x="688" y="388" fill="#333">scale 0.01 を当てる</text>
+  <text x="688" y="424" font-weight="bold" fill="#2e7d32">髪が帽子の中に隠れる</text>
+  <text x="688" y="446" font-size="13" fill="#555">帽子をオフにすると scale 1 に戻る</text>
+
+  <!-- footer -->
+  <line x1="24" y1="492" x2="936" y2="492" stroke="#d0d4da"/>
+  <text x="24" y="518" fill="#333">2.0.0 より前に書き出した VRM は、受け手を新しくしても髪の骨の動きが無い。直すには 2.0.0 以降で書き出し直す</text>
+  <text x="24" y="542" fill="#333">新しく書き出した VRM も、古い受け手（アプリ 1.2.8・それより前の Studio）では骨の動きを当てない</text>
+</svg>
