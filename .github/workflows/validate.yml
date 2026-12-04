@@ -29,6 +29,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 Tools/check-gitflow.py
+      - name: Verify work issue
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/actions/work-issue/work_issue.py
       - name: Install pinned workflow parser
         run: 'python3 -m pip install --require-hashes --only-binary=:all: -r Tools/pipeline-requirements.txt'
       - name: Lint workflows with a pinned binary
