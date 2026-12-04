@@ -3,6 +3,7 @@ import json
 import base64
 import os
 import re
+import sys
 import subprocess
 from pathlib import Path
 
@@ -127,6 +128,7 @@ def main():
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
     validate(event, os.environ.get("GITHUB_EVENT_NAME"))
     check_promotion_version(event, Path(__file__).resolve().parents[1])
+    subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / ".github/actions/work-issue/work_issue.py")], check=True)
     print("Gitflow pull request target passed")
 
 
