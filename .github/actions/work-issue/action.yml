@@ -1,6 +1,10 @@
 name: Verify work issue
 description: Check the current PR against real GitHub issues
 inputs:
+  repositories:
+    description: Additional allowed repositories, separated by commas
+    required: false
+    default: ''
   verifier-id:
     description: Optional numeric user ID of the organization's cross-repository verification bot
     required: false
@@ -10,6 +14,7 @@ runs:
   steps:
     - shell: bash
       env:
+        WORK_ISSUE_REPOSITORIES: ${{ inputs.repositories }}
         WORK_ISSUE_VERIFIER_ID: ${{ inputs.verifier-id }}
         ACTION_DIR: ${{ github.action_path }}
         GH_TOKEN: ${{ github.token }}

@@ -90,15 +90,16 @@ def verify(pr):
     if links["pageInfo"]["hasNextPage"]:
         raise ValueError("Too many linked issues")
     targets = work_targets(live)
-    native = any(i["repository"]["nameWithOwner"].split("/")[0].lower() == owner.lower() for i in links["nodes"])
-    if not native and not targets:
+    allowed = {repo.lower(), *(entry.strip().lower() for entry in os.environ.get("WORK_ISSUE_REPOSITORIES", "").split(",") if entry.strip())}
+    native = any(i["repository"]["nameWithOwner"].lower() in allowed for i in links["nodes"])
+    if not native and not targets and not has_central_receipt(repo, number, live):
         raise ValueError("作業AIが対応するIssueを検索・起票し、PR本文の独立行に Part of #番号 を記録してください。")
     if len(targets) > 100:
         raise ValueError("Too many declared issues")
     checked_receipt = False
     for target, issue_number in sorted(targets):
-        if target.split("/")[0] != owner.lower():
-            raise ValueError("Work must be tracked by an issue in this organization")
+        if target not in allowed:
+            raise ValueError("Work must be tracked by an issue in a configured repository")
         try:
             issue = api(f"repos/{target}/issues/{issue_number}")
         except RuntimeError as error:
