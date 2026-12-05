@@ -1,0 +1,58 @@
+name: 開発管理Projectに変更を通知
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+  issues:
+    types: [opened, reopened, edited, closed, labeled, unlabeled, transferred, deleted]
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, closed, ready_for_review, converted_to_draft]
+  release:
+    types: [published, edited, unpublished, deleted]
+permissions: {}
+jobs:
+  queue:
+    if: >-
+      github.repository == 'VR-Vlog/VR-Vlog-Avatar-Exporter' &&
+      github.event_name != 'workflow_dispatch' &&
+      github.actor != 'vr-vlog-project-epic-sync[bot]' &&
+      vars.PROJECT_SYNC_WAKE_APP_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    concurrency:
+      group: project-activity-queue
+      cancel-in-progress: false
+    steps:
+      - name: 既定ブランチの通知を予約
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run project-activity-relay.yml --repo "$GITHUB_REPOSITORY" --ref develop >/dev/null
+  notify:
+    if: >-
+      github.repository == 'VR-Vlog/VR-Vlog-Avatar-Exporter' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: project-activity-relay
+    concurrency:
+      group: project-activity-notify
+      cancel-in-progress: false
+    steps:
+      - name: 通知専用のトークンを発行
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.PROJECT_SYNC_WAKE_APP_ID }}
+          private-key: ${{ secrets.PROJECT_SYNC_WAKE_PRIVATE_KEY }}
+          owner: VR-Vlog
+          repositories: VR-Vlog
+          permission-actions: write
+      - name: 4製品の再照合を通知
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh workflow run project-epic-sync.yml --repo VR-Vlog/VR-Vlog --ref develop -f apply=true >/dev/null
