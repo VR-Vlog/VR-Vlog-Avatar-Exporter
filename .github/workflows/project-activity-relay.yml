@@ -55,4 +55,4 @@ jobs:
       - name: 4製品の再照合を通知
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: gh workflow run project-epic-sync.yml --repo VR-Vlog/VR-Vlog --ref develop -f apply=true >/dev/null
+        run: gh workflow run project-activity-sync.yml --repo VR-Vlog/VR-Vlog --ref develop >/dev/null
