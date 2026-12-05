@@ -2,7 +2,7 @@ name: Validate
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    types: [opened, synchronize, reopened, edited, labeled]
   push:
     branches: [develop]
 
@@ -33,6 +33,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          WORK_ISSUE_VERIFIER_ID: "364436484"
         run: python3 .github/actions/work-issue/work_issue.py
       - name: Install pinned workflow parser
         run: 'python3 -m pip install --require-hashes --only-binary=:all: -r Tools/pipeline-requirements.txt'
