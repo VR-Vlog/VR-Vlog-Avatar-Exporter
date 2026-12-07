@@ -232,11 +232,13 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // Pins the blue button's style: no overflow and the same padding above and below its text. With the skin's
-        // overflow (1 in at the top, 2 out at the bottom) the colour was painted lower than the text.
+        // overflow (1 in at the top, 2 out at the bottom) the colour was painted lower than the text. The style is made
+        // from a skin button whose overflow and padding differ above and below, so the test does not pass merely because
+        // the installed skin happens to be even.
         [Test]
         public void PrimaryButtonPaintsItsColourOnTheRectOfItsText()
         {
-            var primary = BandStyle("primaryButton");
+            var primary = BandStyle("primaryButton", uneven: true);
             Assert.That(new[] { primary.overflow.left, primary.overflow.right, primary.overflow.top, primary.overflow.bottom }, Is.All.Zero);
             Assert.That(primary.padding.top, Is.EqualTo(primary.padding.bottom));
             Assert.That(primary.alignment, Is.EqualTo(TextAnchor.MiddleCenter));
@@ -256,32 +258,64 @@ namespace VRVlog.LilToonExporter.Tests
             foreach (var end in mark) Assert.That(rect.Contains(end), Is.True);
         }
 
-        // The band's styles are made from the skin, which can only be read in OnGUI.
-        static GUIStyle BandStyle(string name)
+        // The band's styles are made from the skin, which can only be read in OnGUI. With uneven, they are made while the
+        // skin's button has a different overflow and padding above and below; the skin and the styles are put back after.
+        static GUIStyle BandStyle(string name, bool uneven = false)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Assert.Ignore("Without a graphics device a window has no view, and its events do not reach OnGUI.");
-            const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-            var field = typeof(ExporterUpdateNotice).GetField(name, flags);
+            var field = typeof(ExporterUpdateNotice).GetField(name, StyleFlags);
             Assert.That(field, Is.Not.Null, name);
             var window = ScriptableObject.CreateInstance<StyleWindow>();
-            window.Show();
-            try { window.SendEvent(new Event { type = EventType.Repaint }); }
+            window.Field = field;
+            window.Uneven = uneven;
+            try
+            {
+                window.Show();
+                window.SendEvent(new Event { type = EventType.Repaint });
+            }
             finally { window.Close(); }
-            Assert.That(window.Drawn, Is.True, "OnGUI did not run");
-            return (GUIStyle)field.GetValue(null);
+            Assert.That(window.Style, Is.Not.Null, "OnGUI did not run");
+            return window.Style;
         }
+
+        const BindingFlags StyleFlags = BindingFlags.Static | BindingFlags.NonPublic;
 
         class StyleWindow : EditorWindow
         {
-            public bool Drawn;
+            public FieldInfo Field;
+            public bool Uneven;
+            public GUIStyle Style;
 
             void OnGUI()
             {
-                var ensure = typeof(ExporterUpdateNotice).GetMethod("EnsureStyles", BindingFlags.Static | BindingFlags.NonPublic);
+                if (Style != null) return;
+                var ensure = typeof(ExporterUpdateNotice).GetMethod("EnsureStyles", StyleFlags);
+                var built = typeof(ExporterUpdateNotice).GetField("messageStyle", StyleFlags);
                 Assert.That(ensure, Is.Not.Null, "EnsureStyles");
-                ensure.Invoke(null, null);
-                Drawn = true;
+                Assert.That(built, Is.Not.Null, "messageStyle");
+                var button = GUI.skin.button;
+                var overflow = new RectOffset(button.overflow.left, button.overflow.right, button.overflow.top, button.overflow.bottom);
+                var padding = new RectOffset(button.padding.left, button.padding.right, button.padding.top, button.padding.bottom);
+                try
+                {
+                    if (Uneven)
+                    {
+                        // Taken from the top, so the bottom differs from it on any skin.
+                        button.overflow = new RectOffset(overflow.left, overflow.right, overflow.top - 1, overflow.top + 2);
+                        button.padding = new RectOffset(padding.left, padding.right, padding.top + 1, padding.top + 4);
+                        built.SetValue(null, null);
+                    }
+                    ensure.Invoke(null, null);
+                    Style = new GUIStyle((GUIStyle)Field.GetValue(null));
+                }
+                finally
+                {
+                    button.overflow = overflow;
+                    button.padding = padding;
+                    // Made again from the skin as it is when the band is next drawn.
+                    if (Uneven) built.SetValue(null, null);
+                }
             }
         }
 
