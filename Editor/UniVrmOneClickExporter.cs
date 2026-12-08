@@ -1093,7 +1093,12 @@ namespace VRVlog.LilToonExporter
                     .Select(track => track.Target as GameObject).Where(bone => bone != null).Select(bone => bone.transform)
                     // The bones the toggles move are written by local values too.
                     .Concat((objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>()).Select(bone => bone.transform)).ToArray();
-                guard.Step(ExportStage.Constraints, () => ConstraintExport.Convert(source, clone, warnings, recoveryReport.Fallbacks, objectToggles, animated, avatarConstraints), () => null);
+                // FX menus that move a part by switching constraint weights become pose curves (ConstraintPoseSwitch).
+                var poseSwitch = ConstraintPoseSwitch.Find(avatarAnimator, clone, animated);
+                guard.Step(ExportStage.Constraints, () => ConstraintExport.Convert(source, clone, warnings, recoveryReport.Fallbacks, objectToggles, animated, avatarConstraints,
+                    poseSwitch), () => null);
+                poseSwitch.Apply(avatarAnimator, warnings);
+                avatarConstraints.SwitchActive(avatarAnimator?.ConstraintsSwitchedByActive());
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
                 // MToon's outline width does not follow the renderer scale that lilToon's

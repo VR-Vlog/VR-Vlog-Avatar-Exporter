@@ -669,7 +669,7 @@ namespace VRVlog.LilToonExporter
             var constraintMap = new int[constraints.Count];
             for (var i = 0; i < constraints.Count; i++)
             {
-                var entry = constraints[i].Constraint == null || constraint == null ? -1 : constraint(constraints[i].Constraint);
+                var entry = constraints[i].Constraint == null || constraint == null || ActiveEntryLeftOut(i) ? -1 : constraint(constraints[i].Constraint);
                 var entryNode = entry < 0 ? -1 : ConstraintNode(constraints[i].Constraint, node);
                 constraintMap[i] = entryNode < 0 ? -1 : data.Targets.Count;
                 if (constraintMap[i] < 0) continue;
@@ -716,6 +716,7 @@ namespace VRVlog.LilToonExporter
             var transformLost = 0;
             var lost = 0;
             var off = 0;
+            var activeLost = 0;
             for (var i = 0; i < data.Clips.Count; i++)
             {
                 data.Clips[i].Tracks.Clear();
@@ -761,7 +762,12 @@ namespace VRVlog.LilToonExporter
                 // file wrote before the extension.
                 foreach (var (index, curve) in clipConstraintTracks[i])
                 {
-                    if (constraintMap[index] < 0 || data.Clips[i].Tracks.Count >= AvatarAnimatorData.MaximumTracksPerClip) { off++; continue; }
+                    if (constraintMap[index] < 0 || data.Clips[i].Tracks.Count >= AvatarAnimatorData.MaximumTracksPerClip)
+                    {
+                        if (activeEntries.Contains(index)) activeLost++;
+                        else off++;
+                        continue;
+                    }
                     var track = new AvatarAnimatorData.Track { Target = constraintMap[index] };
                     track.Curves.Add(curve);
                     data.Clips[i].Tracks.Add(track);
@@ -848,7 +854,7 @@ namespace VRVlog.LilToonExporter
             foreach (var kind in AvatarAnimatorData.OmittedKinds)
             {
                 var count = (shared.TryGetValue(kind, out var value) ? value : 0) + (kind == "missingNode" ? missing : 0) + (kind == "blendShape" ? lost : 0) +
-                            (kind == "material" ? materialLost + slotLost : 0) + (kind == "enabled" ? off : 0) + (kind == "materialSlotShader" ? slotShader : 0) +
+                            (kind == "material" ? materialLost + slotLost : 0) + (kind == "enabled" ? off : 0) + (kind == "other" ? activeLost : 0) + (kind == "materialSlotShader" ? slotShader : 0) +
                             (kind == "transform" ? transformLost : 0) + (kind == "rotationMixed" ? mixed : 0) + (kind == "muscle" ? muscleLost : 0) +
                             (partOmitted.TryGetValue(kind, out var partCount) ? partCount : 0);
                 if (count > 0) data.Omitted.Add(new AvatarAnimatorData.Omission { Kind = kind, Count = count });
@@ -928,7 +934,7 @@ namespace VRVlog.LilToonExporter
                     Node = index, Property = moves.Property, Channel = moves.Channel, Euler = moves.Euler, Rest = TransformValue(gameObject.transform, moves)
                 };
                 data.Targets.Add(target);
-                shownBy[target] = new AvatarAnimatorCrossCheck.Binding { Object = gameObject, Path = PathAtRead(gameObject) };
+                if (!Posed(gameObject)) shownBy[target] = new AvatarAnimatorCrossCheck.Binding { Object = gameObject, Path = PathAtRead(gameObject) };
             }
             return map;
         }
@@ -2185,6 +2191,7 @@ namespace VRVlog.LilToonExporter
                     else if (RendererSwitch(binding)) switches.Add(binding);
                     else if (PartSwitch(binding) is string partKind && HasPartsUnder(binding.path)) partSwitches.Add((binding, partKind));
                     else if (binding.propertyName == "m_Enabled" && AvatarConstraintsExport.IsConstraint(binding.type)) constraintSwitches.Add(binding);
+                    else if (ActiveSwitch(binding)) constraintSwitches.Add(binding);
                     else if (MaterialCurve(binding, out var materialOmitted) != null) floats.Add(binding);
                     else if (TransformCurve(binding) != null) transformCurves.Add(binding);
                     else Omit(materialOmitted ?? Kind(binding));
@@ -2253,10 +2260,12 @@ namespace VRVlog.LilToonExporter
             {
                 var target = binding.path.Length == 0 ? root.transform : root.transform.Find(binding.path);
                 var constraint = target == null ? null : target.GetComponent(binding.type) as Behaviour;
-                if (constraint == null) { Omit("enabled"); continue; }
+                // An Is Active curve (ActiveSwitch) counts as other, as before.
+                var kind = binding.propertyName == "m_Enabled" ? "enabled" : "other";
+                if (constraint == null) { Omit(kind); continue; }
                 var converted = Full() ? null : Curve(clip, binding, ref keys);
-                if (converted == null) { Omit("enabled"); continue; }
-                constraintTracks.Add((ConstraintTarget(constraint), converted));
+                if (converted == null) { Omit(kind); continue; }
+                constraintTracks.Add((kind == "enabled" ? ConstraintTarget(constraint) : ActiveTarget(constraint), converted));
             }
             // Material slot curves come last; Resolve gives them the track
             // room the other kinds leave.
