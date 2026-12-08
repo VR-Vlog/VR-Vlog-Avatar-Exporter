@@ -169,6 +169,7 @@ namespace VRVlog.LilToonExporter
                 else result.Approximated++;
                 var entry = fallbacks?.Record(outcome, Category, plan.Target.name + " (" + plan.Component.GetType().Name + ")", reason);
                 if (entry != null) entry.Path = paths[order];
+                switches?.Recorded(plan.Component, entry);
                 if (outcome == ExportOutcome.Omitted && !taken.Contains(plan.Target)) extension?.Add(plan.Component);
             }
             if (added.Any(component => component != null) && copy.GetComponent<Vrm10Instance>() == null) copy.AddComponent<Vrm10Instance>();

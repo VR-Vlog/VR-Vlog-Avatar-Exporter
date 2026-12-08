@@ -26,18 +26,19 @@ namespace VRVlog.LilToonExporter.Tests
         // Goggles under the avatar root on a parent constraint with the eyes
         // (weight 1) and the top of the head (weight 0), both under the Head,
         // placed where the constraint puts them.
-        static Goggles Make(AnimatorAvatar avatar, Transform second = null)
+        static Goggles Make(AnimatorAvatar avatar, Transform second = null, string name = "Glasses")
         {
             var head = avatar.Source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
-            var eyes = Child(head, "Eyes anchor");
+            var prefix = name == "Glasses" ? "" : name + " ";
+            var eyes = Child(head, prefix + "Eyes anchor");
             eyes.position = new Vector3(0, 1.8f, .1f);
-            var up = second != null ? second : Child(head, "Up anchor");
+            var up = second != null ? second : Child(head, prefix + "Up anchor");
             if (second == null)
             {
                 up.position = new Vector3(0, 1.95f, 0);
                 up.rotation = Quaternion.Euler(-50, 0, 0);
             }
-            var part = avatar.Source.transform.Find("Glasses");
+            var part = avatar.Source.transform.Find(name);
             part.SetPositionAndRotation(eyes.position, eyes.rotation);
             var constraint = part.gameObject.AddComponent<ParentConstraint>();
             constraint.AddSource(new ConstraintSource { sourceTransform = eyes, weight = 1 });
@@ -139,6 +140,45 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(AvatarAnimatorCaptureTests.Omitted(data, "other"), Is.EqualTo(other + 2));
             Assert.That(report.Fallbacks.Results.Single(r => r.Category == ConstraintExport.Category).Reason, Is.EqualTo(ConstraintExport.KeptParent));
             Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
+        }
+
+        // Two parts switched in one clip with long weight curves: each fits the
+        // clip's keys alone but not both. The one that does not fit is decided
+        // before the conversion, so it stays under the source the weights give
+        // now, its result line says so, and the warning names it.
+        [Test]
+        public void PartsThatDoNotFitAClipTogetherLeaveTheLaterAsBefore()
+        {
+            using var avatar = new AnimatorAvatar();
+            var glasses = Make(avatar);
+            // The fixture's hat is off at rest; a part off at rest is not switched.
+            avatar.Source.transform.Find("Hat").gameObject.SetActive(true);
+            var hat = Make(avatar, name: "Hat");
+            const int length = 1500;
+            var clip = avatar.Clip("Raise");
+            foreach (var part in new[] { "Glasses", "Hat" })
+                foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
+                    AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(part, typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                        new AnimationCurve(Enumerable.Range(0, length).Select(i => new Keyframe(i / 60f, weight, 0, 0)).ToArray()));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
+            var warnings = new List<string>();
+            var report = new ExportRecoveryReport();
+            var json = AvatarAnimatorCaptureTests.Unpacked(GlbDocument.Read(avatar.Export(warnings, report)));
+            var data = AvatarAnimatorCaptureTests.Read(json);
+
+            var raise = AvatarAnimatorCaptureTests.ClipOf(data, "Raise");
+            var nodes = new[] { (glasses, NodeIndex(json, "Glasses")), (hat, NodeIndex(json, "Hat")) };
+            var posed = nodes.Where(n => raise.Tracks.Any(t => data.Targets[t.Target].Node == n.Item2)).ToArray();
+            Assert.That(posed.Length, Is.EqualTo(1));
+            var keys = raise.Tracks.Where(t => data.Targets[t.Target].Node == posed[0].Item2).Sum(t => t.Curves.Sum(c => c.Keys.Count));
+            Assume.That(keys * 2L, Is.GreaterThan(AvatarAnimatorData.MaximumKeysPerClip), "The curves keep their keys.");
+            var (left, node) = nodes.Single(n => n.Item2 != posed[0].Item2);
+            Assert.That(ParentIndex(json, node), Is.EqualTo(NodeIndex(json, left.Eyes.name)));
+            Assert.That(ParentIndex(json, posed[0].Item2), Is.EqualTo(NodeIndex(json, posed[0].Item1.Head.name)));
+            var lines = report.Fallbacks.Results.Where(r => r.Category == ConstraintExport.Category).ToArray();
+            Assert.That(lines.Single(r => r.Name.StartsWith(left.Part.name + " ")).Reason, Is.EqualTo(ConstraintExport.KeptParent));
+            Assert.That(lines.Single(r => r.Name.StartsWith(posed[0].Item1.Part.name + " ")).Reason, Is.EqualTo(ConstraintPoseSwitch.Reason));
+            Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains(left.Part.name)), Is.EqualTo(1), string.Join("\n", warnings));
         }
 
         // A constraint that is not active at rest and that an FX Is Active

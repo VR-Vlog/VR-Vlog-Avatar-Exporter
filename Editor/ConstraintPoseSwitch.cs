@@ -25,6 +25,8 @@ namespace VRVlog.LilToonExporter
     {
         internal const string Reason = "メニューで切り替える位置を、状態ごとの位置と向きのアニメーションにして書き出しました";
         internal const string Unswitched = "メニューで重みを切り替えて位置を変えるコンストレイントのうち、アプリで切り替わらないもの: ";
+        // The result line of one kept under its frame whose curves could not be added after all.
+        internal const string Fixed = "メニューで切り替える位置を書き出せず、書き出したときの位置に固定しました";
         // How far the solved pose may be from the one the editor shows.
         const float PositionTolerance = .001f, AngleTolerance = .5f;
         const string VrcParent = "VRC.SDK3.Dynamics.Constraint.Components.VRCParentConstraint";
@@ -42,6 +44,8 @@ namespace VRVlog.LilToonExporter
 
         readonly Dictionary<Component, Candidate> candidates = new Dictionary<Component, Candidate>();
         readonly List<Candidate> held = new List<Candidate>();
+        // The result lines ConstraintExport wrote for the held ones.
+        readonly Dictionary<Candidate, ExportResultEntry> entries = new Dictionary<Candidate, ExportResultEntry>();
         // The targets of the constraints FX switches that are not written so.
         readonly List<string> left = new List<string>();
 
@@ -87,6 +91,21 @@ namespace VRVlog.LilToonExporter
                 if (candidate != null) candidates[pair.Key] = candidate;
                 else left.Add(AvatarConstraintsExport.TargetOf(pair.Key)?.name ?? pair.Key.name);
             }
+            // Each fits its clips alone; together they may not. The later ones
+            // stay as before, decided here so ConstraintExport converts them so.
+            var taken = new Dictionary<int, long>();
+            foreach (var pair in candidates.ToList())
+            {
+                var keys = pair.Value.States.GroupBy(state => state.Clip).ToDictionary(clip => clip.Key, clip => clip.Sum(state => 7L * state.Times.Keys.Count));
+                long Taken(int clip) => taken.TryGetValue(clip, out var count) ? count : 0;
+                if (keys.Any(clip => capture.KeysRead(clip.Key) + Taken(clip.Key) + clip.Value > AvatarAnimatorData.MaximumKeysPerClip))
+                {
+                    candidates.Remove(pair.Key);
+                    left.Add(pair.Value.Target.name);
+                    continue;
+                }
+                foreach (var clip in keys) taken[clip.Key] = Taken(clip.Key) + clip.Value;
+            }
         }
 
         // Whether the constraint is switched here; frame is where its target
@@ -104,6 +123,12 @@ namespace VRVlog.LilToonExporter
             if (constraint != null && candidates.TryGetValue(constraint, out var candidate) && !held.Contains(candidate)) held.Add(candidate);
         }
 
+        // The result line ConstraintExport wrote for a held one.
+        internal void Recorded(Component constraint, ExportResultEntry entry)
+        {
+            if (constraint != null && entry != null && candidates.TryGetValue(constraint, out var candidate) && held.Contains(candidate)) entries[candidate] = entry;
+        }
+
         // Gives each clip that switches a held constraint the target's pose
         // in its parent now, as constant curves at the times of its own
         // weight curve, and names the rest in warnings. Returns how many
@@ -113,23 +138,29 @@ namespace VRVlog.LilToonExporter
             var written = 0;
             var unwritten = new List<string>(left);
             unwritten.AddRange(candidates.Values.Where(candidate => !held.Contains(candidate)).Select(candidate => candidate.Target != null ? candidate.Target.name : ""));
-            foreach (var candidate in capture == null ? new List<Candidate>() : held)
+            // Kept under its frame at the pose it has now, but no longer switched.
+            void Unwritten(Candidate candidate)
             {
-                if (candidate.Target == null || candidate.Target.parent == null) { unwritten.Add(candidate.Target != null ? candidate.Target.name : ""); continue; }
+                unwritten.Add(candidate.Target != null ? candidate.Target.name : "");
+                if (entries.TryGetValue(candidate, out var entry)) entry.Reason = Fixed;
+            }
+            foreach (var candidate in held)
+            {
+                if (capture == null || candidate.Target == null || candidate.Target.parent == null) { Unwritten(candidate); continue; }
                 // Every curve is made before any is added, so a failure adds none.
                 List<(int Clip, (string, string, bool) Moves, ExpressionAnimationData.Curve Curve)> curves;
                 try { curves = Curves(candidate); }
                 catch (Exception error) when (!(error is OperationCanceledException))
                 {
                     Debug.LogException(error);
-                    unwritten.Add(candidate.Target.name);
+                    Unwritten(candidate);
                     continue;
                 }
-                // Find checked each one alone: another written into the same clip may have taken the room.
+                // Find made room for them all; checked again in case the clip took keys since.
                 if (curves.GroupBy(curve => curve.Clip).Any(clip => capture.KeysRead(clip.Key) + clip.Sum(curve => (long)curve.Curve.Keys.Count) >
                     AvatarAnimatorData.MaximumKeysPerClip))
                 {
-                    unwritten.Add(candidate.Target.name);
+                    Unwritten(candidate);
                     continue;
                 }
                 foreach (var (clip, moves, curve) in curves) capture.AddTransformCurve(clip, candidate.Target.gameObject, moves, curve);
