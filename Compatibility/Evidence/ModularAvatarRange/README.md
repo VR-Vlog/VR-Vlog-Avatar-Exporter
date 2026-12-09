@@ -202,15 +202,17 @@ unchanged.
 |---|---|---|---|---|---|---|---|
 | Q1 | 1.19.4 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 195/0/4 |
 
-The skips are the same cases as on the other sets. A first run made while two
+The skips are the same cases as on the other sets. The two drag cases that
+failed on P1 and P2 pass on PC 5. A first run made while two
 other test runs were using the same PC failed 15 cases of
 `ExperimentalExpressionCaptureTests`, all in the timing of rebuilding the
 source; the fixture alone and a second run of all five passed them, and that
 run is the one recorded.
 
 The twelve test avatars of the 1.19.3 runs were exported again with 1.19.4,
-twice, with the same exporter commit on the same PC as P2. All 24 exports
-succeeded. Against P2 the screenshots (512) were the same pixels, and apart
+twice, with the same exporter (the 2.1.1 release) and on the same PC as those
+1.19.3 exports, not PC 5. All 24 exports succeeded. Against the 1.19.3 exports
+the screenshots (512) were the same pixels, and apart
 from the GUIDs in names that change between runs, the BIN chunk, the glTF
 counts, the material names, every VRM extension including
 `VRVLOG_avatar_animator`, and the warnings were the same.
