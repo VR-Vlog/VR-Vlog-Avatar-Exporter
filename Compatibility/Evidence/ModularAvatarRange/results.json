@@ -13,7 +13,8 @@
     "ddbee33": "1.11.2",
     "97d1ae7": "1.12.2",
     "af3b74a": "1.12.2",
-    "bf9c43b": "1.12.2"
+    "bf9c43b": "1.12.2",
+    "7a191d9": "1.12.2"
   },
   "sets": {
     "E2": {
@@ -81,6 +82,14 @@
     },
     "P2": {
       "modularAvatar": "1.19.3",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "Q1": {
+      "modularAvatar": "1.19.4",
       "ndmf": "1.15.1",
       "vrchatSdk": "3.10.5",
       "uniVrm": null,
@@ -563,6 +572,20 @@
       "failedCases": {
         "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
         "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "Q1",
+      "run": "focused",
+      "commit": "7a191d9",
+      "pc": "PC 5",
+      "counts": {"total": 315, "passed": 311, "failed": 0, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 195, "failed": 0, "skipped": 4}
       }
     }
   ]
