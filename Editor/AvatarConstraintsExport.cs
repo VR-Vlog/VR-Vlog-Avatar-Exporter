@@ -30,6 +30,26 @@ namespace VRVlog.LilToonExporter
             if (component != null && !components.Contains(component)) components.Add(component);
         }
 
+        // Constraints an FX Is Active curve switches (AvatarAnimatorCapture.ActiveSwitch):
+        // the app switches only enabled, so they are written active, and off
+        // while not active, which the curve's enabled track then turns on.
+        readonly HashSet<Component> activeSwitches = new HashSet<Component>();
+
+        internal void SwitchActive(IEnumerable<Component> switched)
+        {
+            foreach (var component in switched ?? Enumerable.Empty<Component>())
+                if (component != null) activeSwitches.Add(component);
+        }
+
+        // Is Active of a Unity constraint or a VRC Constraint; null for another component.
+        internal static bool? IsActive(Component component)
+        {
+            if (component is IConstraint unity) return unity.constraintActive;
+            if (component == null || VrcType(component.GetType()) == null) return null;
+            using var settings = new SerializedObject(component);
+            return settings.FindProperty("IsActive")?.boolValue == true;
+        }
+
         // A Unity constraint or a VRC Constraint (read by name: the exporter
         // has no SDK reference).
         internal static bool IsConstraint(Type type) =>
@@ -72,6 +92,7 @@ namespace VRVlog.LilToonExporter
             {
                 var entry = component == null ? null : component is IConstraint ? ReadUnity(component, node) : ReadVrc(component, node);
                 if (entry == null) continue;
+                if (activeSwitches.Contains(component)) { entry.Enabled = entry.Enabled && entry.Active; entry.Active = true; }
                 index[component] = data.Constraints.Count;
                 data.Constraints.Add(entry);
             }

@@ -81,7 +81,8 @@ namespace VRVlog.LilToonExporter
         // frame it had before, or on a target a VRM constraint moves, which the
         // app would solve twice.
         internal static Result Convert(GameObject source, GameObject copy, ICollection<string> warnings, ExportFallbackReport fallbacks = null,
-            ObjectToggleCapture toggles = null, IEnumerable<Transform> animated = null, AvatarConstraintsExport extension = null)
+            ObjectToggleCapture toggles = null, IEnumerable<Transform> animated = null, AvatarConstraintsExport extension = null,
+            ConstraintPoseSwitch switches = null)
         {
             if (source == null || copy == null || source == copy || copy.transform.IsChildOf(source.transform) ||
                 source.transform.IsChildOf(copy.transform) || EditorUtility.IsPersistent(copy))
@@ -113,6 +114,7 @@ namespace VRVlog.LilToonExporter
             var decisions = new List<(int Order, Plan Plan, ExportOutcome Outcome, string Reason)>();
             // Paths point at the user's avatar, so take them before any target moves.
             var paths = plans.Select(plan => ExportFallbackReport.RelativePath(copy.transform, plan.Target)).ToArray();
+            var switched = new List<Component>();
             try
             {
                 // Moving a target under its source changes its local frame, which
@@ -120,9 +122,17 @@ namespace VRVlog.LilToonExporter
                 foreach (var (plan, order) in plans.Select((plan, order) => (plan, order)).OrderBy(p => Follows(p.plan) ? 1 : 0))
                 {
                     var sources = plan.Sources.Where(s => s.Transform != null && s.Weight > 0 && !float.IsInfinity(s.Weight)).ToArray();
+                    // One FX switches between poses stays under the bone its
+                    // poses hang from, which ConstraintPoseSwitch animates it in.
+                    Transform frame = null;
+                    var move = false;
+                    var switching = plan.On && plan.Target != null && switches != null && switches.Switches(plan.Component, out frame, out move);
+                    var (outcome, reason) = switching ? Switch(plan, frame, move, copy.transform, humanoid, bound, taken, edges, moved, aimed, followed,
+                        membership, paths[order], relays, turning, added) : (ExportOutcome.Omitted, null);
+                    if (outcome != ExportOutcome.Omitted) switched.Add(plan.Component);
                     // Weightless constraints, or ones without a source or target, have nothing to move.
-                    if (!(plan.Weight > 0) || sources.Length == 0 || plan.Target == null) continue;
-                    var (outcome, reason) = !plan.On ? (ExportOutcome.Omitted, OmittedOff)
+                    else if (!(plan.Weight > 0) || sources.Length == 0 || plan.Target == null) continue;
+                    else (outcome, reason) = !plan.On ? (ExportOutcome.Omitted, OmittedOff)
                         : Follows(plan) ? Reparent(plan, sources, copy.transform, humanoid, bound, taken, edges, moved, aimed, followed, membership, paths[order], relays,
                             turning, added)
                         : Apply(plan, sources, copy.transform, driven, turning, taken, edges, added, humanoid, bound, relays);
@@ -150,6 +160,7 @@ namespace VRVlog.LilToonExporter
                 throw;
             }
             membership.Apply();
+            foreach (var component in switched) switches.Held(component);
             foreach (var (order, plan, outcome, reason) in decisions.OrderBy(d => d.Order))
             {
                 result.Sources++;
@@ -158,6 +169,7 @@ namespace VRVlog.LilToonExporter
                 else result.Approximated++;
                 var entry = fallbacks?.Record(outcome, Category, plan.Target.name + " (" + plan.Component.GetType().Name + ")", reason);
                 if (entry != null) entry.Path = paths[order];
+                switches?.Recorded(plan.Component, entry);
                 if (outcome == ExportOutcome.Omitted && !taken.Contains(plan.Target)) extension?.Add(plan.Component);
             }
             if (added.Any(component => component != null) && copy.GetComponent<Vrm10Instance>() == null) copy.AddComponent<Vrm10Instance>();
@@ -343,6 +355,23 @@ namespace VRVlog.LilToonExporter
         }
 
         const float FullWeight = .999f;
+
+        // A target ConstraintPoseSwitch animates: kept where it is when its
+        // parent rides with the frame, or moved under the frame as a parent
+        // constraint on the frame alone would move it. Omitted (with no
+        // reason) leaves it to the constraint's own conversion.
+        static (ExportOutcome, string) Switch(Plan plan, Transform frame, bool move, Transform root, HashSet<Transform> humanoid, HashSet<string> bound,
+            HashSet<Transform> taken, Dictionary<Transform, List<Transform>> edges, List<Moved> moved, HashSet<Transform> aimed, HashSet<Transform> followed,
+            ToggleMembership membership, string userPath, Relays relays, HashSet<Transform> turning, List<Component> added)
+        {
+            if (taken.Contains(plan.Target) || edges.ContainsKey(plan.Target) || edges.Any(edge => edge.Value.Contains(plan.Target)))
+                return (ExportOutcome.Omitted, null);
+            if (!move) return (ExportOutcome.Approximated, ConstraintPoseSwitch.Reason);
+            var onFrame = new Plan { Component = plan.Component, Kind = Kind.Parent, On = true, Weight = 1, Target = plan.Target };
+            var (outcome, _) = Reparent(onFrame, new[] { (frame, 1f) }, root, humanoid, bound, taken, edges, moved, aimed, followed, membership, userPath,
+                relays, turning, added);
+            return outcome == ExportOutcome.Kept ? (ExportOutcome.Approximated, ConstraintPoseSwitch.Reason) : (ExportOutcome.Omitted, null);
+        }
 
         // Below full weight, a position constraint moves the target by that
         // share of the source's way in the target's parent. The source swings
