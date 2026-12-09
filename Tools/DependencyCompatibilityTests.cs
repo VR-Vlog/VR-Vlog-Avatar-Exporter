@@ -21,11 +21,11 @@ public static class DependencyCompatibilityTests
         Check(!DependencyPolicy.SupportsVrchatSdkAudio("3.10.5", "3.10.4"), "Mixed SDK packages stop");
         Check(!DependencyPolicy.SupportsVrchatSdkAudio("3.10.5", null), "Missing base stops");
         Check(!DependencyPolicy.SupportsVrchatSdkAudio("3.10.6-beta.2", "3.10.6"), "A pre-release Avatars with a stable Base stops");
-        Check(DependencyPolicy.ModularAvatarMinimum == "1.12.2" && DependencyPolicy.ModularAvatarReference == "1.19.3", "MA appearance minimum");
+        Check(DependencyPolicy.ModularAvatarMinimum == "1.12.2" && DependencyPolicy.ModularAvatarReference == "1.19.4", "MA appearance minimum");
         // No upper bound (mk 2026-11-27): a newer MA and any pre-release from
         // the minimum are tried; MA's API decides whether the freeze works.
         foreach (var version in new[] { "1.12.2", "1.12.3", "1.12.4", "1.12.5", "1.13.0", "1.13.4", "1.14.0", "1.16.2", "1.17.1",
-            "1.18.0", "1.18.1", "1.18.3", "1.18.4", "1.18.7", "1.18.10", "1.19.0", "1.19.1", "1.19.2", "1.19.3", "1.20.0", "2.0.0", "10.0.0",
+            "1.18.0", "1.18.1", "1.18.3", "1.18.4", "1.18.7", "1.18.10", "1.19.0", "1.19.1", "1.19.2", "1.19.3", "1.19.4", "1.20.0", "2.0.0", "10.0.0",
             "1.19.0-alpha.0", "1.19.0-alpha.1", "1.19.0-alpha.2", "1.19.0-alpha.3", "1.19.0-beta.0", "1.19.0-rc.3", "1.19.1-beta.0", "1.19.2-beta.0",
             "1.18.7-beta.1", "1.18.0-rc.1", "1.12.2-alpha.0", "2.0.0-alpha.0" })
         {
@@ -62,11 +62,11 @@ public static class DependencyCompatibilityTests
         }
         // A newer MA whose preview API changed reaches MaAppearanceSnapshot's
         // catch and stops there with this message instead of exporting.
-        foreach (var version in new[] { "1.19.4", "2.0.0", "1.20.0-alpha.0" })
+        foreach (var version in new[] { "1.19.5", "2.0.0", "1.20.0-alpha.0" })
         {
             var error = DependencyPolicy.ModularAvatarFreezeFailedError(version, t => t);
             Check(error.StartsWith("Modular Avatar " + version + "では", StringComparison.Ordinal) && error.Contains("固定できませんでした") &&
-                error.Contains("Modular Avatar 1.19.3です") && error.Contains("1.19.3に変更してから") && error.Contains("アバターは変更していません"),
+                error.Contains("Modular Avatar 1.19.4です") && error.Contains("1.19.4に変更してから") && error.Contains("アバターは変更していません"),
                 "MA freeze failure names the installed version, the checked release and that the avatar is unchanged " + version);
         }
         Check(DependencyPolicy.ModularAvatarUnknownVersionError(null, text => "[" + text + "]").StartsWith("[Modular Avatarのバージョン", StringComparison.Ordinal),
