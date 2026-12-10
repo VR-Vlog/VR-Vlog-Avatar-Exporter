@@ -106,8 +106,10 @@ that the FX of avatars with Reactive Components uses MA's new blend tree layers.
 MA 1.19.3 with NDMF 1.15.1 gives the same focused test results and the same
 screenshots and meshes as 1.19.1; only that FX changes again, back to one layer
 per toggle (MA 1.19.2). MA 1.19.4 gives the same focused test results and the
-same exported files as 1.19.3, and so does 1.19.5 from the exporter
-that calls MA's menu item method with any number of optional arguments.
+same exported files as 1.19.3. MA 1.19.5 gives the same focused test results
+and the same exported files as 1.19.4 with the exporter after 2.1.1; 2.1.1 and
+earlier stop the freeze on 1.19.5 for avatars with MA menu items and excluded
+objects.
 Results:
 [Evidence/ModularAvatarRange](Evidence/ModularAvatarRange/README.md).
 
