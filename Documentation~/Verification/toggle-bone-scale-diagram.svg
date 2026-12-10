@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600" viewBox="0 0 960 600" font-family="'Yu Gothic UI','Meiryo','Hiragino Sans',sans-serif" font-size="15">
+  <title>トグルで骨を縮めて隠す動きが、書き出しのバージョンでどう届くか（模式図）</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+  </defs>
+  <rect width="960" height="600" fill="#ffffff"/>
+  <text x="24" y="34" font-size="18" font-weight="bold" fill="#222">トグルで骨を縮めて隠す動きが、書き出しのバージョンでどう届くか（模式図）</text>
+
+  <!-- Unity side -->
+  <rect x="24" y="60" width="250" height="230" rx="8" fill="#f4f6fa" stroke="#9aa6b8"/>
+  <text x="40" y="86" font-weight="bold" fill="#222">Unity のアバター</text>
+  <text x="40" y="114" fill="#333">帽子のトグルのクリップ</text>
+  <rect x="40" y="126" width="218" height="34" rx="4" fill="#ffffff" stroke="#b8c0cc"/>
+  <text x="52" y="148" fill="#333">帽子のメッシュ: 表示</text>
+  <rect x="40" y="168" width="218" height="54" rx="4" fill="#ffffff" stroke="#b8c0cc"/>
+  <text x="52" y="190" fill="#333">髪の骨: scale 0.01</text>
+  <text x="52" y="211" font-size="13" fill="#555">位置と角度も動かす</text>
+  <text x="40" y="250" font-size="13" fill="#555">骨を縮めて、帽子から</text>
+  <text x="40" y="268" font-size="13" fill="#555">はみ出す髪を隠す</text>
+
+  <!-- arrows to exporters -->
+  <path d="M274,130 C320,130 320,120 352,120" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <path d="M274,210 C320,210 320,390 352,390" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <!-- old exporter row -->
+  <rect x="356" y="60" width="270" height="170" rx="8" fill="#fff6f4" stroke="#d99a8c"/>
+  <text x="372" y="86" font-weight="bold" fill="#222">骨の動きを書かない書き出し</text>
+  <text x="372" y="108" font-size="13" fill="#555">1.15.1 以前、2.0 系の開発中の</text>
+  <text x="372" y="126" font-size="13" fill="#555">ビルド（d070c184 より前）</text>
+  <text x="372" y="152" fill="#333">表示の切り替えだけを書き、</text>
+  <text x="372" y="174" fill="#333">Transform のカーブも、トグルの</text>
+  <text x="372" y="196" fill="#333">値ごとの骨の形も書かない</text>
+  <text x="372" y="218" font-size="13" fill="#9a3a2a">髪の骨の scale 0.01 が VRM に無い</text>
+
+  <path d="M626,145 L668,145" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="672" y="60" width="264" height="170" rx="8" fill="#fff6f4" stroke="#d99a8c"/>
+  <text x="688" y="86" font-weight="bold" fill="#222">受け手で帽子をオン</text>
+  <text x="688" y="114" fill="#333">帽子は出るが、髪の骨は</text>
+  <text x="688" y="136" fill="#333">大きさ 1 のまま</text>
+  <text x="688" y="170" font-weight="bold" fill="#c0392b">帽子の上に髪が出る</text>
+  <text x="688" y="196" font-size="13" fill="#555">受け手を新しくしても同じ</text>
+
+  <!-- new exporter row -->
+  <rect x="356" y="300" width="270" height="180" rx="8" fill="#f2f8f3" stroke="#8cbf98"/>
+  <text x="372" y="326" font-weight="bold" fill="#222">2.0.0 以降の書き出し</text>
+  <text x="372" y="354" fill="#333">VRVLOG_avatar_animator の</text>
+  <text x="372" y="376" fill="#333">translation・rotation・scale の対象</text>
+  <text x="372" y="404" fill="#333">VRVLOG_object_toggle_transforms</text>
+  <text x="372" y="426" fill="#333">（トグルの値ごとの骨の形）</text>
+  <text x="372" y="458" font-size="13" fill="#2e7d32">髪の骨の scale 0.01 が VRM に入る</text>
+
+  <path d="M626,390 L668,390" fill="none" stroke="#555" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="672" y="300" width="264" height="180" rx="8" fill="#f2f8f3" stroke="#8cbf98"/>
+  <text x="688" y="326" font-weight="bold" fill="#222">受け手で帽子をオン</text>
+  <text x="688" y="354" fill="#333">アプリ 1.2.9 以降・Studio の</text>
+  <text x="688" y="376" fill="#333">2026-11-27 以降の公開ビルドが</text>
+  <text x="688" y="398" fill="#333">scale 0.01 を当てる</text>
+  <text x="688" y="430" font-weight="bold" fill="#2e7d32">髪が帽子の中に隠れる</text>
+  <text x="688" y="452" font-size="13" fill="#555">帽子をオフにすると scale 1 に戻る</text>
+  <text x="688" y="470" font-size="13" fill="#555">アプリの実機では未確認</text>
+
+  <!-- footer -->
+  <line x1="24" y1="506" x2="936" y2="506" stroke="#d0d4da"/>
+  <text x="24" y="530" fill="#333">骨の動きが無い VRM は、受け手を新しくしても直らない。直すには 2.0.0 以降で書き出し直す</text>
+  <text x="24" y="554" fill="#333">1.15.2〜1.17.0 はトグルの値ごとの骨の形だけを書く（Transform のカーブは 2.0.0 から）</text>
+  <text x="24" y="578" fill="#333">新しく書き出した VRM も、古い受け手（アプリ 1.2.8・それより前の Studio）では骨の動きを当てない</text>
+</svg>

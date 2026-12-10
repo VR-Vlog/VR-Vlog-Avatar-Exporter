@@ -43,6 +43,14 @@ def receipt():
 
 
 class WorkflowTrustTests(unittest.TestCase):
+    def test_project_relay_rejects_untrusted_commands_and_credential_scope(self):
+        for job, field, value in (("notify","environment","other"), ("queue","permissions",{"contents":"write"}),
+                                  ("notify","steps",[{"run":"echo changed"}])):
+            data = self.workflow("project-activity-relay.yml")
+            data["jobs"][job][field] = value
+            with self.assertRaises(ValueError):
+                policy.check("project-activity-relay.yml", data)
+
     def workflow(self, name="validate.yml"):
         return policy.load_workflow((ROOT / ".github/workflows" / name).read_text())
 

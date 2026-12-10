@@ -12,7 +12,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = {"validate.yml", "build-listing.yml", "release-vpm.yml",
-             "release-candidate.yml", "check-upstream.yml"}
+             "release-candidate.yml", "check-upstream.yml", "project-activity-relay.yml"}
 JOBS = {
     "validate.yml": {"schema"}, "release-candidate.yml": {"candidate"},
     "release-vpm.yml": {"resolve-candidate", "release", "dispatch-listing"},
@@ -311,7 +311,54 @@ def check_mirror_publication(workflow, job):
     require(positions["mirrors"] == len(steps) - 1, "Mirror publication must be the final Pages publication step")
 
 
+def check_project_relay(workflow):
+    """Only the fixed, metadata-free dispatch is allowed to use the dedicated App."""
+    check_untrusted_input("project-activity-relay.yml", json.dumps(workflow))
+    require(set(workflow) == {"name", "on", "permissions", "jobs"} and workflow["permissions"] == {},
+            "Relay must have no global token scope, shell defaults, inputs or environment")
+    events = workflow["on"]
+    require(set(events) == {"workflow_dispatch", "push", "issues", "issue_comment", "pull_request_target", "release"}
+            and events["workflow_dispatch"] is None and events["push"] == {"branches":["develop"]},
+            "Relay accepts only reviewed repository events")
+    allowed = {"issues":{"opened","reopened","edited","closed","labeled","unlabeled","transferred","deleted"},
+               "issue_comment":{"created","edited","deleted"},
+               "pull_request_target":{"opened","reopened","synchronize","edited","closed","ready_for_review","converted_to_draft"},
+               "release":{"published","edited","unpublished","deleted"}}
+    for event, types in allowed.items():
+        require(set(events[event]) == {"types"} and set(events[event]["types"]) == types, "Unexpected relay trigger")
+    jobs = workflow["jobs"]
+    require(set(jobs) == {"queue","notify"}, "Unexpected relay job")
+    for key, job in jobs.items():
+        extra = "permissions" if key == "queue" else "environment"
+        require(set(job) == {"if","runs-on","timeout-minutes","concurrency","steps",extra}
+                and job["runs-on"] == "ubuntu-latest" and job["timeout-minutes"] == 3
+                and job["concurrency"] == {"group":"project-activity-"+key,"cancel-in-progress":False},
+                "Relay jobs require bounded, hosted execution")
+    queue, notify = jobs["queue"], jobs["notify"]
+    repo = "github.repository == 'VR-Vlog/VR-Vlog-Avatar-Exporter' && "
+    require(queue["permissions"] == {"actions":"write"} and queue["if"] == repo +
+            "github.event_name != 'workflow_dispatch' && github.actor != 'vr-vlog-project-epic-sync[bot]' && vars.PROJECT_SYNC_WAKE_APP_ID != ''",
+            "Only non-recursive events may queue the default branch")
+    require(notify["environment"] == "project-activity-relay" and notify["if"] == repo +
+            "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/develop'",
+            "Relay credential requires the protected default branch environment")
+    def without_name(steps):
+        return [{k:v for k,v in step.items() if k != "name"} for step in steps]
+    require(without_name(queue["steps"]) == [{"env":{"GH_TOKEN":"${{ github.token }}"},
+            "run":'gh workflow run project-activity-relay.yml --repo "$GITHUB_REPOSITORY" --ref develop >/dev/null'}],
+            "Queue may only dispatch the same workflow on develop")
+    require(without_name(notify["steps"]) == [
+        {"id":"app", "uses":"actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349",
+         "with":{"app-id":"${{ vars.PROJECT_SYNC_WAKE_APP_ID }}","private-key":"${{ secrets.PROJECT_SYNC_WAKE_PRIVATE_KEY }}",
+                 "owner":"VR-Vlog","repositories":"VR-Vlog","permission-actions":"write"}},
+        {"env":{"GH_TOKEN":"${{ steps.app.outputs.token }}"},
+         "run":"gh workflow run project-activity-sync.yml --repo VR-Vlog/VR-Vlog --ref develop >/dev/null"}],
+        "Protected relay must only dispatch its fixed destination")
+
+
 def check(name, workflow):
+    if name == "project-activity-relay.yml":
+        return check_project_relay(workflow)
     events = workflow.get("on")
     require(isinstance(events, dict), name + ": explicit event mapping required")
     allowed = {"pull_request", "push", "workflow_dispatch", "release"}
@@ -366,7 +413,7 @@ def check(name, workflow):
 
     if name == "validate.yml":
         require(set(events) == {"pull_request", "push"}, "Validate must run on every PR and develop push")
-        require(events["pull_request"] == PR_EVENTS, "Validate must recheck every PR target edit")
+        require(events["pull_request"] == {"types":[*PR_EVENTS["types"], "labeled"]}, "Validate must recheck every PR target edit")
         require(events["push"] == {"branches": ["develop"]}, "Validate push must target develop; main is validated by its candidate")
         require("schema" in jobs, "Required schema check must be preserved")
         steps = jobs["schema"].get("steps", [])

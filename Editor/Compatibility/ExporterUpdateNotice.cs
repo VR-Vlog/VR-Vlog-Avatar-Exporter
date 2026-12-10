@@ -291,7 +291,7 @@ namespace VRVlog.LilToonExporter
                     Later(failed || content.Primary ? (Action)Update : OpenSteps);
             }
             var link = new Rect(right - LinkWidth, band.y, LinkWidth, BandHeight);
-            if (DrawLink(link, content.Link, failed ? ErrorColor : AccentColor))
+            if (DrawLink(link, content.Link, tone))
                 Later(failed ? (Action)OpenSteps : OpenReleaseNotes);
             messageStyle.normal.textColor = tone;
             // Up to where the link's text starts, not its slot: "更新できませんでした" fits next to a short link at 420.
@@ -625,7 +625,9 @@ namespace VRVlog.LilToonExporter
             primaryActive = Solid(new Color32(0x24, 0x50, 0x7a, 255));
             // The skin's overflow (1 in at the top, 2 out at the bottom) fits its own image with a shadow below. With the
             // plain colour it would draw the box lower than the rect the text is centred in, so the text looked high.
-            primaryButton = new GUIStyle(GUI.skin.button) { border = new RectOffset(), overflow = new RectOffset(), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset(), fontStyle = FontStyle.Bold };
+            // No padding above or below either, so the text is centred in the box whatever the skin's padding is.
+            var skinPadding = GUI.skin.button.padding;
+            primaryButton = new GUIStyle(GUI.skin.button) { border = new RectOffset(), overflow = new RectOffset(), padding = new RectOffset(skinPadding.left, skinPadding.right, 0, 0), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset(), fontStyle = FontStyle.Bold };
             void State(GUIStyleState state, Texture2D background)
             {
                 state.background = background; state.scaledBackgrounds = Array.Empty<Texture2D>(); state.textColor = Color.white;
