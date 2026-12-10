@@ -368,9 +368,10 @@ namespace VRVlog.LilToonExporter
         // AssignMenuItemParameter(item, forceSimulation: true). MA adds optional
         // parameters between versions (1.19.5 added configuredBoolDefault), so the
         // call passes the item and forceSimulation and leaves the rest at MA's defaults.
+        static MethodInfo assignMenuItemParameter;
         internal static object SimulatedMenuItemCondition(Object item)
         {
-            var assign = Required(Ma + "editor.ParameterAssignerPass").GetMethod("AssignMenuItemParameter", Members)
+            var assign = assignMenuItemParameter ??= Required(Ma + "editor.ParameterAssignerPass").GetMethod("AssignMenuItemParameter", Members)
                 ?? throw new MissingMethodException("ParameterAssignerPass.AssignMenuItemParameter");
             var parameters = assign.GetParameters();
             if (!parameters.Any(parameter => parameter.Name == "forceSimulation"))

@@ -8,7 +8,7 @@
 
 表示の固定は、メニュー項目の自動のパラメーター名を書き出し用のコピーに合わせて付け替えるため、Modular Avatar（MA）の `ParameterAssignerPass.AssignMenuItemParameter` をリフレクションで呼んでいる。MAのシミュレーターと同じ `AssignMenuItemParameter(item, forceSimulation: true)` の呼び方で、今までは引数4つ（メニュー項目・`Dictionary<string, float>`・`IDictionary<string, ModularAvatarMenuItem>`・`bool?`）の形を型で探していた。
 
-MA 1.19.5でこの関数に省略できる引数 `float? configuredBoolDefault` が足され、引数が5つになった。2.1.1は型で探して見つからず、developは引数の数が合わずに失敗し、どちらも固定の途中で止まって「Modular Avatar 1.19.5では…固定できませんでした」と出していた。MAのメニュー項目と書き出しから除外するオブジェクトの両方があるアバターだけがこの呼び出しを通る。
+MA 1.19.5でこの関数に省略できる引数 `float? configuredBoolDefault` が足され、引数が5つになった。2.1.1もdevelopも型で探して見つからず（テストの呼び出しは名前で探して引数4つを渡していたので、引数の数が合わずに失敗した）、固定の途中で止まって「Modular Avatar 1.19.5では…固定できませんでした」と出していた。MAのメニュー項目と書き出しから除外するオブジェクトの両方があるアバターだけがこの呼び出しを通る。
 
 ## 決定
 
