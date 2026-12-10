@@ -59,7 +59,7 @@ or Mesh Cutter: `modularAvatarMinimum` (1.12.2) or later, with no upper bound.
 A pre-release `X.Y.Z-pre` counts as its `X.Y.Z`. The freeze reflects MA's
 preview API; a newer MA is tried, and if a type or member the freeze reads is
 missing, the export stops naming the installed version and the checked release
-`modularAvatarReference` (1.19.4). A newer MA that keeps those members but
+`modularAvatarReference` (1.19.5). A newer MA that keeps those members but
 changes what they mean is not caught and can export a different appearance;
 new MA releases are checked when they come out
 (decision record `Documentation~/decisions/2026-11-27-ma-no-upper-bound.md`).
@@ -106,7 +106,8 @@ that the FX of avatars with Reactive Components uses MA's new blend tree layers.
 MA 1.19.3 with NDMF 1.15.1 gives the same focused test results and the same
 screenshots and meshes as 1.19.1; only that FX changes again, back to one layer
 per toggle (MA 1.19.2). MA 1.19.4 gives the same focused test results and the
-same exported files as 1.19.3.
+same exported files as 1.19.3, and so does 1.19.5 from the exporter
+that calls MA's menu item method with any number of optional arguments.
 Results:
 [Evidence/ModularAvatarRange](Evidence/ModularAvatarRange/README.md).
 

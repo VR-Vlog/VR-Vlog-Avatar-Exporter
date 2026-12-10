@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.19.4 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.19.5 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -216,6 +216,35 @@ the screenshots (512) were the same pixels, and apart
 from the GUIDs in names that change between runs, the BIN chunk, the glTF
 counts, the material names, every VRM extension including
 `VRVLOG_avatar_animator`, and the warnings were the same.
+
+## 1.19.5
+
+R1 (Modular Avatar 1.19.5 with NDMF 1.15.1, VRChat SDK 3.10.5, lilToon 2.3.4,
+no project UniVRM and no AAO) and Q1 again ran on commit 60b8ab5 on PC 5, in
+the same project with only the Modular Avatar package swapped. Each zip was
+checked against the SHA-256 of the VPM listing. 1.19.5 adds the optional
+argument `configuredBoolDefault` to
+`ParameterAssignerPass.AssignMenuItemParameter`, so the exporter before 60b8ab5
+did not find the method and stopped the freeze for avatars with MA menu items
+and excluded objects (#923). With `configuredBoolDefault` left at its default
+the method returns the same values as on 1.19.4.
+
+| Set | Modular Avatar | NDMF | AppearancePreparation | MaReactiveExpressionExport | MaDeletionExport | NdmfPreparation | ExperimentalExpressionCapture |
+|---|---|---|---|---|---|---|---|
+| Q1 | 1.19.4 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 195/0/4 |
+| R1 | 1.19.5 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 195/0/4 |
+
+The skips are the same cases as on the other sets.
+
+The twelve test avatars of the 1.19.4 runs were exported twice with 1.19.4 and
+twice with 1.19.5, with the exporter of commit be6ae74 (60b8ab5 only looks the
+method up once) and on the same PC as the 1.19.4 exports. All 48 exports
+succeeded. 1.19.5 against 1.19.4, and 1.19.4 against the 1.19.4 exports made
+with 2.1.1: the screenshots (512) were the same pixels, and apart from the
+GUIDs in names that change between runs, the BIN chunk, the glTF counts, the
+material names, every VRM extension and the warnings were the same. 1.19.5
+also changes how the default of a Bool menu item is chosen when the parameter
+is declared in `MA Parameters`; none of the twelve exports changed.
 
 ## Failures outside the range
 
