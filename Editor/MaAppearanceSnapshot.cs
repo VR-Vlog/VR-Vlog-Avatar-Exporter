@@ -341,17 +341,11 @@ namespace VRVlog.LilToonExporter
             var getter = analyzer.GetType().GetMethod("GetGameObjectStateProperty")
                 ?? throw new MissingMethodException(analyzer.GetType().FullName, "GetGameObjectStateProperty");
             var menuItemType = Required(Ma + "ModularAvatarMenuItem");
-            MethodInfo assign = null;
             string MenuParameter(Object item)
             {
-                if (item == null) return null;
-                // Use the same read-only simulation path as MA's simulator UI.
                 // Auto parameters contain the component identity, so they must
                 // be remapped along with the selected MenuItem object.
-                assign = assign ?? Required(Ma + "editor.ParameterAssignerPass").GetMethod("AssignMenuItemParameter", Members,
-                    null, new[] { menuItemType, typeof(Dictionary<string, float>), typeof(IDictionary<,>).MakeGenericType(typeof(string), menuItemType), typeof(bool?) }, null)
-                    ?? throw new MissingMethodException("ParameterAssignerPass.AssignMenuItemParameter");
-                var condition = assign.Invoke(null, new object[] { item, null, null, true });
+                var condition = item == null ? null : SimulatedMenuItemCondition(item);
                 return condition == null ? null : (string)Field(condition, "Parameter");
             }
             void Add(string before, string after)
@@ -368,6 +362,26 @@ namespace VRVlog.LilToonExporter
                 else if (menuItemType.IsInstanceOfType(pair.Key)) Add(MenuParameter(pair.Key), MenuParameter(pair.Value));
             }
             return result;
+        }
+
+        // Same read-only simulation path as MA's simulator UI:
+        // AssignMenuItemParameter(item, forceSimulation: true). MA adds optional
+        // parameters between versions (1.19.5 added configuredBoolDefault), so the
+        // call passes the item and forceSimulation and leaves the rest at MA's defaults.
+        internal static object SimulatedMenuItemCondition(Object item)
+        {
+            var assign = Required(Ma + "editor.ParameterAssignerPass").GetMethod("AssignMenuItemParameter", Members)
+                ?? throw new MissingMethodException("ParameterAssignerPass.AssignMenuItemParameter");
+            var parameters = assign.GetParameters();
+            if (!parameters.Any(parameter => parameter.Name == "forceSimulation"))
+                throw new MissingMethodException("ParameterAssignerPass.AssignMenuItemParameter(forceSimulation)");
+            var arguments = new object[parameters.Length];
+            arguments[0] = item;
+            for (var i = 1; i < parameters.Length; i++)
+                arguments[i] = parameters[i].Name == "forceSimulation" ? true
+                    : parameters[i].HasDefaultValue ? parameters[i].DefaultValue
+                    : throw new MissingMethodException("ParameterAssignerPass.AssignMenuItemParameter(" + parameters[i].Name + ")");
+            return assign.Invoke(null, arguments);
         }
 
         static void CopyOverride(Type simulator, object analyzer, string field, string property,
