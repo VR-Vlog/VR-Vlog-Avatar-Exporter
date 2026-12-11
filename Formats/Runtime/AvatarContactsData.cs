@@ -29,6 +29,14 @@ namespace VRVlog.AvatarContacts
     // Local Only and Min Velocity. FX parameters of the Receivers' names are
     // the app's to write before each Advance.
     //
+    // ContentTypes (schema 2) are the kinds of contact it detects, as its
+    // Content Types: "avatar", "world", both (Everything) or none (Nothing).
+    // Every contact in this extension is on the avatar, so it is of the
+    // avatar kind. A Sender and a Receiver meet only when each one's
+    // ContentTypes hold the other's kind. Schema 1 has no ContentTypes; a
+    // reader takes both kinds, as an exporter before schema 2 wrote every
+    // contact.
+    //
     // Omitted counts what the exporter left out: contactLimit, Receivers
     // past the first MaximumReceivers in hierarchy order; senderLimit,
     // Senders past the first MaximumSenders; unknownShape, contacts of a
@@ -40,7 +48,7 @@ namespace VRVlog.AvatarContacts
     public sealed class AvatarContactsData
     {
         public const string Extension = "VRVLOG_avatar_contacts";
-        public const int SchemaVersion = 1;
+        public const int SchemaVersion = 2;
         // The Receivers the app solves per avatar; the exporter counts more as contactLimit.
         public const int MaximumReceivers = 64;
         public const int MaximumSenders = 4096;
@@ -50,6 +58,8 @@ namespace VRVlog.AvatarContacts
         public const int MaximumParameterLength = 1024;
         public static readonly string[] Shapes = { "sphere", "capsule" };
         public static readonly string[] ReceiverTypes = { "constant", "onEnter", "proximity" };
+        // The kinds a contact may detect, in the order they are written.
+        public static readonly string[] ContentKinds = { "avatar", "world" };
         // The order the omitted kinds are written in. A newer exporter adds
         // kinds at the end; a reader keeps those it does not know (see Read).
         public static readonly string[] OmittedKinds = { "contactLimit", "senderLimit", "unknownShape", "unknownReceiverType", "tagLimit", "parameterLength" };
@@ -69,6 +79,8 @@ namespace VRVlog.AvatarContacts
             public double[] Rotation = { 0, 0, 0, 1 };
             public readonly List<string> Tags = new List<string>();
             public bool Active = true;
+            // The kinds it detects, in ContentKinds order; both by default.
+            public readonly List<string> ContentTypes = new List<string>(ContentKinds);
             // Receivers only.
             public string Type = "constant";
             public string Parameter = "";
@@ -82,8 +94,11 @@ namespace VRVlog.AvatarContacts
             public int Count;
         }
 
-        static readonly string[] SenderKeys = { "node", "shape", "radius", "height", "position", "rotation", "tags", "active" };
-        static readonly string[] ReceiverKeys = SenderKeys.Concat(new[] { "type", "parameter", "allowSelf", "allowOthers", "localOnly", "minVelocity" }).ToArray();
+        static readonly string[] SenderKeys1 = { "node", "shape", "radius", "height", "position", "rotation", "tags", "active" };
+        static readonly string[] ReceiverExtra = { "type", "parameter", "allowSelf", "allowOthers", "localOnly", "minVelocity" };
+        static readonly string[] SenderKeys = SenderKeys1.Concat(new[] { "contentTypes" }).ToArray();
+        static readonly string[] ReceiverKeys1 = SenderKeys1.Concat(ReceiverExtra).ToArray();
+        static readonly string[] ReceiverKeys = SenderKeys.Concat(ReceiverExtra).ToArray();
 
         public static Dictionary<string, object> Write(AvatarContactsData data)
         {
@@ -107,6 +122,7 @@ namespace VRVlog.AvatarContacts
                 ["node"] = (long)c.Node, ["shape"] = c.Shape, ["radius"] = c.Radius, ["height"] = c.Height,
                 ["position"] = c.Position.Select(v => (object)v).ToList(), ["rotation"] = c.Rotation.Select(v => (object)v).ToList(),
                 ["tags"] = c.Tags.Select(t => (object)t).ToList(), ["active"] = c.Active,
+                ["contentTypes"] = c.ContentTypes.Select(t => (object)t).ToList(),
             };
             if (receiver)
             {
@@ -119,10 +135,11 @@ namespace VRVlog.AvatarContacts
         public static AvatarContactsData Read(object value)
         {
             var root = Json.Obj(value, "schemaVersion", "senders", "receivers", "omitted");
-            if (Json.Integer(root["schemaVersion"]) != SchemaVersion) throw Json.Bad();
+            var version = Json.Integer(root["schemaVersion"]);
+            if (version != 1 && version != SchemaVersion) throw Json.Bad();
             var data = new AvatarContactsData();
-            foreach (var raw in Json.Arr(root["senders"], 0, MaximumSenders)) data.Senders.Add(ReadContact(raw, false));
-            foreach (var raw in Json.Arr(root["receivers"], 0, MaximumReceivers)) data.Receivers.Add(ReadContact(raw, true));
+            foreach (var raw in Json.Arr(root["senders"], 0, MaximumSenders)) data.Senders.Add(ReadContact(raw, false, version));
+            foreach (var raw in Json.Arr(root["receivers"], 0, MaximumReceivers)) data.Receivers.Add(ReadContact(raw, true, version));
             // Each kind once with a count: the known kinds in OmittedKinds
             // order, then the kinds a newer exporter added.
             var known = -1;
@@ -141,9 +158,9 @@ namespace VRVlog.AvatarContacts
             return data;
         }
 
-        static Contact ReadContact(object raw, bool receiver)
+        static Contact ReadContact(object raw, bool receiver, int version)
         {
-            var o = Json.Obj(raw, receiver ? ReceiverKeys : SenderKeys);
+            var o = Json.Obj(raw, version == 1 ? receiver ? ReceiverKeys1 : SenderKeys1 : receiver ? ReceiverKeys : SenderKeys);
             var c = new Contact
             {
                 Node = Json.Integer(o["node"]) is var node && node >= -1 ? node : throw Json.Bad(),
@@ -153,6 +170,19 @@ namespace VRVlog.AvatarContacts
             };
             foreach (var tag in Json.Arr(o["tags"], 0, MaximumTags)) c.Tags.Add(Json.Text(tag));
             c.Active = Flag(o["active"]);
+            if (version > 1)
+            {
+                // Each kind once, in ContentKinds order.
+                c.ContentTypes.Clear();
+                var last = -1;
+                foreach (var kind in Json.Arr(o["contentTypes"], 0, ContentKinds.Length))
+                {
+                    var at = Array.IndexOf(ContentKinds, Choice(kind, ContentKinds));
+                    if (at <= last) throw Json.Bad();
+                    last = at;
+                    c.ContentTypes.Add(ContentKinds[at]);
+                }
+            }
             if (receiver)
             {
                 c.Type = Choice(o["type"], ReceiverTypes);

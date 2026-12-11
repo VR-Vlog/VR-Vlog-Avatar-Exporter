@@ -8,7 +8,7 @@ using VRVlog.AvatarContacts;
 
 namespace VRVlog.LilToonExporter
 {
-    // VRVLOG_avatar_contacts (Schema/VRVLOG_avatar_contacts.1.schema.json):
+    // VRVLOG_avatar_contacts (Schema/VRVLOG_avatar_contacts.2.schema.json):
     // the avatar's VRChat Contact Senders and Receivers with their shape,
     // tags and parameter, for the app to solve the overlaps and feed the
     // Receivers' parameters. Older apps do not read the extension.
@@ -137,6 +137,16 @@ namespace VRVlog.LilToonExporter
                 Shape = shape,
                 Active = component.gameObject.activeInHierarchy && (!(component is Behaviour behaviour) || behaviour.enabled),
             };
+            // Content Types, the kinds of contact it detects: written as set,
+            // none included. An older SDK has no field, and an enum that
+            // names neither kind is not one this exporter reads: Everything,
+            // as the default holds.
+            if (Member(component, "contentTypes") is Enum contentTypes && AvatarContactsData.ContentKinds.Any(kind => Named(contentTypes, kind) != null))
+            {
+                values.ContentTypes.Clear();
+                foreach (var kind in AvatarContactsData.ContentKinds)
+                    if (Flag(contentTypes, kind)) values.ContentTypes.Add(kind);
+            }
             if (entry.Receiver)
             {
                 var type = Member(component, "receiverType") is Enum receiverType ? Lower(receiverType.ToString()) : "constant";
@@ -289,6 +299,8 @@ namespace VRVlog.LilToonExporter
                     LocalOnly = values.LocalOnly, MinVelocity = values.MinVelocity, Active = values.Active,
                 };
                 contact.Tags.AddRange(values.Tags);
+                contact.ContentTypes.Clear();
+                contact.ContentTypes.AddRange(values.ContentTypes);
                 (entry.Receiver ? data.Receivers : data.Senders).Add(contact);
             }
             // FX's enabled targets of component contact count the senders, then the receivers.
@@ -345,6 +357,14 @@ namespace VRVlog.LilToonExporter
         }
         static double Number(object value) => value is float single && Finite(single) ? single : 0;
         static double Number(float value) => Finite(value) ? value : 0;
+
+        // Whether the flags hold the one named as kind ("avatar" for Avatar);
+        // false when the enum has no such name.
+        static bool Flag(Enum flags, string kind) =>
+            Named(flags, kind) is string name && flags.HasFlag((Enum)Enum.Parse(flags.GetType(), name));
+
+        static string Named(Enum flags, string kind) =>
+            Enum.GetNames(flags.GetType()).FirstOrDefault(n => string.Equals(n, kind, StringComparison.OrdinalIgnoreCase));
 
         static object Member(Component source, string name)
         {
