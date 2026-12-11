@@ -2,7 +2,7 @@
 
 ## 未リリース
 
-- VRChat SDKのContactで、反応する相手（Content Types）にAvatarを含めていないもの（Worldだけ・どれも選ばない）を、アプリに書き出さないようにしました。アプリにはアバターしかいないため、こうしたContactはアプリで触れても反応しません。外した数は書き出したVRMの中に残します。Avatarを含むContactと、Content Typesの無い古いSDKのContactは今までどおり書き出します。
+- VRChat SDKのContactの「反応する相手の種類」（Content Types）を、Contactごとにアプリへ書き出すようにしました。アプリはVRChatと同じく、送り手と受け手の両方が相手の種類に反応するときだけ触れたと判定できます。Content Typesの無い古いSDKのContactは、どちらにも反応するものとして書き出します。
 
 ## 2.1.2
 

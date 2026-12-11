@@ -28,6 +28,7 @@ namespace VRVlog.LilToonExporter.Tests
             var receiver = Receiver();
             receiver.Tags.Add("Head");
             receiver.Tags.Add("Hand");
+            receiver.ContentTypes.Remove("world");
             data.Receivers.Add(receiver);
             data.Omitted.Add(new AvatarContactsData.Omission { Kind = "contactLimit", Count = 2 });
             return data;
@@ -37,9 +38,9 @@ namespace VRVlog.LilToonExporter.Tests
         public void SharedReaderReadsBackWhatItWrites()
         {
             var json = AvatarContactsData.Write(Data());
-            Assert.That(json["schemaVersion"], Is.EqualTo(1L));
+            Assert.That(json["schemaVersion"], Is.EqualTo(2L));
             Assert.That(((Dictionary<string, object>)((List<object>)json["senders"])[0]).Keys,
-                Is.EquivalentTo(new[] { "node", "shape", "radius", "height", "position", "rotation", "tags", "active" }), "A Sender has no Receiver keys.");
+                Is.EquivalentTo(new[] { "node", "shape", "radius", "height", "position", "rotation", "tags", "active", "contentTypes" }), "A Sender has no Receiver keys.");
 
             var read = AvatarContactsData.Read(json);
             var sender = read.Senders.Single();
@@ -53,7 +54,27 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(receiver.Position, Is.EqualTo(new[] { 0, .1, 0 }));
             Assert.That(receiver.Rotation, Is.EqualTo(new[] { 0, 0, 0, 1d }));
             Assert.That(receiver.Tags, Is.EqualTo(new[] { "Head", "Hand" }));
+            Assert.That(sender.ContentTypes, Is.EqualTo(new[] { "avatar", "world" }));
+            Assert.That(receiver.ContentTypes, Is.EqualTo(new[] { "avatar" }));
             Assert.That(read.Omitted.Select(o => (o.Kind, o.Count)), Is.EqualTo(new[] { ("contactLimit", 2) }));
+        }
+
+        // Schema 1, which an exporter before Content Types wrote, reads with
+        // both kinds for every contact.
+        [Test]
+        public void SharedReaderReadsSchema1AsDetectingBothKinds()
+        {
+            var json = AvatarContactsData.Write(Data());
+            json["schemaVersion"] = 1L;
+            foreach (var entry in ((List<object>)json["senders"]).Concat((List<object>)json["receivers"]))
+                ((Dictionary<string, object>)entry).Remove("contentTypes");
+            var read = AvatarContactsData.Read(json);
+            Assert.That(read.Senders.Concat(read.Receivers).Select(c => c.ContentTypes), Is.All.EqualTo(new[] { "avatar", "world" }));
+            Assert.That(read.Receivers.Single().Parameter, Is.EqualTo("Pat"));
+
+            json = AvatarContactsData.Write(Data());
+            json["schemaVersion"] = 1L;
+            Assert.That(() => AvatarContactsData.Read(json), Throws.InvalidOperationException, "Schema 1 has no contentTypes.");
         }
 
         [Test]
@@ -89,7 +110,14 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(() => AvatarContactsData.Read(Written(j => j["omitted"] = Omitted("newer", "contactLimit"))),
                 Throws.InvalidOperationException, "A newer kind comes after the known ones.");
             Assert.That(() => AvatarContactsData.Read(Written(j => j["omitted"] = Omitted(""))), Throws.InvalidOperationException);
-            Assert.That(() => AvatarContactsData.Read(Written(j => j["schemaVersion"] = 2L)), Throws.InvalidOperationException);
+            Assert.That(() => AvatarContactsData.Read(Written(j => j["schemaVersion"] = 3L)), Throws.InvalidOperationException);
+            List<object> Kinds(params string[] kinds) => kinds.Cast<object>().ToList();
+            Assert.That(() => AvatarContactsData.Read(Written(j => Entry(j)["contentTypes"] = Kinds("world", "avatar"))),
+                Throws.InvalidOperationException, "Kinds in ContentKinds order.");
+            Assert.That(() => AvatarContactsData.Read(Written(j => Entry(j)["contentTypes"] = Kinds("avatar", "avatar"))), Throws.InvalidOperationException);
+            Assert.That(() => AvatarContactsData.Read(Written(j => Entry(j)["contentTypes"] = Kinds("item"))), Throws.InvalidOperationException);
+            Assert.That(() => AvatarContactsData.Read(Written(j => Entry(j).Remove("contentTypes"))), Throws.InvalidOperationException);
+            Assert.That(AvatarContactsData.Read(Written(j => Entry(j)["contentTypes"] = Kinds())).Receivers.Single().ContentTypes, Is.Empty, "Nothing.");
             Assert.That(() => AvatarContactsData.Read(Written(j => j.Remove("omitted"))), Throws.InvalidOperationException);
         }
 
@@ -433,56 +461,6 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(root); }
         }
 
-        // A contact whose Content Types leave Avatar out never meets an
-        // avatar's contact: it is left out, counted, and takes no Receiver
-        // slot or index. Avatar alone or with World is written as before.
-        [Test]
-        public void ContactsThatDetectNoAvatarAreLeftOut()
-        {
-            var senderType = OptionalTools.Require(AvatarContactsExport.SenderType, "Real VRChat SDK integration test.");
-            var receiverType = OptionalTools.Require(AvatarContactsExport.ReceiverType, "Real VRChat SDK integration test.");
-            var root = new GameObject("Avatar");
-            try
-            {
-                Component Add(string name, Type type, string contentTypes)
-                {
-                    var t = new GameObject(name).transform;
-                    t.SetParent(root.transform, false);
-                    var component = t.gameObject.AddComponent(type);
-                    if (contentTypes != null)
-                    {
-                        if (!HasField(component, "contentTypes")) Assert.Ignore("This VRChat SDK has no Content Types.");
-                        Set(component, "contentTypes", contentTypes);
-                    }
-                    if (type == receiverType) Set(component, "parameter", name);
-                    return component;
-                }
-                Add("WorldSender", senderType, "World");
-                Add("AvatarSender", senderType, "Avatar");
-                Add("WorldPad", receiverType, "World");
-                Add("NothingPad", receiverType, "Nothing");
-                var both = Add("BothPad", receiverType, "Avatar, World");
-                Add("DefaultPad", receiverType, null);
-
-                var capture = AvatarContactsExport.Capture(root);
-                var data = AvatarContactsData.Read(AvatarContactsData.Write(capture.Resolve(_ => -1)));
-                Assert.That(data.Senders.Count, Is.EqualTo(1));
-                Assert.That(data.Receivers.Select(r => r.Parameter), Is.EqualTo(new[] { "BothPad", "DefaultPad" }));
-                Assert.That(data.Omitted.Select(o => (o.Kind, o.Count)), Is.EqualTo(new[] { ("notForAvatars", 3) }));
-                Assert.That(capture.IndexOf(both), Is.EqualTo((1, -1)), "The contacts left out take no index.");
-                // Nothing the app could have moved is lost: no result line.
-                Assert.That(capture.LeftOut, Is.Empty);
-            }
-            finally { Object.DestroyImmediate(root); }
-        }
-
-        static bool HasField(Component component, string name)
-        {
-            for (var type = component.GetType(); type != null; type = type.BaseType)
-                if (type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly) != null) return true;
-            return false;
-        }
-
         // Only contacts left out: nothing to write, but the capture still
         // tells. Before, the count was in no file and no result line.
         [Test]
@@ -538,6 +516,45 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(root); }
         }
 
+        // Every contact is written with its Content Types as set, those that
+        // detect no avatar included: the app decides whether two meet.
+        [Test]
+        public void ContactsKeepTheirContentTypes()
+        {
+            var receiverType = OptionalTools.Require(AvatarContactsExport.ReceiverType, "Real VRChat SDK integration test.");
+            var senderType = OptionalTools.Require(AvatarContactsExport.SenderType, "Real VRChat SDK integration test.");
+            var root = new GameObject("Avatar");
+            try
+            {
+                Component Add(string name, Type type, string contentTypes)
+                {
+                    var t = new GameObject(name).transform;
+                    t.SetParent(root.transform, false);
+                    var component = t.gameObject.AddComponent(type);
+                    if (contentTypes != null) Set(component, "contentTypes", contentTypes);
+                    return component;
+                }
+                var probe = Add("Probe", receiverType, null);
+                Assume.That(Field(probe, "contentTypes"), Is.Not.Null, "This SDK has no Content Types.");
+                Object.DestroyImmediate(probe.gameObject);
+                Add("World", senderType, "World");
+                Add("Default", senderType, null);
+                Add("Avatar", receiverType, "Avatar");
+                Add("WorldOnly", receiverType, "World");
+                Add("Nothing", receiverType, "0");
+                Add("Both", receiverType, "Avatar, World");
+
+                var data = AvatarContactsExport.Capture(root).Resolve(_ => -1);
+                Assert.That(data.Senders.Select(c => c.ContentTypes), Is.EqualTo(new[] { new[] { "world" }, new[] { "avatar", "world" } }));
+                Assert.That(data.Receivers.Select(c => c.ContentTypes),
+                    Is.EqualTo(new[] { new[] { "avatar" }, new[] { "world" }, new string[0], new[] { "avatar", "world" } }));
+                Assert.That(data.Omitted, Is.Empty);
+                var read = AvatarContactsData.Read(AvatarContactsData.Write(data));
+                Assert.That(read.Receivers[1].ContentTypes, Is.EqualTo(new[] { "world" }));
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void CaptureOfACopyWithoutContactsIsNull()
         {
@@ -546,12 +563,18 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(root); }
         }
 
-        // Fields by reflection, enums by name: the SDK's own types are not referenced.
-        static void Set(Component component, string name, object value)
+        static FieldInfo Field(Component component, string name)
         {
             FieldInfo field = null;
             for (var type = component.GetType(); type != null && field == null; type = type.BaseType)
                 field = type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            return field;
+        }
+
+        // Fields by reflection, enums by name: the SDK's own types are not referenced.
+        static void Set(Component component, string name, object value)
+        {
+            var field = Field(component, name);
             Assert.That(field, Is.Not.Null, name);
             field.SetValue(component, value is string text && field.FieldType.IsEnum ? Enum.Parse(field.FieldType, text) : value);
         }
