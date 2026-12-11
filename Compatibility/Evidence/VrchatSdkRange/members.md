@@ -1,7 +1,7 @@
 # VRChat SDK types and members the exporter reads, 3.4.2 to 3.10.6-beta.2
 
-The DLLs of 62 VRChat SDK Base/Avatars versions (23 releases and 39
-pre-releases from the official VPM listing) were read with reflection. Each row
+This compares 62 VRChat SDK Base/Avatars versions (23 releases and 39
+pre-releases from the official VPM listing). Each row
 is a type the exporter reaches by name, or a member of it: the field type and
 serialization attributes, an enum constant, the base type (`@base`), or the
 field and method lists (`@fields`, `@methods`). Each cell compares the version
