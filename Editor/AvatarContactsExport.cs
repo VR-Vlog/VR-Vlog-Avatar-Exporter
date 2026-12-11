@@ -25,6 +25,8 @@ namespace VRVlog.LilToonExporter
     {
         internal const string SenderType = ExportGimmickRules.ContactSender;
         internal const string ReceiverType = ExportGimmickRules.ContactReceiver;
+        // DynamicsUsageFlags.Avatar in the SDK's Content Types.
+        const long AvatarContentType = 1;
         internal const string LimitNote = "Contact Receiverが上限の{1}個を超えたため、{0}個をアプリで動かしません";
         internal const string SenderLimitNote = "Contact Senderが上限の{1}個を超えたため、{0}個をアプリで動かしません";
         // A shape or Receiver Type of a newer SDK.
@@ -130,6 +132,10 @@ namespace VRVlog.LilToonExporter
         // is left out as instead, else null.
         static string Read(Entry entry, Component component)
         {
+            // Content Types (newer SDKs) limit what a contact detects;
+            // without Avatar it never meets an avatar's contact, and the app
+            // has only avatars. An older SDK has no field: Everything.
+            if (Member(component, "contentTypes") is Enum contentTypes && (Convert.ToInt64(contentTypes) & AvatarContentType) == 0) return "notForAvatars";
             var shape = Member(component, "shapeType") is Enum shapeType ? Lower(shapeType.ToString()) : "sphere";
             if (Array.IndexOf(AvatarContactsData.Shapes, shape) < 0) return "unknownShape";
             var values = new AvatarContactsData.Contact

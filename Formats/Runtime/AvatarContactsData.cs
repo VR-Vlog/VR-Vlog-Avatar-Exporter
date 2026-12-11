@@ -52,7 +52,7 @@ namespace VRVlog.AvatarContacts
         public static readonly string[] ReceiverTypes = { "constant", "onEnter", "proximity" };
         // The order the omitted kinds are written in. A newer exporter adds
         // kinds at the end; a reader keeps those it does not know (see Read).
-        public static readonly string[] OmittedKinds = { "contactLimit", "senderLimit", "unknownShape", "unknownReceiverType", "tagLimit", "parameterLength" };
+        public static readonly string[] OmittedKinds = { "contactLimit", "senderLimit", "unknownShape", "unknownReceiverType", "tagLimit", "parameterLength", "notForAvatars" };
         // The omitted kinds a reader takes, those it does not know included.
         public const int MaximumOmittedKinds = 64;
 

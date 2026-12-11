@@ -433,6 +433,56 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(root); }
         }
 
+        // A contact whose Content Types leave Avatar out never meets an
+        // avatar's contact: it is left out, counted, and takes no Receiver
+        // slot or index. Avatar alone or with World is written as before.
+        [Test]
+        public void ContactsThatDetectNoAvatarAreLeftOut()
+        {
+            var senderType = OptionalTools.Require(AvatarContactsExport.SenderType, "Real VRChat SDK integration test.");
+            var receiverType = OptionalTools.Require(AvatarContactsExport.ReceiverType, "Real VRChat SDK integration test.");
+            var root = new GameObject("Avatar");
+            try
+            {
+                Component Add(string name, Type type, string contentTypes)
+                {
+                    var t = new GameObject(name).transform;
+                    t.SetParent(root.transform, false);
+                    var component = t.gameObject.AddComponent(type);
+                    if (contentTypes != null)
+                    {
+                        if (!HasField(component, "contentTypes")) Assert.Ignore("This VRChat SDK has no Content Types.");
+                        Set(component, "contentTypes", contentTypes);
+                    }
+                    if (type == receiverType) Set(component, "parameter", name);
+                    return component;
+                }
+                Add("WorldSender", senderType, "World");
+                Add("AvatarSender", senderType, "Avatar");
+                Add("WorldPad", receiverType, "World");
+                Add("NothingPad", receiverType, "Nothing");
+                var both = Add("BothPad", receiverType, "Avatar, World");
+                Add("DefaultPad", receiverType, null);
+
+                var capture = AvatarContactsExport.Capture(root);
+                var data = AvatarContactsData.Read(AvatarContactsData.Write(capture.Resolve(_ => -1)));
+                Assert.That(data.Senders.Count, Is.EqualTo(1));
+                Assert.That(data.Receivers.Select(r => r.Parameter), Is.EqualTo(new[] { "BothPad", "DefaultPad" }));
+                Assert.That(data.Omitted.Select(o => (o.Kind, o.Count)), Is.EqualTo(new[] { ("notForAvatars", 3) }));
+                Assert.That(capture.IndexOf(both), Is.EqualTo((1, -1)), "The contacts left out take no index.");
+                // Nothing the app could have moved is lost: no result line.
+                Assert.That(capture.LeftOut, Is.Empty);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+        static bool HasField(Component component, string name)
+        {
+            for (var type = component.GetType(); type != null; type = type.BaseType)
+                if (type.GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly) != null) return true;
+            return false;
+        }
+
         // Only contacts left out: nothing to write, but the capture still
         // tells. Before, the count was in no file and no result line.
         [Test]
