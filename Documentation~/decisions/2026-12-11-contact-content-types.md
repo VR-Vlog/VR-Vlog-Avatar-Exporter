@@ -20,9 +20,9 @@ VRChatの[Contactsのドキュメント](https://creators.vrchat.com/common-comp
 - 表のContactはすべてアバターに付いたものなので、Contact自身の種類は書かず、アバターの種類と決める
 - キーが増えるので`schemaVersion`を2に上げ、`Schema/VRVLOG_avatar_contacts.2.schema.json`を足す。共有の読み手は1と2の両方を読み、1の表は全Contactが両方の種類に反応するものとして読む（Content Types以前のExporterの書き出しと同じ動き）
 - Content Typesのフィールドが無い古いSDKのContactは、両方の種類（Everything）として書く
-- Content Typesの値は、フィールドの列挙の名前（Avatar・World）で読み、数値を決め打ちしない。知らない種類が増えても書かない
+- Content Typesの値は、フィールドの列挙の名前（Avatar・World）で読み、数値を決め打ちしない。知らない種類が増えても書かない。列挙にAvatarもWorldも無いときは、フィールドが無いときと同じく両方として書く
 - 当たり判定（両方が相手の種類を選んでいるときだけ当たる）はアプリが1か所で行う
-- schema 2を読むアプリの版は仮に1.3.5とする（`AvatarFormatVersions`）。アプリの版が決まったら合わせて直す
+- schema 2を読むアプリのバージョンは仮に1.3.6とする（1.3.5はschema 1だけを読む版としてリリース済み）（`AvatarFormatVersions`）。アプリのバージョンが決まったら合わせて直す
 
 ## 古い出力・古いアプリとの関係
 
@@ -32,4 +32,4 @@ VRChatの[Contactsのドキュメント](https://creators.vrchat.com/common-comp
 ## 採らなかった案
 
 - Avatarを含まないContactを書き出しから外す（#930の最初の案）: 背景の2つの問題があるため
-- schemaVersionを1のままにして、`contentTypes`を任意のキーにする: 今の読み手はキーの過不足で表ごと拒むので、古いアプリでは結局読めない。ほかの表と同じく版を上げる方が、どの版から読めるかがはっきりする
+- schemaVersionを1のままにして、`contentTypes`を任意のキーにする: 今の読み手はキーの過不足で表ごと拒むので、古いアプリでは結局読めない。ほかの表と同じくschemaVersionを上げる方が、どのアプリのバージョンから読めるかがはっきりする

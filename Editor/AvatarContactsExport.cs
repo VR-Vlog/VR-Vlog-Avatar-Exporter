@@ -8,7 +8,7 @@ using VRVlog.AvatarContacts;
 
 namespace VRVlog.LilToonExporter
 {
-    // VRVLOG_avatar_contacts (Schema/VRVLOG_avatar_contacts.1.schema.json):
+    // VRVLOG_avatar_contacts (Schema/VRVLOG_avatar_contacts.2.schema.json):
     // the avatar's VRChat Contact Senders and Receivers with their shape,
     // tags and parameter, for the app to solve the overlaps and feed the
     // Receivers' parameters. Older apps do not read the extension.
@@ -138,9 +138,10 @@ namespace VRVlog.LilToonExporter
                 Active = component.gameObject.activeInHierarchy && (!(component is Behaviour behaviour) || behaviour.enabled),
             };
             // Content Types, the kinds of contact it detects: written as set,
-            // none included. An older SDK has no field: Everything, as the
-            // default holds.
-            if (Member(component, "contentTypes") is Enum contentTypes)
+            // none included. An older SDK has no field, and an enum that
+            // names neither kind is not one this exporter reads: Everything,
+            // as the default holds.
+            if (Member(component, "contentTypes") is Enum contentTypes && AvatarContactsData.ContentKinds.Any(kind => Named(contentTypes, kind) != null))
             {
                 values.ContentTypes.Clear();
                 foreach (var kind in AvatarContactsData.ContentKinds)
@@ -359,11 +360,11 @@ namespace VRVlog.LilToonExporter
 
         // Whether the flags hold the one named as kind ("avatar" for Avatar);
         // false when the enum has no such name.
-        static bool Flag(Enum flags, string kind)
-        {
-            var name = Enum.GetNames(flags.GetType()).FirstOrDefault(n => string.Equals(n, kind, StringComparison.OrdinalIgnoreCase));
-            return name != null && flags.HasFlag((Enum)Enum.Parse(flags.GetType(), name));
-        }
+        static bool Flag(Enum flags, string kind) =>
+            Named(flags, kind) is string name && flags.HasFlag((Enum)Enum.Parse(flags.GetType(), name));
+
+        static string Named(Enum flags, string kind) =>
+            Enum.GetNames(flags.GetType()).FirstOrDefault(n => string.Equals(n, kind, StringComparison.OrdinalIgnoreCase));
 
         static object Member(Component source, string name)
         {

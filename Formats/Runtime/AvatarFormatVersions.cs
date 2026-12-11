@@ -39,7 +39,7 @@ namespace VRVlog.AvatarFormats
             // Provisional: see Documentation~/decisions/2026-11-16-avatar-contacts-extension.md.
             [(AvatarContacts.AvatarContactsData.Extension, 1)] = "1.2.8",
             // Provisional: see Documentation~/decisions/2026-12-11-contact-content-types.md.
-            [(AvatarContacts.AvatarContactsData.Extension, AvatarContacts.AvatarContactsData.SchemaVersion)] = "1.3.5",
+            [(AvatarContacts.AvatarContactsData.Extension, AvatarContacts.AvatarContactsData.SchemaVersion)] = "1.3.6",
             // Provisional: see Documentation~/decisions/2026-11-15-avatar-effects-particles.md.
             [("VRVLOG_avatar_effects", 1)] = "1.2.8",
             // Provisional: see Documentation~/decisions/2026-11-15-liltoon-unbound-materials.md.
