@@ -117,7 +117,7 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(rest, Is.EqualTo(goggles.Head.InverseTransformPoint(goggles.Eyes.position).y).Within(1e-4));
             Assert.That(AvatarAnimatorCaptureTests.Omitted(data, "other"), Is.EqualTo(other));
             Assert.That(report.Fallbacks.Results.Single(r => r.Category == ConstraintExport.Category).Reason, Is.EqualTo(ConstraintPoseSwitch.Reason));
-            Assert.That(warnings.Any(w => w.StartsWith(ConstraintPoseSwitch.Unswitched)), Is.False, string.Join("\n", warnings));
+            Assert.That(warnings.Any(w => w.StartsWith(ExporterLocalization.T(ConstraintPoseSwitch.Unswitched))), Is.False, string.Join("\n", warnings));
         }
 
         // A place on the hand moves apart from the head: the poses are not
@@ -141,7 +141,7 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(data.Targets.Any(t => t.Node == node && t.Property == "translation"), Is.False);
             Assert.That(AvatarAnimatorCaptureTests.Omitted(data, "other"), Is.EqualTo(other + 2));
             Assert.That(report.Fallbacks.Results.Single(r => r.Category == ConstraintExport.Category).Reason, Is.EqualTo(ConstraintExport.KeptParent));
-            Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
+            Assert.That(warnings.Count(w => w.StartsWith(ExporterLocalization.T(ConstraintPoseSwitch.Unswitched)) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
         }
 
         // Two parts switched in one clip that another curve has nearly filled:
@@ -182,7 +182,7 @@ namespace VRVlog.LilToonExporter.Tests
             var lines = report.Fallbacks.Results.Where(r => r.Category == ConstraintExport.Category).ToArray();
             Assert.That(lines.Single(r => r.Name.StartsWith(left.Part.name + " ")).Reason, Is.EqualTo(ConstraintExport.KeptParent));
             Assert.That(lines.Single(r => r.Name.StartsWith(posed[0].Item1.Part.name + " ")).Reason, Is.EqualTo(ConstraintPoseSwitch.Reason));
-            Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains(left.Part.name)), Is.EqualTo(1), string.Join("\n", warnings));
+            Assert.That(warnings.Count(w => w.StartsWith(ExporterLocalization.T(ConstraintPoseSwitch.Unswitched)) && w.Contains(left.Part.name)), Is.EqualTo(1), string.Join("\n", warnings));
         }
 
         // A constraint that is not active at rest and that an FX Is Active
@@ -240,7 +240,7 @@ namespace VRVlog.LilToonExporter.Tests
         {
             var node = NodeIndex(json, "Glasses");
             Assert.That(data.Targets.Any(t => t.Node == node && (t.Property == "translation" || t.Property == "rotation")), Is.False);
-            Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
+            Assert.That(warnings.Count(w => w.StartsWith(ExporterLocalization.T(ConstraintPoseSwitch.Unswitched)) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
         }
 
         static (Dictionary<string, object> Json, AvatarAnimatorData Data, List<string> Warnings) Exported(AnimatorAvatar avatar)
@@ -396,6 +396,147 @@ namespace VRVlog.LilToonExporter.Tests
             avatar.Playables(("Gesture", gesture), ("FX", avatar.Fx));
             var (json, data, warnings) = Exported(avatar);
             AssertAsBefore(json, data, warnings);
+        }
+
+        // Half on each source is not the simple switch: a crossfade from the
+        // eyes mixes the weights, whose turn is not the mix of the two poses
+        // (Codex: anchors at 0 and 150 degrees). The goggles stay as before.
+        [Test]
+        public void AMixOfTwoSourcesIsNotASimpleSwitch()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            var clip = avatar.Clip("Raise");
+            foreach (var index in new[] { 0, 1 })
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                    AnimationCurve.Constant(0, 1f / 60, .5f));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // The clip is a child of a blend tree, which plays it with others and
+        // mixes the poses where VRChat mixes the weights: as before.
+        [Test]
+        public void AClipInABlendTreeIsNotSwitched()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            var clip = avatar.Clip("Raise");
+            foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                    AnimationCurve.Constant(0, 1f / 60, weight));
+            avatar.Fx.AddLayer("Raise");
+            var layers = avatar.Fx.layers;
+            layers[layers.Length - 1].defaultWeight = 1;
+            avatar.Fx.layers = layers;
+            avatar.Fx.CreateBlendTreeInController("Raise", out var tree, avatar.Fx.layers.Length - 1);
+            tree.blendType = UnityEditor.Animations.BlendTreeType.Simple1D;
+            avatar.Fx.AddParameter("Mix", AnimatorControllerParameterType.Float);
+            tree.blendParameter = "Mix";
+            tree.AddChild(clip, 0);
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // A clip sizes the mount both places hang from: the goggles under the
+        // root do not grow with it in VRChat (a Parent Constraint takes no
+        // scale), but would under the mount. As before.
+        [Test]
+        public void ASizeCurveOnTheFrameKeepsThePartAsBefore()
+        {
+            using var avatar = new AnimatorAvatar();
+            var goggles = Make(avatar);
+            var mount = Child(goggles.Head, "Mount");
+            goggles.Eyes.SetParent(mount, true);
+            goggles.Up.SetParent(mount, true);
+            Raise(avatar);
+            var grow = avatar.Clip("Grow");
+            AnimationUtility.SetEditorCurve(grow, EditorCurveBinding.FloatCurve(AnimationUtility.CalculateTransformPath(mount, avatar.Source.transform),
+                typeof(Transform), "m_LocalScale.x"), AnimationCurve.Constant(0, 1f / 60, 2));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Grow", grow);
+            var (json, data, warnings) = Exported(avatar);
+            Assert.That(data.Targets.Any(t => t.Node == NodeIndex(json, "Mount") && t.Property == "scale"), Is.True);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // A VRC constraint on another object that moves the goggles: hiding
+        // its holder stops it in VRChat, which the goggles' entry cannot say,
+        // so its Is Active curve is left out as before and the goggles named.
+        [Test]
+        public void AnIsActiveSwitchOnAnotherObjectStaysAsBefore()
+        {
+            var type = System.AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType("VRC.SDK3.Dynamics.Constraint.Components.VRCParentConstraint")).FirstOrDefault(t => t != null);
+            if (type == null) Assert.Ignore("Real VRChat SDK integration test.");
+            using var avatar = new AnimatorAvatar();
+            var goggles = Make(avatar);
+            Object.DestroyImmediate(goggles.Constraint);
+            var holder = Child(avatar.Source.transform, "Holder");
+            var component = holder.gameObject.AddComponent(type);
+            using (var settings = new SerializedObject(component))
+            {
+                settings.FindProperty("IsActive").boolValue = false;
+                settings.FindProperty("Locked").boolValue = true;
+                settings.FindProperty("GlobalWeight").floatValue = 1;
+                settings.FindProperty("TargetTransform").objectReferenceValue = goggles.Part;
+                settings.FindProperty("Sources.totalLength").intValue = 2;
+                settings.FindProperty("Sources.source0.SourceTransform").objectReferenceValue = goggles.Eyes;
+                settings.FindProperty("Sources.source0.Weight").floatValue = 1;
+                settings.FindProperty("Sources.source1.SourceTransform").objectReferenceValue = goggles.Up;
+                settings.FindProperty("Sources.source1.Weight").floatValue = 0;
+                settings.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var clip = avatar.Clip("Follow");
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Holder", type, "IsActive"), AnimationCurve.Constant(0, 1f / 60, 1));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Follow", clip);
+            var (_, data, warnings) = Exported(avatar);
+            Assert.That(data.Targets.Any(t => t.Component == "constraint"), Is.False);
+            Assert.That(warnings.Count(w => w.StartsWith(ExporterLocalization.T(ConstraintPoseSwitch.Unswitched)) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
+        }
+
+        // An animator that fits the app's size only without the pose curves
+        // is written without them, the goggles kept where they are, instead
+        // of the whole animator being left out; the result line says so.
+        // Forty menus raise the goggles, so their pose curves outweigh what
+        // leaving out the parts' and BlendShape curves would save.
+        [Test]
+        public void AnAnimatorOverTheSizeLeavesThePosesOutFirst()
+        {
+            const int menus = 40;
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            var other = OtherBefore(avatar);
+            for (var menu = 0; menu < menus; menu++)
+            {
+                var clip = avatar.Clip("Raise " + menu);
+                foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
+                    AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                        AnimationCurve.Constant(0, 1f / 60, weight));
+                AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise " + menu, clip);
+            }
+            var (fullJson, full, _) = Exported(avatar);
+            var node = NodeIndex(fullJson, "Glasses");
+            var poses = new HashSet<int>(Enumerable.Range(0, full.Targets.Count).Where(t => full.Targets[t].Node == node && (full.Targets[t].Property == "translation" || full.Targets[t].Property == "rotation")));
+            Assert.That(poses.Count, Is.GreaterThan(0));
+            // Without the pose tracks, and a little room for the counts left out.
+            foreach (var clip in full.Clips) clip.Tracks.RemoveAll(track => poses.Contains(track.Target));
+            var withoutPoses = System.Text.Encoding.UTF8.GetByteCount(JsonDom.Serialize(AvatarAnimatorData.Write(full)));
+            try
+            {
+                AvatarAnimatorCapture.MaximumBytes = withoutPoses + 64;
+                var warnings = new List<string>();
+                var report = new ExportRecoveryReport();
+                var json = AvatarAnimatorCaptureTests.Unpacked(GlbDocument.Read(avatar.Export(warnings, report)));
+                Assert.That(((Dictionary<string, object>)json["extensions"]).ContainsKey(AvatarAnimatorData.Extension), Is.True, string.Join("\n", warnings));
+                var data = AvatarAnimatorCaptureTests.Read(json);
+                Assert.That(data.Controllers.Single().Layers.Count(l => l.Name.StartsWith("Raise ")), Is.EqualTo(menus));
+                AssertAsBefore(json, data, warnings);
+                Assert.That(report.Fallbacks.Results.Single(r => r.Category == ConstraintExport.Category).Reason, Is.EqualTo(ConstraintPoseSwitch.Fixed));
+                // The weight curves count as left out again.
+                Assert.That(AvatarAnimatorCaptureTests.Omitted(data, "other"), Is.EqualTo(other + 2 * menus));
+            }
+            finally { AvatarAnimatorCapture.MaximumBytes = AvatarAnimatorCapture.MaximumMegabytes * 1024 * 1024; }
         }
     }
 }

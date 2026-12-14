@@ -1421,6 +1421,8 @@ namespace VRVlog.LilToonExporter
                     exported = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.RequireJsonWithinApp(finished),
                         () => AvatarAnimatorCapture.Remove(finished));
                 }
+                // A pose ConstraintPoseSwitch added that the file does not hold leaves the part where it is.
+                poseSwitch.Settle(avatarAnimator, avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator), warnings);
                 // The curves the written extension left out, by kind.
                 if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(avatarAnimatorData) is string leftOut)
                     warnings?.Add(leftOut);

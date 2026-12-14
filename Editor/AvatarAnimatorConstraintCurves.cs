@@ -25,18 +25,25 @@ namespace VRVlog.LilToonExporter
         // The objects a Transform curve of any controller moves.
         internal HashSet<GameObject> MovedObjects() => new HashSet<GameObject>(transforms.Select(each => each.Object).Where(each => each != null));
 
+        // The objects a scale curve of any controller sizes.
+        internal HashSet<GameObject> ScaledObjects() =>
+            new HashSet<GameObject>(transforms.Where(each => each.Moves.Property == "scale").Select(each => each.Object).Where(each => each != null));
+
         // The keys the clip held when read, with a material curve counted
         // once for each slot it was read with (MaterialTargets writes it once
-        // per material): at most what Build writes.
+        // per material) and a part curve once more for each part it may turn
+        // (Build writes it once per part, after the rest): at most what Build writes.
         internal long KeysRead(int clip) => clip >= 0 && clip < clipKeysRead.Count
-            ? clipKeysRead[clip] + clipMaterialTracks[clip].Sum(track => (long)track.Curve.Keys.Count * (MaterialSlots(track.Renderer, track.Moves) - 1))
+            ? clipKeysRead[clip] + clipMaterialTracks[clip].Sum(track => (long)track.Curve.Keys.Count * (MaterialSlots(track.Renderer, track.Moves) - 1)) +
+              clipPartTracks[clip].Sum(track => (long)track.Curve.Keys.Count * partSources[track.Source].Parts.Length)
             : int.MaxValue;
 
         // The tracks the clip holds now, of every kind, counted the same way.
         internal long TracksRead(int clip) => clip < 0 || clip >= clipTracks.Count ? int.MaxValue :
             (long)clipTracks[clip].Count + clipMorphTracks[clip].Count + clipEnabledTracks[clip].Count + clipConstraintTracks[clip].Count +
             clipMaterialTracks[clip].Sum(track => (long)MaterialSlots(track.Renderer, track.Moves)) + clipSlotTracks[clip].Count +
-            clipTransformTracks[clip].Count + clipMuscleTracks[clip].Count + clipParameterTracks[clip].Count;
+            clipTransformTracks[clip].Count + clipMuscleTracks[clip].Count + clipParameterTracks[clip].Count +
+            clipPartTracks[clip].Sum(track => (long)partSources[track.Source].Parts.Length);
 
         int MaterialSlots(Renderer renderer, (string, string, string) moves) =>
             slotsAtRead.TryGetValue((renderer, moves), out var slots) ? Math.Max(1, slots.Length) : 1;
@@ -53,6 +60,23 @@ namespace VRVlog.LilToonExporter
                 track.Constraint >= 0 && track.Constraint < constraints.Count && constraints[track.Constraint].Constraint == constraint)).ToList();
             return clips.Count > 0 && data.Controllers.Skip(1).Any(controller =>
                 controller.Layers.Any(layer => layer.States.Any(state => clips.Any(clip => Plays(state.Motion, clip)))));
+        }
+
+        // Whether the clip is played only as the motion of FX states, not by a
+        // blend tree, which mixes the poses where VRChat mixes the weights,
+        // nor by another controller.
+        internal bool PlayedAlone(int clip)
+        {
+            var played = false;
+            for (var c = 0; c < data.Controllers.Count; c++)
+                foreach (var layer in data.Controllers[c].Layers)
+                    foreach (var state in layer.States)
+                    {
+                        if (!Plays(state.Motion, clip)) continue;
+                        if (c != 0 || data.Motions[state.Motion].Type != "clip") return false;
+                        played = true;
+                    }
+            return played;
         }
 
         // Whether a layer of the FX that plays the clip has a mask naming
@@ -100,13 +124,36 @@ namespace VRVlog.LilToonExporter
 
         bool Posed(GameObject gameObject) => gameObject != null && posedObjects.Contains(gameObject);
 
-        // Curves the FX counted as left out that are now written another way.
-        internal void Uncount(string kind, int times)
+        // Whether the last Resolve left every pose curve out to keep the rest
+        // within MaximumBytes, the posed objects it left out because a curve
+        // of theirs could not be written (a part half posed would be in
+        // neither place), and those the last Build could not write all of.
+        bool posesOff;
+        readonly HashSet<GameObject> posesLeft = new HashSet<GameObject>();
+        readonly HashSet<GameObject> posesCut = new HashSet<GameObject>();
+
+        bool PoseLeft(GameObject gameObject) => Posed(gameObject) && (posesOff || posesLeft.Contains(gameObject));
+
+        // Whether the last Resolve wrote every pose curve of the object.
+        internal bool PoseWritten(GameObject gameObject) => Posed(gameObject) && !PoseLeft(gameObject) && !posesCut.Contains(gameObject);
+
+        // The constraints an Is Active curve would switch that are left as
+        // before, by the name of what they move.
+        readonly List<string> activeLeft = new List<string>();
+        internal IEnumerable<string> ActiveSwitchesLeft => activeLeft;
+
+        // The curves the FX counted as left out as other that are now written
+        // as the object's poses; they count again when its poses are left out.
+        readonly Dictionary<GameObject, int> posesUncounted = new Dictionary<GameObject, int>();
+        internal void Uncount(GameObject posed, int times)
         {
-            if (times <= 0 || !omitted.TryGetValue(kind, out var count)) return;
-            if (count > times) omitted[kind] = count - times;
-            else omitted.Remove(kind);
+            if (times <= 0 || !omitted.TryGetValue("other", out var count)) return;
+            posesUncounted[posed] = (posesUncounted.TryGetValue(posed, out var before) ? before : 0) + Math.Min(count, times);
+            if (count > times) omitted["other"] = count - times;
+            else omitted.Remove("other");
         }
+
+        int PosesRecounted() => posesUncounted.Where(pair => PoseLeft(pair.Key)).Sum(pair => pair.Value);
 
         // An Is Active curve (VRC IsActive, Unity m_Active) on a constraint
         // that is on but not active at rest. The app has only the constraint's
@@ -120,10 +167,14 @@ namespace VRVlog.LilToonExporter
             if (binding.propertyName != (unity ? "m_Active" : "IsActive")) return false;
             var holder = binding.path.Length == 0 ? root.transform : root.transform.Find(binding.path);
             var constraint = holder == null ? null : holder.GetComponent(binding.type) as Behaviour;
-            // An inactive holder of a VRC constraint that moves another object
-            // keeps it from running, which the entry of the target cannot say.
-            if (constraint != null && !constraint.gameObject.activeInHierarchy && AvatarConstraintsExport.TargetOf(constraint) != constraint.transform) return false;
-            return constraint != null && constraint.enabled && AvatarConstraintsExport.IsActive(constraint) == false;
+            if (constraint == null || !constraint.enabled || AvatarConstraintsExport.IsActive(constraint) != false) return false;
+            // A VRC constraint that moves another object stops when its holder
+            // is hidden, which the entry of the target cannot say.
+            var target = AvatarConstraintsExport.TargetOf(constraint);
+            if (target == constraint.transform) return true;
+            var name = target != null ? target.name : constraint.name;
+            if (!activeLeft.Contains(name)) activeLeft.Add(name);
+            return false;
         }
 
         // The constraint entries that Is Active curves switch, and whether each is one.

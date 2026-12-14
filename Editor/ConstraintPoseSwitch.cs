@@ -20,11 +20,15 @@ namespace VRVlog.LilToonExporter
     // it there by translation and rotation curves, which the app (1.2.9 and
     // later) plays already. The pose is the one the app's constraint solver
     // would give (AvatarConstraintSolver), and is checked against the pose the
-    // editor solved now. A constraint that does not fit is exported as before.
+    // editor solved now. Only the simple switch is written so: each state puts
+    // the part on one source at full weight or at rest, each clip is the
+    // motion of FX states alone, and every crossfade between two states gives
+    // the pose the constraint would. A constraint that does not fit is
+    // exported as before and named in the warnings.
     internal sealed class ConstraintPoseSwitch
     {
         internal const string Reason = "メニューで切り替える位置を、状態ごとの位置と向きのアニメーションにして書き出しました";
-        internal const string Unswitched = "メニューで重みを切り替えて位置を変えるコンストレイントのうち、アプリで切り替わらないもの: ";
+        internal const string Unswitched = "メニューで位置を切り替えるコンストレイントのうち、アプリで切り替わらないもの: ";
         // The result line of one kept under its frame whose curves could not be added after all.
         internal const string Fixed = "メニューで切り替える位置を書き出せず、書き出したときの位置に固定しました";
         // How far the solved pose may be from the one the editor shows.
@@ -48,6 +52,8 @@ namespace VRVlog.LilToonExporter
         readonly Dictionary<Candidate, ExportResultEntry> entries = new Dictionary<Candidate, ExportResultEntry>();
         // The targets of the constraints FX switches that are not written so.
         readonly List<string> left = new List<string>();
+        // The held ones whose curves Apply added.
+        readonly List<Candidate> written = new List<Candidate>();
 
         // Finds the constraints that FX switches between poses, before
         // ConstraintExport. animated are the bones other tracks move.
@@ -136,8 +142,8 @@ namespace VRVlog.LilToonExporter
         // constraints are written.
         internal int Apply(AvatarAnimatorCapture capture, ICollection<string> warnings)
         {
-            var written = 0;
             var unwritten = new List<string>(left);
+            if (capture != null) unwritten.AddRange(capture.ActiveSwitchesLeft);
             unwritten.AddRange(candidates.Values.Where(candidate => !held.Contains(candidate)).Select(candidate => candidate.Target != null ? candidate.Target.name : ""));
             // Kept under its frame at the pose it has now, but no longer switched.
             void Unwritten(Candidate candidate)
@@ -165,11 +171,24 @@ namespace VRVlog.LilToonExporter
                     continue;
                 }
                 foreach (var (clip, moves, curve) in curves) capture.AddTransformCurve(clip, candidate.Target.gameObject, moves, curve);
-                capture.Uncount("other", candidate.Curves);
-                written++;
+                capture.Uncount(candidate.Target.gameObject, candidate.Curves);
+                written.Add(candidate);
             }
-            if (unwritten.Count > 0) warnings?.Add(Unswitched + string.Join(", ", unwritten.Distinct()) + "。");
-            return written;
+            if (unwritten.Count > 0) warnings?.Add(ExporterLocalization.T(Unswitched) + string.Join(", ", unwritten.Distinct()));
+            return written.Count;
+        }
+
+        // After the animator is resolved for the file: one whose curves the
+        // file does not hold (inAnimator false when it holds no animator, or
+        // left out to stay within its size) stays where it is now, which its
+        // result line and the warnings then say.
+        internal void Settle(AvatarAnimatorCapture capture, bool inAnimator, ICollection<string> warnings)
+        {
+            var lost = written.Where(candidate => !inAnimator || capture == null || candidate.Target == null || !capture.PoseWritten(candidate.Target.gameObject)).ToList();
+            foreach (var candidate in lost)
+                if (entries.TryGetValue(candidate, out var entry)) entry.Reason = Fixed;
+            if (lost.Count > 0)
+                warnings?.Add(ExporterLocalization.T(Unswitched) + string.Join(", ", lost.Select(candidate => candidate.Target != null ? candidate.Target.name : "").Distinct()));
         }
 
         // The pose in each state, in the target's parent now, one key a channel.
@@ -308,7 +327,7 @@ namespace VRVlog.LilToonExporter
             // The target's own local pose must be the constraint's alone: no
             // other track, constraint or bone moves it.
             if (settings == null || !settings.Plain || !settings.On || target == null || target == root || !target.IsChildOf(root) ||
-                !target.gameObject.activeInHierarchy || target.parent == null || moving.Contains(target) || !IsOwnTarget(component, target, root) ||
+                !target.gameObject.activeInHierarchy || target.parent == null || moving.Contains(target) || component.transform != target || !IsOwnTarget(component, target, root) ||
                 humanoid.Any(bone => bone.IsChildOf(target)) || capture.EnabledOutsideFx(component))
                 return null;
             // Each clip sets every switched setting to one value for its whole length.
@@ -334,7 +353,7 @@ namespace VRVlog.LilToonExporter
             {
                 try { Constant(times[clip], 0); }
                 catch (InvalidOperationException) { return null; }
-                if (capture.TransformMasked(clip, target.gameObject)) return null;
+                if (capture.TransformMasked(clip, target.gameObject) || !capture.PlayedAlone(clip)) return null;
             }
             // The frame: the bone every source that ever counts hangs from
             // without anything between moving on its own.
@@ -347,6 +366,10 @@ namespace VRVlog.LilToonExporter
             }
             var authored = settings.Sources.Select(s => s.Weight).ToArray();
             var all = weights.Prepend(authored).ToList();
+            // The simple switch: on one source at full weight, or off (overall weight 0) at rest.
+            if (all.Zip(globals.Prepend(settings.Weight), (state, g) => (State: state, Global: g))
+                .Any(each => each.Global != 0 && each.Global != 1 || each.State.Any(w => w != 0 && w != 1) || each.Global == 1 && each.State.Count(w => w == 1) != 1))
+                return null;
             // An empty source slot with weight, which Unity skips but the solve would count,
             // and one source below weight 1, whose pose scales its world position: not a pose in a frame.
             if (settings.Sources.Where((s, i) => s.Transform == null && all.Any(state => state[i] > 0)).Any() ||
@@ -361,6 +384,13 @@ namespace VRVlog.LilToonExporter
             while (frame != null && frame != root && !turning.Contains(frame)) frame = frame.parent;
             if (frame == null || frame == root || frame.IsChildOf(target) || !used.All(source => Rigid(source, frame, turning))) return null;
             var move = !(target.parent == frame || target.parent.IsChildOf(frame) && Rigid(target.parent, frame, turning));
+            // A Parent Constraint takes no scale from its sources: a size curve
+            // on a bone the part would ride or leave changes its size there.
+            var scaled = capture.ScaledObjects();
+            for (var at = frame; at != null; at = at.parent)
+                if (scaled.Contains(at.gameObject) && !target.IsChildOf(at)) return null;
+            for (var at = target.parent; at != null; at = at.parent)
+                if (scaled.Contains(at.gameObject) && !frame.IsChildOf(at)) return null;
             // The rest pose is in the target's parent, which must then ride with the frame.
             var rests = settings.Weight < 1 || globals.Any(g => g < 1) || all.Any(state => !state.Any(w => w > 0));
             if (move && rests) return null;
@@ -401,6 +431,23 @@ namespace VRVlog.LilToonExporter
             for (var a = 0; a < turns.Count; a++)
                 for (var b = a + 1; b < turns.Count; b++)
                     if (Quaternion.Dot(turns[a], turns[b]) < 0) return null;
+            // A crossfade between two states, or a state and the rest, mixes the
+            // poses' channels where VRChat mixes the weights: both must give
+            // one pose through the fade.
+            var poses = candidate.States.Select((state, i) => (Weights: weights[i], Global: globals[i], state.Position, Rotation: turns[i + 1]))
+                .Prepend((Weights: authored, Global: settings.Weight, Position: target.position, Rotation: target.rotation)).ToList();
+            for (var a = 0; a < poses.Count; a++)
+                for (var b = a + 1; b < poses.Count; b++)
+                    foreach (var t in new[] { .25f, .5f, .75f })
+                    {
+                        var mix = poses[a].Weights.Zip(poses[b].Weights, (x, y) => x + (y - x) * t).ToArray();
+                        if (!Solve(settings, mix, poses[a].Global + (poses[b].Global - poses[a].Global) * t, target.parent, out var position, out var rotation)) return null;
+                        var x0 = poses[a].Rotation; var x1 = poses[b].Rotation;
+                        var blended = new Quaternion(x0.x + (x1.x - x0.x) * t, x0.y + (x1.y - x0.y) * t, x0.z + (x1.z - x0.z) * t, x0.w + (x1.w - x0.w) * t).normalized;
+                        if (Vector3.Distance(Vector3.Lerp(poses[a].Position, poses[b].Position, t), position) > PositionTolerance ||
+                            Quaternion.Angle(blended, rotation) > AngleTolerance)
+                            return null;
+                    }
             return candidate;
         }
 

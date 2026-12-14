@@ -600,9 +600,23 @@ namespace VRVlog.LilToonExporter
             foreach (var parameter in data.Parameters)
                 if (parameter.Origin != "expression")
                     parameter.Origin = VrChatParameterDriver.BuiltIn.Contains(parameter.Name) || physBones != null && physBones.Contains(parameter.Name) ? "builtin" : "animator";
-            // Over the size, the parts' enabled curves go first (they count as
-            // before), then the BlendShape curves.
+            // A part some of whose pose curves the file cannot hold loses them
+            // all. Over the size, the pose curves ConstraintPoseSwitch added go
+            // first (the part stays where it is now), then the parts' enabled curves
+            // (they count as before), then the BlendShape curves.
+            posesOff = false;
+            posesLeft.Clear();
             Build(node, sources, material, constraint, true, part);
+            if (posesCut.Count > 0)
+            {
+                posesLeft.UnionWith(posesCut);
+                Build(node, sources, material, constraint, true, part);
+            }
+            if (posedObjects.Count > 0 && OverMaximumBytes())
+            {
+                posesOff = true;
+                Build(node, sources, material, constraint, true, part);
+            }
             if (partTargetCount > 0 && OverMaximumBytes())
                 Build(node, sources, material, constraint, true, part = null);
             if (morphBinds.Count > 0 && OverMaximumBytes())
@@ -793,8 +807,9 @@ namespace VRVlog.LilToonExporter
                     // Unity adds an additive layer's Transform curves to the pose,
                     // which a player blending floats does not do.
                     if (additiveClips.Contains(i)) { transformLost++; continue; }
-                    if (transformMap[index] < 0) { missing++; continue; }
-                    if (data.Clips[i].Tracks.Count >= AvatarAnimatorData.MaximumTracksPerClip) { transformLost++; continue; }
+                    var cut = Posed(transforms[index].Object);
+                    if (transformMap[index] < 0) { missing++; if (cut) posesCut.Add(transforms[index].Object); continue; }
+                    if (data.Clips[i].Tracks.Count >= AvatarAnimatorData.MaximumTracksPerClip) { transformLost++; if (cut) posesCut.Add(transforms[index].Object); continue; }
                     var track = new AvatarAnimatorData.Track { Target = transformMap[index] };
                     track.Curves.Add(curve);
                     data.Clips[i].Tracks.Add(track);
@@ -854,7 +869,7 @@ namespace VRVlog.LilToonExporter
             foreach (var kind in AvatarAnimatorData.OmittedKinds)
             {
                 var count = (shared.TryGetValue(kind, out var value) ? value : 0) + (kind == "missingNode" ? missing : 0) + (kind == "blendShape" ? lost : 0) +
-                            (kind == "material" ? materialLost + slotLost : 0) + (kind == "enabled" ? off : 0) + (kind == "other" ? activeLost : 0) + (kind == "materialSlotShader" ? slotShader : 0) +
+                            (kind == "material" ? materialLost + slotLost : 0) + (kind == "enabled" ? off : 0) + (kind == "other" ? activeLost + PosesRecounted() : 0) + (kind == "materialSlotShader" ? slotShader : 0) +
                             (kind == "transform" ? transformLost : 0) + (kind == "rotationMixed" ? mixed : 0) + (kind == "muscle" ? muscleLost : 0) +
                             (partOmitted.TryGetValue(kind, out var partCount) ? partCount : 0);
                 if (count > 0) data.Omitted.Add(new AvatarAnimatorData.Omission { Kind = kind, Count = count });
@@ -888,10 +903,11 @@ namespace VRVlog.LilToonExporter
                 eulerOf[gameObject] = moves.Euler;
             }
             mixed = 0;
+            posesCut.Clear();
             tracks = new List<(int, ExpressionAnimationData.Curve)>[clipTransformTracks.Count];
             for (var clip = 0; clip < tracks.Length; clip++)
             {
-                tracks[clip] = clipTransformTracks[clip].ToList();
+                tracks[clip] = clipTransformTracks[clip].Where(track => !PoseLeft(transforms[track.Transform].Object)).ToList();
                 if (additiveClips.Contains(clip)) continue;
                 var keys = clipKeysRead[clip];
                 foreach (var gameObject in mixedObjects)
