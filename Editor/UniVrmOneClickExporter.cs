@@ -1094,6 +1094,10 @@ namespace VRVlog.LilToonExporter
                     // The bones the toggles move are written by local values too.
                     .Concat((objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>()).Select(bone => bone.transform)).ToArray();
                 guard.Step(ExportStage.Constraints, () => ConstraintExport.Convert(source, clone, warnings, recoveryReport.Fallbacks, objectToggles, animated, avatarConstraints), () => null);
+                // FX Is Active curves turn on constraints written off (AvatarAnimatorCapture.ActiveSwitch).
+                avatarConstraints.SwitchActive(avatarAnimator?.ConstraintsSwitchedByActive());
+                if (avatarAnimator != null && avatarAnimator.ActiveSwitchesLeft.Any())
+                    warnings?.Add(ExporterLocalization.T(AvatarAnimatorCapture.ActiveUnswitched) + string.Join(", ", avatarAnimator.ActiveSwitchesLeft));
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
                 // MToon's outline width does not follow the renderer scale that lilToon's
@@ -1131,7 +1135,7 @@ namespace VRVlog.LilToonExporter
                 // would only be empty nodes. Normal output: the Console only.
                 if (gimmickOptions.AutoExclude)
                 {
-                    var pruned = ExportEmptyNodes.Prune(clone, objectToggles?.MovedTargets);
+                    var pruned = ExportEmptyNodes.Prune(clone, objectToggles?.MovedTargets, avatarConstraints.ActiveSwitched);
                     if (pruned > 0) Debug.Log($"VR Vlog: left {pruned} empty objects out of the VRM.");
                 }
                 VrmExpressionBindings.DescriptorVisemes visemes = null;
@@ -1388,7 +1392,7 @@ namespace VRVlog.LilToonExporter
                 while (true)
                 {
                     exported = withoutAnimator;
-                    if (avatarAnimatorData != null) exported = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.Inject(exported, avatarAnimatorData, avatarAnimator.FaceClips), () => exported);
+                    if (avatarAnimatorData != null) exported = guard.Optional(ExportStage.AvatarAnimator, () => avatarAnimator.InjectLeavingActiveOutOverSize(exported, avatarAnimatorData), () => exported);
                     if (effectsData != null) exported = guard.Optional(ExportStage.AvatarEffects, () => AvatarEffectsExport.Inject(exported, effectsData), () => exported);
                     if (contactsData != null) exported = guard.Optional(ExportStage.AvatarContacts, () => AvatarContactsExport.Inject(exported, contactsData), () => exported);
                     var unwrittenEffects = animatorEffects != null && guard.IsOmitted(ExportStage.AvatarEffects);

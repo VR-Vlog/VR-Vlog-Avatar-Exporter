@@ -1128,7 +1128,7 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(AvatarAnimatorEvaluator.Supports(data, out _), Is.False);
         }
 
-        static int Omitted(AvatarAnimatorData data, string kind) => data.Omitted.Where(o => o.Kind == kind).Sum(o => o.Count);
+        internal static int Omitted(AvatarAnimatorData data, string kind) => data.Omitted.Where(o => o.Kind == kind).Sum(o => o.Count);
 
         static EditorCurveBinding Enabled(string path) => EditorCurveBinding.FloatCurve(path, typeof(MeshRenderer), "m_Enabled");
 
@@ -1141,7 +1141,7 @@ namespace VRVlog.LilToonExporter.Tests
                     material => material.name == "Animator" ? 0 : -1)));
 
         // A layer of its own name that plays the clip in its one state.
-        static void AddLayer(AnimatorAvatar avatar, string name, AnimationClip clip, AnimatorLayerBlendingMode blending = AnimatorLayerBlendingMode.Override)
+        internal static void AddLayer(AnimatorAvatar avatar, string name, AnimationClip clip, AnimatorLayerBlendingMode blending = AnimatorLayerBlendingMode.Override)
         {
             avatar.Fx.AddLayer(name);
             var layers = avatar.Fx.layers;
@@ -1152,7 +1152,7 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // The clip the one state of the layer plays.
-        static AvatarAnimatorData.Clip ClipOf(AvatarAnimatorData data, string layer) =>
+        internal static AvatarAnimatorData.Clip ClipOf(AvatarAnimatorData data, string layer) =>
             data.Clips[data.Motions[data.Controllers.Single().Layers.Single(l => l.Name == layer).States.Single().Motion].Clip];
 
         // A mesh renderer's enabled curve is an enabled target of its node
@@ -3003,13 +3003,13 @@ namespace VRVlog.LilToonExporter.Tests
 
         // The file's JSON with the extension's document unpacked in its place
         // (AvatarAnimatorPacking.Document), so that Read below reads it.
-        static Dictionary<string, object> Unpacked(GlbDocument glb)
+        internal static Dictionary<string, object> Unpacked(GlbDocument glb)
         {
             if (AvatarAnimatorPacking.Document(glb) is object document) glb.Find("extensions")[AvatarAnimatorData.Extension] = document;
             return glb.Json;
         }
 
-        static AvatarAnimatorData Read(Dictionary<string, object> json) =>
+        internal static AvatarAnimatorData Read(Dictionary<string, object> json) =>
             AvatarAnimatorData.Read(((Dictionary<string, object>)json["extensions"])[AvatarAnimatorData.Extension]);
 
         static readonly EditorCurveBinding FrontDetail = EditorCurveBinding.FloatCurve("Front", typeof(SkinnedMeshRenderer), "blendShape.Hair detail");
@@ -3082,7 +3082,7 @@ namespace VRVlog.LilToonExporter.Tests
         //   Nested: the entry goes into a sub-state machine whose state sets
         //     BlendY with a Parameter Driver and leaves through the exit.
         //   Blend: Glasses (on by default) in a 1D and a 2D blend tree.
-        sealed class AnimatorAvatar : IDisposable
+        internal sealed class AnimatorAvatar : IDisposable
         {
             readonly AttachmentConnectionTests.Fixture avatar;
             internal GameObject Source => avatar.Source;
