@@ -2151,6 +2151,7 @@ namespace VRVlog.LilToonExporter
             var lostActive = new List<EditorCurveBinding>();
             var keys = 0;
             var bindings = AnimationUtility.GetCurveBindings(clip);
+            RecordSwitchBindings(clip, index, bindings);
             var shapes = new List<EditorCurveBinding>();
             var switches = new List<EditorCurveBinding>();
             var constraintSwitches = new List<EditorCurveBinding>();

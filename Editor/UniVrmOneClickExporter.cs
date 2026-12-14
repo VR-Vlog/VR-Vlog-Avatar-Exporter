@@ -1093,6 +1093,7 @@ namespace VRVlog.LilToonExporter
                     .Select(track => track.Target as GameObject).Where(bone => bone != null).Select(bone => bone.transform)
                     // The bones the toggles move are written by local values too.
                     .Concat((objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>()).Select(bone => bone.transform)).ToArray();
+                var switches = avatarAnimator?.ParentSwitches(clone, animated);
                 guard.Step(ExportStage.Constraints, () => ConstraintExport.Convert(source, clone, warnings, recoveryReport.Fallbacks, objectToggles, animated, avatarConstraints), () => null);
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
@@ -1159,6 +1160,7 @@ namespace VRVlog.LilToonExporter
                         // Checked against the nodes here, so Inject has little left to fail on.
                         avatarConstraintsData = guard.Optional(ExportStage.AvatarConstraints,
                             () => AvatarConstraintsExport.Checked(avatarConstraints.Resolve(OutputNode), model.Nodes.Count), () => null);
+                        switches?.Bind(OutputNode, avatarConstraints);
                         // Also before the FX, whose builtin parameters are those of its entries.
                         physBonesData = physBones == null ? null : guard.Optional(ExportStage.AvatarPhysBones,
                             () => AvatarPhysBonesExport.Checked(physBones.Resolve(OutputNode), model.Nodes.Count), () => null);
@@ -1415,14 +1417,21 @@ namespace VRVlog.LilToonExporter
                     exported = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.RequireJsonWithinApp(finished),
                         () => AvatarAnimatorCapture.Remove(finished));
                 }
+                // Switches can use only what the completed export left free.
+                var baseline = AvatarFormatRequirements.Write(exported);
+                ExportTestHooks.BeforeParentSwitches?.Invoke(baseline);
+                var reported = avatarAnimatorData;
+                if (switches != null && reported != null && !guard.IsOmitted(ExportStage.AvatarAnimator) &&
+                    !guard.IsOmitted(ExportStage.Constraints) && !guard.IsOmitted(ExportStage.AvatarConstraints))
+                    baseline = switches.Append(baseline, ref reported);
                 // The curves the written extension left out, by kind.
-                if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(avatarAnimatorData) is string leftOut)
+                if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(reported) is string leftOut)
                     warnings?.Add(leftOut);
                 // The app's player against Unity's Animator on the copy, which
                 // nothing reads after this; the file is already made.
                 if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator))
                     AvatarAnimatorCrossCheck.Check(clone, avatarAnimator, avatarAnimatorData, warnings);
-                return AvatarFormatRequirements.Write(exported);
+                return baseline;
             }
             // The steps after the build passes, UniVRM's conversion among them,
             // have no stage of their own. What the optimizer or another build
