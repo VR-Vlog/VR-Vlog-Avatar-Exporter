@@ -37,6 +37,9 @@ namespace VRVlog.LilToonExporter
         SkinRepair,
         ExpressionOutput,
         BlinkOutput,
+        // After the blink and the visemes are in the file: left out, the menu
+        // faces keep blocking blink, gaze and mouth as before.
+        ExpressionOverrides,
         TrackingOutput,
         LilToonExtension,
         PhysBoneVerify,
@@ -240,6 +243,7 @@ namespace VRVlog.LilToonExporter
                 [ExportStage.SkinRepair] = ("スキンの修復", ExportPhase.Skeleton, ExportOutcome.Approximated),
                 [ExportStage.ExpressionOutput] = ("VRM表情の追加", ExportPhase.Expressions, ExportOutcome.Omitted),
                 [ExportStage.BlinkOutput] = ("瞬きの表情の追加", ExportPhase.Expressions, ExportOutcome.Omitted),
+                [ExportStage.ExpressionOverrides] = ("表情ごとの瞬き・口の止め方", ExportPhase.Expressions, ExportOutcome.Approximated),
                 [ExportStage.TrackingOutput] = ("フェイストラッキング", ExportPhase.Expressions, ExportOutcome.Omitted),
                 [ExportStage.LilToonExtension] = ("lilToonの表現", ExportPhase.Materials, ExportOutcome.Approximated),
                 [ExportStage.PhysBoneVerify] = ("揺れ物の出力の照合", ExportPhase.Springs, ExportOutcome.Approximated),

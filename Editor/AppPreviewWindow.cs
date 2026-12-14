@@ -332,10 +332,11 @@ namespace VRVlog.LilToonExporter
         void OnGUI()
         {
             CreateStyles();
-            ExporterWindowHeader.Draw(new Rect(0, 0, position.width, ExporterWindowHeader.Height), T("アプリでの見え方"));
+            var header = ExporterWindowHeader.HeightWith(true);
+            ExporterWindowHeader.Draw(new Rect(0, 0, position.width, header), T("アプリでの見え方"), true);
             var toolbarHeight = EditorGUIUtility.singleLineHeight + 3;
-            DrawToolbar(new Rect(0, ExporterWindowHeader.Height, position.width, toolbarHeight));
-            var top = ExporterWindowHeader.Height + toolbarHeight;
+            DrawToolbar(new Rect(0, header, position.width, toolbarHeight));
+            var top = header + toolbarHeight;
             var height = Mathf.Max(0, position.height - top);
             DrawPane(new Rect(0, top, PaneWidth, height));
             EditorGUI.DrawRect(new Rect(PaneWidth - 1, top, 1, height), new Color(0, 0, 0, .25f));

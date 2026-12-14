@@ -131,6 +131,10 @@ BEHAVIOR_CASES = {
         'UnifiedEyesOnDifferentRenderersFormOneBilateralClosure': 1,
         'UnknownClosingNamesExportWithoutBlinkInsteadOfGuessing': 3,
     },
+    'CustomExpressionOverridesTests': {
+        'EachMenuFaceBlocksOnlyThePartsItMoves': 2,
+        'APartWithoutItsPresetsKeepsWhatTheMenuWrote': 1,
+    },
     'ExportFallbackConfirmationTests': {
         'AMaterialWithAMissingShaderIsFoundOnceAndOtherSlotsAreIgnored': 1,
         'ARealExportReportsBlinkAndMaterialFallbacksOnce': 1,
@@ -1027,7 +1031,9 @@ BEHAVIOR_CASES = {
         'ShapesTheExporterGeneratedAndRoutedRenderersStaySeparate': 1,
         'HiddenClothAndEmptyRenderersAreNotMerged': 1,
         'OneRendererLeftIsNotAMerge': 1,
-        'AnAvatarWithoutAvatarOptimizerIsNotMerged': 1,
+        'AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled': 1,
+        'OneRendererLeftMayNotBeMerged': 1,
+        'OlderAaoDoesNotMergeAnAvatarWithoutADescriptor': 1,
         'TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets': 1,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },
@@ -1077,6 +1083,7 @@ INTEGRATION_CASES = {
     },
     'InstalledAaoMeshMergeExportTests': {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
+        'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
         'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
     },
     'NdmfAnimationModeSamplingTests': {

@@ -12,6 +12,7 @@
         <!-- Outside the header, which the expression board hides when it shows this view. -->
         <ui:IMGUIContainer name="scale-probe" class="scale-probe" />
         <ui:VisualElement name="header-line" class="hairline" />
+        <ui:IMGUIContainer name="update-notice" class="update-notice" />
         <!-- The quick window's full-body preview sits right of everything below the header
              (AppTransferPanel.PlacePreview); elsewhere, or without the room, main-column is all there is. -->
         <ui:VisualElement name="columns" class="columns">

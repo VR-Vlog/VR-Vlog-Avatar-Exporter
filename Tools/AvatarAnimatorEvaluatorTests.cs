@@ -744,7 +744,8 @@ public static class AvatarAnimatorEvaluatorTests
         Near(e.Values[node], 6, "1D: clamped above");
 
         // Direct: each child at its parameter's value, not normalized; a child
-        // that does not write a target gives the default (WD on: rest).
+        // that does not write a target leaves the rest (WD on) only with what
+        // the children writing it leave of 1 (measured in directFallback).
         b = new Builder();
         var w0 = b.Parameter("W0", "float");
         var w1 = b.Parameter("W1", "float");
@@ -759,8 +760,13 @@ public static class AvatarAnimatorEvaluatorTests
         e.Set(w0, .5);
         e.Set(w1, 1);
         e.Advance(Frame);
-        Near(e.Values[node], .5 * 4 + 1 * 1, "direct: the other child gives the rest");
-        Near(e.Values[second], 1 * 10 + .5 * 0, "direct: weights add up");
+        Near(e.Values[node], .5 * 4 + .5 * 1, "direct: the rest fills what the writing child leaves of 1");
+        Near(e.Values[second], 1 * 10 + 0 * 0, "direct: weights add up");
+        e.Set(w0, 2);
+        e.Set(w1, .5);
+        e.Advance(Frame);
+        Near(e.Values[node], 2 * 4, "direct: no rest once the writing children reach 1");
+        Near(e.Values[second], .5 * 10 + .5 * 0, "direct: the rest with what is left of 1");
         e.Set(w0, 0);
         e.Set(w1, 0);
         e.Advance(Frame);

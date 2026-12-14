@@ -13,5 +13,19 @@
   },
   "githubRepos": [
     "VR-Vlog/VR-Vlog-Avatar-Exporter"
+  ],
+  "packages": [
+    {
+      "id": "com.anatawa12.avatar-optimizer",
+      "releases": [
+        "https://github.com/anatawa12/AvatarOptimizer/releases/download/v1.9.25/com.anatawa12.avatar-optimizer-1.9.25.zip"
+      ]
+    },
+    {
+      "id": "nadena.dev.ndmf",
+      "releases": [
+        "https://github.com/bdunderscore/ndmf/releases/download/1.15.1/nadena.dev.ndmf-1.15.1.zip"
+      ]
+    }
   ]
 }

@@ -11,7 +11,11 @@
     "a37c0d2": "1.18.0",
     "a0c37f9": "1.10.4",
     "ddbee33": "1.11.2",
-    "97d1ae7": "1.12.2"
+    "97d1ae7": "1.12.2",
+    "af3b74a": "1.12.2",
+    "bf9c43b": "1.12.2",
+    "7a191d9": "1.12.2",
+    "60b8ab5": "1.12.2"
   },
   "sets": {
     "E2": {
@@ -52,7 +56,87 @@
     "L8": {"modularAvatar": "1.14.2", "ndmf": "1.9.1", "vrchatSdk": "3.10.5", "uniVrm": "0.131.3", "lilToon": "2.3.4", "aao": null},
     "L5": {"modularAvatar": "1.17.1", "ndmf": "1.11.0", "vrchatSdk": "3.10.5", "uniVrm": "0.131.2", "lilToon": "2.3.4", "aao": null},
     "L6": {"modularAvatar": "1.18.0", "ndmf": "1.11.0", "vrchatSdk": "3.10.5", "uniVrm": "0.131.2", "lilToon": "2.3.4", "aao": null},
-    "L7": {"modularAvatar": "1.18.7", "ndmf": "1.14.8", "vrchatSdk": "3.10.5", "uniVrm": "0.131.2", "lilToon": "2.3.4", "aao": null}
+    "L7": {"modularAvatar": "1.18.7", "ndmf": "1.14.8", "vrchatSdk": "3.10.5", "uniVrm": "0.131.2", "lilToon": "2.3.4", "aao": null},
+    "N1": {
+      "modularAvatar": "1.18.7",
+      "ndmf": "1.14.8",
+      "vrchatSdk": "3.10.1",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "N2": {
+      "modularAvatar": "1.19.1",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.1",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "P1": {
+      "modularAvatar": "1.19.1",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "P2": {
+      "modularAvatar": "1.19.3",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "Q1": {
+      "modularAvatar": "1.19.4",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "R1": {
+      "modularAvatar": "1.19.5",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S1": {
+      "modularAvatar": "1.19.5",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S2": {
+      "modularAvatar": "1.20.0-rc.0",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S3": {
+      "modularAvatar": "1.19.5",
+      "ndmf": "1.15.3",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S4": {
+      "modularAvatar": "1.20.0-rc.0",
+      "ndmf": "1.15.3",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    }
   },
   "runs": [
     {
@@ -457,6 +541,244 @@
         "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
         "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
         "ExperimentalExpressionCaptureTests.RegisteredAndManualBodyPosesSurviveWithOrWithoutRecordedFaces": 4
+      }
+    },
+    {
+      "set": "N1",
+      "run": "focused",
+      "commit": "af3b74a",
+      "pc": "PC 3",
+      "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 193, "failed": 2, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "N2",
+      "run": "focused",
+      "commit": "af3b74a",
+      "pc": "PC 3",
+      "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 193, "failed": 2, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "P1",
+      "run": "focused",
+      "commit": "bf9c43b",
+      "pc": "PC 4",
+      "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 193, "failed": 2, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "P2",
+      "run": "focused",
+      "commit": "bf9c43b",
+      "pc": "PC 4",
+      "counts": {"total": 315, "passed": 309, "failed": 2, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 193, "failed": 2, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1
+      }
+    },
+    {
+      "set": "Q1",
+      "run": "focused",
+      "commit": "7a191d9",
+      "pc": "PC 5",
+      "counts": {"total": 315, "passed": 311, "failed": 0, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 195, "failed": 0, "skipped": 4}
+      }
+    },
+    {
+      "set": "Q1",
+      "run": "focused",
+      "commit": "60b8ab5",
+      "pc": "PC 5",
+      "counts": {"total": 315, "passed": 311, "failed": 0, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 195, "failed": 0, "skipped": 4}
+      }
+    },
+    {
+      "set": "R1",
+      "run": "focused",
+      "commit": "60b8ab5",
+      "pc": "PC 5",
+      "counts": {"total": 315, "passed": 311, "failed": 0, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 195, "failed": 0, "skipped": 4}
+      }
+    },
+    {
+      "set": "S1",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
+      }
+    },
+    {
+      "set": "S2",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
+      }
+    },
+    {
+      "set": "S3",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
+      }
+    },
+    {
+      "set": "S4",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
       }
     }
   ]

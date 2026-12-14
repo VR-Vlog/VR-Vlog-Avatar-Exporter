@@ -27,28 +27,28 @@ namespace VRVlog.LilToonExporter
             ExportSettingsStore.Save(avatar, settings);
         }
 
-        internal static string Note(LightweightLevel level, bool usesAvatarOptimizer) =>
-            ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, usesAvatarOptimizer));
+        internal static string Note(LightweightLevel level, bool optimizerInstalled) =>
+            ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, optimizerInstalled));
 
         // The buttons, each name clipped to the button and the note of its level as the tooltip.
-        internal static GUIContent[] Buttons(bool usesAvatarOptimizer, GUIStyle style)
+        internal static GUIContent[] Buttons(bool optimizerInstalled, GUIStyle style)
         {
             var names = ExperimentalExpressionCaptureWindow.LightweightLevelNames;
             var levels = new GUIContent[names.Length];
             for (var i = 0; i < levels.Length; i++)
             {
                 var level = (LightweightLevel)i;
-                var tip = Note(level, usesAvatarOptimizer);
-                if (level == LightweightLevel.Max && usesAvatarOptimizer) tip += "\n" + ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightMaxTooltip);
+                var tip = Note(level, optimizerInstalled);
+                if (level == LightweightLevel.Max && optimizerInstalled) tip += "\n" + ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightMaxTooltip);
                 levels[i] = new GUIContent(Fit(ExporterLocalization.T(names[i]), style, ButtonWidth - 12), tip);
             }
             return levels;
         }
 
         // The buttons in rect; a press saves the level for the avatar.
-        internal static void Draw(Rect rect, GameObject avatar, LightweightLevel current, bool usesAvatarOptimizer)
+        internal static void Draw(Rect rect, GameObject avatar, LightweightLevel current, bool optimizerInstalled)
         {
-            var chosen = GUI.Toolbar(rect, (int)current, Buttons(usesAvatarOptimizer, GUI.skin.button), GUI.skin.button, GUI.ToolbarButtonSize.Fixed);
+            var chosen = GUI.Toolbar(rect, (int)current, Buttons(optimizerInstalled, GUI.skin.button), GUI.skin.button, GUI.ToolbarButtonSize.Fixed);
             if (chosen != (int)current && LightweightLevels.IsDefined(chosen)) Choose(avatar, (LightweightLevel)chosen);
         }
 

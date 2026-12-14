@@ -336,11 +336,8 @@ namespace VRVlog.LilToonExporter
         public bool DrawQuickPreview(GameObject avatar, Rect rect) => quickPreview.Draw(avatar, rect);
 
         // 軽量化 of the quick transfer: the avatar's saved level, the one the
-        // board shows and saves, so both transfers write the same level. Whether
-        // the avatar uses Avatar Optimizer is looked up once per avatar, as the
-        // board does when it opens.
-        private GameObject optimizerAvatar, levelAvatar;
-        private bool optimizerUsed;
+        // board shows and saves, so both transfers write the same level.
+        private GameObject levelAvatar;
         private int levelRevision = -1;
         private LightweightLevel level;
 
@@ -357,23 +354,13 @@ namespace VRVlog.LilToonExporter
             return level;
         }
 
-        private bool UsesAvatarOptimizer(GameObject avatar)
-        {
-            if (avatar != optimizerAvatar)
-            {
-                optimizerAvatar = avatar;
-                optimizerUsed = avatar != null && ExportMeshMerge.UsesAvatarOptimizer(avatar);
-            }
-            return optimizerUsed;
-        }
-
         public string LightweightNote(GameObject avatar) =>
-            avatar == null ? "" : LightweightChoice.Note(Level(avatar), UsesAvatarOptimizer(avatar));
+            avatar == null ? "" : LightweightChoice.Note(Level(avatar), ExportMeshMerge.Available);
 
         public void DrawLightweight(GameObject avatar, Rect rect)
         {
             using (new EditorGUI.DisabledScope(avatar == null))
-                LightweightChoice.Draw(rect, avatar, Level(avatar), UsesAvatarOptimizer(avatar));
+                LightweightChoice.Draw(rect, avatar, Level(avatar), ExportMeshMerge.Available);
         }
 
         // Cheap: whether the next paint would show another avatar or other exclusions.

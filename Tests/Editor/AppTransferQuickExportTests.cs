@@ -78,6 +78,9 @@ namespace VRVlog.LilToonExporter.Tests
             return (Dictionary<string, object>)((Dictionary<string, object>)extensions["VRMC_vrm"])["expressions"];
         }
 
+        static object ExporterVersion(string path) =>
+            ((Dictionary<string, object>)((Dictionary<string, object>)GlbDocument.Read(File.ReadAllBytes(path)).Json["asset"])["extras"])[AvatarFormatRequirements.ExporterVersionKey];
+
         static string[] Names(Dictionary<string, object> expressions, string kind) =>
             expressions.TryGetValue(kind, out var group) ? ((Dictionary<string, object>)group).Keys.OrderBy(key => key, StringComparer.Ordinal).ToArray() : new string[0];
 
@@ -117,6 +120,8 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(Names(quick, "custom"), Is.EqualTo(Names(board, "custom")));
                 Assert.That(MorphBinds(quick, "happy"), Is.GreaterThan(0), "The saved choice is in the quick transfer too.");
                 Assert.That(MorphBinds(quick, "happy"), Is.EqualTo(MorphBinds(board, "happy")));
+                Assert.That(ExporterVersion(quickPath), Is.EqualTo(ExportEntry.PackageVersion()), "Both files say which exporter wrote them.");
+                Assert.That(ExporterVersion(boardPath), Is.EqualTo(ExportEntry.PackageVersion()));
             }
             finally
             {

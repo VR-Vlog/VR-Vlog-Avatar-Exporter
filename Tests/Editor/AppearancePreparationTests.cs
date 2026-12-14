@@ -215,8 +215,7 @@ namespace VRVlog.LilToonExporter.Tests
             var owned = new List<Mesh>(); GameObject clone = null;
             try
             {
-                var assign = OptionalTools.Find("nadena.dev.modular_avatar.core.editor.ParameterAssignerPass").GetMethod("AssignMenuItemParameter", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-                var condition = assign.Invoke(null, new object[] { item, null, null, true });
+                var condition = MaAppearanceSnapshot.SimulatedMenuItemCondition(item);
                 var key = condition.GetType().GetField("Parameter").GetValue(condition);
                 var analyzer = OptionalTools.Find("nadena.dev.modular_avatar.core.editor.ReactiveObjectAnalyzer").GetConstructor(new[] { OptionalTools.Find("nadena.dev.ndmf.preview.ComputeContext") }).Invoke(new object[] { null });
                 var dictionary = analyzer.GetType().GetProperty("ForceMenuItems").GetValue(analyzer);

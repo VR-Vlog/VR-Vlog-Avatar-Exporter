@@ -15,6 +15,9 @@ namespace VRVlog.LilToonExporter
         // Set by the same adapter: adds an AAO MergeSkinnedMesh to the host that
         // merges the sources (see the editor's ExportMeshMerge).
         internal static Action<GameObject, IReadOnlyList<SkinnedMeshRenderer>> AddMergeComponent;
+        // Set by the same adapter on AAO 1.9 or later, which also runs on NDMF's
+        // generic platform (avatars without a VRChat avatar descriptor).
+        internal static bool AvatarOptimizerRunsOnGenericPlatform;
         [NonSerialized] internal OptimizationMorphRoute[] Morphs = Array.Empty<OptimizationMorphRoute>();
         [NonSerialized] internal OptimizationMaterialRoute[] Materials = Array.Empty<OptimizationMaterialRoute>();
         [NonSerialized] internal Component[] Dependencies = Array.Empty<Component>();

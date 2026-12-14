@@ -166,7 +166,7 @@ namespace VRVlog.LilToonExporter.Compatibility
         void OnGUI()
         {
             if (packages == null) OnEnable();
-            ExporterWindowHeader.Layout(T("動作環境"));
+            ExporterWindowHeader.Layout(T("動作環境"), true);
             EditorGUILayout.LabelField("Unity", Application.unityVersion);
             foreach (var name in new[] { "com.vrvlog.liltoon-vrm-exporter", "jp.lilxyzw.liltoon", "nadena.dev.modular-avatar", "nadena.dev.ndmf" })
                 EditorGUILayout.LabelField(name, name == LilToonInstallation.PackageName && lilToon != null ? lilToon.Describe(T) :

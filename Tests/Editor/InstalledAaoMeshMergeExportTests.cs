@@ -24,7 +24,9 @@ namespace VRVlog.LilToonExporter.Tests
             readonly List<Object> owned = new List<Object>();
             internal SkinnedMeshRenderer Face;
 
-            internal Fixture()
+            // traceAndOptimize: false leaves the avatar without any AAO
+            // component, as most avatars are; the merge still applies.
+            internal Fixture(bool traceAndOptimize = true)
             {
                 var descriptorType = OptionalTools.Find("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
                 var traceType = OptionalTools.Find("Anatawa12.AvatarOptimizer.TraceAndOptimize");
@@ -47,6 +49,7 @@ namespace VRVlog.LilToonExporter.Tests
                     layer.FindPropertyRelative("animatorController").objectReferenceValue = controller;
                     data.ApplyModifiedPropertiesWithoutUndo();
                 }
+                if (!traceAndOptimize) return;
                 // Trace and Optimize marks the avatar as an AAO avatar. Its own
                 // automatic merge is off so that only the exporter's merge counts.
                 // Its cleanup is off too: no mesh here is weighted to the arms or
@@ -188,6 +191,38 @@ namespace VRVlog.LilToonExporter.Tests
                 // The source keeps its renderers; only the export copy is merged.
                 Assert.That(fixture.Avatar.Source.transform.Find(ExportMeshMerge.MergedName), Is.Null);
                 Assert.That(fixture.Avatar.Source.transform.Find("Front"), Is.Not.Null);
+            }
+            finally
+            {
+                if (separate != null) Object.DestroyImmediate(separate.gameObject);
+                if (merged != null) Object.DestroyImmediate(merged.gameObject);
+            }
+        }
+
+        // AAO is a dependency of the exporter, so an avatar that authored
+        // nothing for AAO or NDMF is merged too: the export runs the NDMF build
+        // for the merge alone. Without the merge it does not run it.
+        [Test]
+        public async Task AnAvatarWithoutAaoComponentsIsMergedToo()
+        {
+            RequireInstalledTools();
+            NoGraphicsDevice.AllowErrorLogs();
+            using var fixture = new Fixture(traceAndOptimize: false);
+            Assert.That(NdmfExportPreparation.NeedsProcessing(fixture.Avatar.Source), Is.False);
+            Assert.That(ExportMeshMerge.MayApply(fixture.Avatar.Source), Is.True);
+            Vrm10Instance separate = null, merged = null;
+            try
+            {
+                ExportRecoveryReport separateReport, mergedReport;
+                (separate, separateReport) = await Export(fixture, false);
+                (merged, mergedReport) = await Export(fixture, true);
+                Assert.That(Stages(separateReport), Is.Empty);
+                Assert.That(Renderers(separate), Is.EqualTo(new[] { "Back", "Face", "Front", "Hat" }));
+                IgnoreWithoutGraphics((merged, mergedReport));
+                Assert.That(Stages(mergedReport), Is.Empty, "The merge keeps the optimizer.");
+                Assert.That(Renderers(merged), Is.EqualTo(new[] { "Face", "Hat", ExportMeshMerge.MergedName }));
+                SameShape(Triangles(merged), Triangles(separate), "The merge must not move any vertex");
+                Assert.That(fixture.Avatar.Source.transform.Find(ExportMeshMerge.MergedName), Is.Null);
             }
             finally
             {

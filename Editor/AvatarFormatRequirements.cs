@@ -8,9 +8,15 @@ namespace VRVlog.LilToonExporter
     // Every export path calls this on its final bytes. It rebuilds
     // asset.extras[VRVLOG_requiredAppVersions] from the VRVLOG_ extensions in
     // extensionsUsed, reading each version from the written extension, and
-    // keeps the other asset.extras keys. Without such extensions it writes no key.
+    // keeps the other asset.extras keys. Without such extensions it writes no
+    // VRVLOG_requiredAppVersions key. It also writes the exporter's package version to
+    // asset.extras[ExporterVersionKey] on every file, with or without lilToon.
     internal static class AvatarFormatRequirements
     {
+        // Which exporter version wrote the file; no reader depends on it.
+        // See Documentation~/decisions/2026-12-02-exporter-version-in-asset-extras.md.
+        internal const string ExporterVersionKey = "VRVLOG_exporterVersion";
+
         internal static byte[] Write(byte[] bytes)
         {
             var glb = GlbDocument.Read(bytes);
@@ -23,16 +29,16 @@ namespace VRVlog.LilToonExporter
             var extras = asset.TryGetValue("extras", out var rawExtras) ? rawExtras as Dictionary<string, object> : null;
             if (rawExtras != null && extras == null) throw new InvalidOperationException("glTF asset.extras is not an object.");
             var existing = JsonAccess.Object(extras, AvatarFormatVersions.RequiredAppVersionsKey);
-            // Unchanged requirements keep the bytes as they are.
-            if (required.Count == 0 ? extras == null || !extras.ContainsKey(AvatarFormatVersions.RequiredAppVersionsKey) :
-                existing != null && existing.Count == required.Count && required.All(pair => existing.TryGetValue(pair.Key, out var version) && Equals(version, pair.Value)))
+            var exporterVersion = ExportEntry.PackageVersion();
+            // Unchanged requirements and exporter version keep the bytes as they are.
+            if (extras != null && extras.TryGetValue(ExporterVersionKey, out var written) && Equals(written, exporterVersion) &&
+                (required.Count == 0 ? !extras.ContainsKey(AvatarFormatVersions.RequiredAppVersionsKey) :
+                existing != null && existing.Count == required.Count && required.All(pair => existing.TryGetValue(pair.Key, out var version) && Equals(version, pair.Value))))
                 return bytes;
+            if (extras == null) asset["extras"] = extras = new Dictionary<string, object>();
             if (required.Count == 0) extras.Remove(AvatarFormatVersions.RequiredAppVersionsKey);
-            else
-            {
-                if (extras == null) asset["extras"] = extras = new Dictionary<string, object>();
-                extras[AvatarFormatVersions.RequiredAppVersionsKey] = required;
-            }
+            else extras[AvatarFormatVersions.RequiredAppVersionsKey] = required;
+            extras[ExporterVersionKey] = exporterVersion;
             return glb.Write();
         }
 
