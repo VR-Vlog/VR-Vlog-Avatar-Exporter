@@ -8,6 +8,7 @@ namespace VRVlog.LilToonExporter.UploadSend
     internal sealed class UploadSendWindow : EditorWindow
     {
         internal const string TermsUrl = "https://vrvlog.fun/terms/";
+        static readonly Vector2 AskSize = new Vector2(560f, 250f), JobSize = new Vector2(560f, 120f);
 
         // Tests and the screenshot harness replace how the export is made.
         internal static System.Func<IAppTransferExport> NewExport = () => new AppTransferExport();
@@ -63,7 +64,7 @@ namespace VRVlog.LilToonExporter.UploadSend
             var windows = Resources.FindObjectsOfTypeAll<UploadSendWindow>();
             var window = windows.Length > 0 ? windows[0] : CreateInstance<UploadSendWindow>();
             window.titleContent = new GUIContent(ExporterLocalization.T("VR Vlog に送る"));
-            window.minSize = new Vector2(420f, 200f);
+            window.minSize = new Vector2(420f, 110f);
             window.ShowUtility();
             return window;
         }
@@ -77,7 +78,15 @@ namespace VRVlog.LilToonExporter.UploadSend
             consented = false;
             export = NewExport();
             export.SelectAvatar(target);
+            Fit(ask ? AskSize : JobSize);
             Repaint();
+        }
+
+        // The question needs room for the terms; the send is one bar or one message.
+        void Fit(Vector2 size)
+        {
+            var current = position;
+            position = new Rect(current.x, current.y, size.x, size.y);
         }
 
         void StartSend()
@@ -89,6 +98,7 @@ namespace VRVlog.LilToonExporter.UploadSend
                 export = NewExport();
                 export.SelectAvatar(avatar);
             }
+            Fit(JobSize);
             var name = export.RememberedName(avatar);
             if (string.IsNullOrWhiteSpace(name)) name = avatar.name;
             job = UploadSendJob.Start(avatar, export, name.Trim(), UploadSendDestination.Current);

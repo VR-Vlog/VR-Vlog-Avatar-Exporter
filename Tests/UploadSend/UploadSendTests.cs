@@ -40,6 +40,10 @@ namespace VRVlog.LilToonExporter.UploadSend.Tests
             previousQuiet = UploadSendCoordinator.QuietSeconds;
             previousTarget = UploadSendCoordinator.BuildTarget;
             UploadSendCoordinator.Clear();
+            // NUnit keeps one instance for the fixture.
+            asked.Clear();
+            sent.Clear();
+            created.Clear();
             target = 1;
             UploadSendCoordinator.BuildTarget = () => target;
             now = 1000d;
