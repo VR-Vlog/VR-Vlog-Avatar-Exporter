@@ -207,5 +207,132 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(track.Curves.Single().Keys.Select(k => k.Value), Is.EqualTo(new[] { 1d, 1d }));
             Assert.That(AvatarAnimatorCaptureTests.Omitted(data, "other"), Is.EqualTo(other));
         }
+
+        // The same with the default export settings, which leave empty objects
+        // out: the anchors the constraint follows stay, or the app would turn
+        // it on with nothing to follow.
+        [Test]
+        public void AnIsActiveSwitchKeepsWhatItFollowsWhenEmptyObjectsAreLeftOut()
+        {
+            using var avatar = new AnimatorAvatar();
+            var goggles = Make(avatar);
+            goggles.Constraint.constraintActive = false;
+            var clip = avatar.Clip("Follow");
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), "m_Active"), AnimationCurve.Constant(0, 1f / 60, 1));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Follow", clip);
+            var json = AvatarAnimatorCaptureTests.Unpacked(GlbDocument.Read(UniVrmOneClickExporter.Export(avatar.Source, "Avatar animator", "Tests",
+                warnings: new List<string>(), exporterVersion: "0.11.8", lilToonVersion: "2.3.4", gimmickOptions: new ExportGimmickOptions { AutoExclude = true },
+                blinkOptions: new BlinkExportOptions { Mode = BlinkExportMode.None })));
+
+            var table = AvatarConstraintsData.Read(((Dictionary<string, object>)json["extensions"])[AvatarConstraintsData.Extension]);
+            var entry = table.Constraints.Single();
+            Assert.That((entry.Active, entry.Enabled), Is.EqualTo((true, false)));
+            Assert.That(entry.Sources.Select(source => source.Node), Is.EqualTo(new[] { NodeIndex(json, goggles.Eyes.name), NodeIndex(json, goggles.Up.name) }));
+            Assert.That(entry.Sources.All(source => source.Node >= 0), Is.True);
+        }
+
+        // Exported as before, with the warning naming the goggles.
+        static void AssertAsBefore(Dictionary<string, object> json, AvatarAnimatorData data, List<string> warnings)
+        {
+            var node = NodeIndex(json, "Glasses");
+            Assert.That(data.Targets.Any(t => t.Node == node && (t.Property == "translation" || t.Property == "rotation")), Is.False);
+            Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
+        }
+
+        static (Dictionary<string, object> Json, AvatarAnimatorData Data, List<string> Warnings) Exported(AnimatorAvatar avatar)
+        {
+            var warnings = new List<string>();
+            var json = AvatarAnimatorCaptureTests.Unpacked(GlbDocument.Read(avatar.Export(warnings, new ExportRecoveryReport())));
+            return (json, AvatarAnimatorCaptureTests.Read(json), warnings);
+        }
+
+        // A layer mask that names transforms but not the goggles' keeps the
+        // pose curves still in the app, while VRChat switches the weights.
+        [Test]
+        public void AMaskThatLeavesThePartOutKeepsItAsBefore()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            Raise(avatar);
+            var mask = new AvatarMask { transformCount = 1 };
+            mask.SetTransformPath(0, "Hat");
+            mask.SetTransformActive(0, true);
+            avatar.Asset(mask, "Hat.mask");
+            var layers = avatar.Fx.layers;
+            layers[layers.Length - 1].avatarMask = mask;
+            avatar.Fx.layers = layers;
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // Equal keys whose tangents rise and fall between them: the weight
+        // moves within the clip, so the clip is not one pose.
+        [Test]
+        public void AWeightThatMovesBetweenEqualKeysIsNotAPose()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            var clip = avatar.Clip("Raise");
+            foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                    new AnimationCurve(new Keyframe(0, weight, 0, 3), new Keyframe(1, weight, -3, 0)));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // Two clips put the goggles at +170° and -170° about one axis from the
+        // rest: each pose is near the rest, but no choice of signs blends the
+        // four channels between the two the short way.
+        [Test]
+        public void PosesThatCannotBlendTheShortWayAreNotSwitched()
+        {
+            using var avatar = new AnimatorAvatar();
+            var goggles = Make(avatar);
+            goggles.Up.rotation = Quaternion.Euler(0, 0, 170);
+            var back = Child(goggles.Head, "Back anchor");
+            back.SetPositionAndRotation(new Vector3(0, 1.9f, -.1f), Quaternion.Euler(0, 0, -170));
+            goggles.Constraint.AddSource(new ConstraintSource { sourceTransform = back, weight = 0 });
+            foreach (var (name, on) in new[] { ("Raise", 1), ("Back", 2) })
+            {
+                var clip = avatar.Clip(name);
+                for (var index = 0; index < 3; index++)
+                    AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                        AnimationCurve.Constant(0, 1f / 60, index == on ? 1 : 0));
+                AvatarAnimatorCaptureTests.AddLayer(avatar, name, clip);
+            }
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // Every source at weight 0 at rest: the goggles stay where the avatar
+        // holds them, not on the head, so they cannot move under it.
+        [Test]
+        public void APartOnNoSourceAtRestStaysAsBefore()
+        {
+            using var avatar = new AnimatorAvatar();
+            var goggles = Make(avatar);
+            goggles.Constraint.SetSource(0, new ConstraintSource { sourceTransform = goggles.Eyes, weight = 0 });
+            Raise(avatar);
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // A weight curve with a key past the hour the file allows: the
+        // goggles stay as before and the rest of the animator is written.
+        [Test]
+        public void AClipTheFileCannotHoldLeavesThePartAsBefore()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            var clip = avatar.Clip("Raise");
+            foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                    AnimationCurve.Constant(0, 3601, weight));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
+            var (json, data, warnings) = Exported(avatar);
+            Assert.That(data.Controllers.Single().Layers.Any(l => l.Name == "Raise"), Is.True);
+            AssertAsBefore(json, data, warnings);
+        }
     }
 }

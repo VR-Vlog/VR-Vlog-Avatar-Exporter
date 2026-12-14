@@ -27,10 +27,51 @@ namespace VRVlog.LilToonExporter
         // The keys the clip held when read.
         internal int KeysRead(int clip) => clip >= 0 && clip < clipKeysRead.Count ? clipKeysRead[clip] : int.MaxValue;
 
+        // The tracks the clip holds now, of every kind: at most what Build writes.
+        internal int TracksRead(int clip) => clip < 0 || clip >= clipTracks.Count ? int.MaxValue :
+            clipTracks[clip].Count + clipMorphTracks[clip].Count + clipEnabledTracks[clip].Count + clipConstraintTracks[clip].Count +
+            clipMaterialTracks[clip].Count + clipSlotTracks[clip].Count + clipTransformTracks[clip].Count + clipMuscleTracks[clip].Count +
+            clipParameterTracks[clip].Count;
+
+        // Whether a layer of the FX that plays the clip has a mask naming
+        // transforms without the object's, so the app would not move it there.
+        internal bool TransformMasked(int clip, GameObject gameObject)
+        {
+            if (data.Controllers.Count == 0) return true;
+            foreach (var layer in data.Controllers[0].Layers)
+            {
+                if (layer.Mask == null) continue;
+                var objects = masks.FirstOrDefault(mask => ReferenceEquals(mask.Mask, layer.Mask)).Objects;
+                if (objects == null || objects.Contains(gameObject)) continue;
+                if (layer.States.Any(state => Plays(state.Motion, clip))) return true;
+            }
+            return false;
+        }
+
+        // Whether the motion plays the clip, through its blend trees.
+        bool Plays(int motion, int clip)
+        {
+            var pending = new Stack<int>();
+            pending.Push(motion);
+            var seen = new HashSet<int>();
+            while (pending.Count > 0)
+            {
+                var at = pending.Pop();
+                if (at < 0 || at >= data.Motions.Count || !seen.Add(at)) continue;
+                var written = data.Motions[at];
+                if (written.Type == "clip" && written.Clip == clip) return true;
+                foreach (var child in written.Children) pending.Push(child.Motion);
+            }
+            return false;
+        }
+
         // A Transform curve that the clip did not have, read as if it had.
+        // The object has moved since it was read; the path it had then stays.
         internal void AddTransformCurve(int clip, GameObject gameObject, (string Property, string Channel, bool Euler) moves, ExpressionAnimationData.Curve curve)
         {
+            var read = pathAtRead.TryGetValue(gameObject, out var path);
             clipTransformTracks[clip].Add((TransformTarget(gameObject, moves), curve));
+            if (read) pathAtRead[gameObject] = path;
             clipKeysRead[clip] += curve.Keys.Count;
             posedObjects.Add(gameObject);
         }

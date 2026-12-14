@@ -1136,7 +1136,7 @@ namespace VRVlog.LilToonExporter
                 // would only be empty nodes. Normal output: the Console only.
                 if (gimmickOptions.AutoExclude)
                 {
-                    var pruned = ExportEmptyNodes.Prune(clone, objectToggles?.MovedTargets);
+                    var pruned = ExportEmptyNodes.Prune(clone, objectToggles?.MovedTargets, avatarConstraints.ActiveSwitched);
                     if (pruned > 0) Debug.Log($"VR Vlog: left {pruned} empty objects out of the VRM.");
                 }
                 VrmExpressionBindings.DescriptorVisemes visemes = null;

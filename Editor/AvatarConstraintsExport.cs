@@ -35,6 +35,10 @@ namespace VRVlog.LilToonExporter
         // while not active, which the curve's enabled track then turns on.
         readonly HashSet<Component> activeSwitches = new HashSet<Component>();
 
+        // The constraints Is Active curves switch: the app turns them on, so
+        // what they follow has to stay in the file (ExportEmptyNodes.Prune).
+        internal IEnumerable<Component> ActiveSwitched => activeSwitches;
+
         internal void SwitchActive(IEnumerable<Component> switched)
         {
             foreach (var component in switched ?? Enumerable.Empty<Component>())

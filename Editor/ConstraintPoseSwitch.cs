@@ -93,18 +93,19 @@ namespace VRVlog.LilToonExporter
             }
             // Each fits its clips alone; together they may not. The later ones
             // stay as before, decided here so ConstraintExport converts them so.
-            var taken = new Dictionary<int, long>();
+            var taken = new Dictionary<int, (long Keys, int Tracks)>();
             foreach (var pair in candidates.ToList())
             {
                 var keys = pair.Value.States.GroupBy(state => state.Clip).ToDictionary(clip => clip.Key, clip => clip.Sum(state => 7L * state.Times.Keys.Count));
-                long Taken(int clip) => taken.TryGetValue(clip, out var count) ? count : 0;
-                if (keys.Any(clip => capture.KeysRead(clip.Key) + Taken(clip.Key) + clip.Value > AvatarAnimatorData.MaximumKeysPerClip))
+                (long Keys, int Tracks) Taken(int clip) => taken.TryGetValue(clip, out var count) ? count : (0, 0);
+                if (keys.Any(clip => capture.KeysRead(clip.Key) + Taken(clip.Key).Keys + clip.Value > AvatarAnimatorData.MaximumKeysPerClip ||
+                    capture.TracksRead(clip.Key) + Taken(clip.Key).Tracks + 7 > AvatarAnimatorData.MaximumTracksPerClip))
                 {
                     candidates.Remove(pair.Key);
                     left.Add(pair.Value.Target.name);
                     continue;
                 }
-                foreach (var clip in keys) taken[clip.Key] = Taken(clip.Key) + clip.Value;
+                foreach (var clip in keys) taken[clip.Key] = (Taken(clip.Key).Keys + clip.Value, Taken(clip.Key).Tracks + 7);
             }
         }
 
@@ -158,7 +159,7 @@ namespace VRVlog.LilToonExporter
                 }
                 // Find made room for them all; checked again in case the clip took keys since.
                 if (curves.GroupBy(curve => curve.Clip).Any(clip => capture.KeysRead(clip.Key) + clip.Sum(curve => (long)curve.Curve.Keys.Count) >
-                    AvatarAnimatorData.MaximumKeysPerClip))
+                    AvatarAnimatorData.MaximumKeysPerClip || capture.TracksRead(clip.Key) + clip.Count() > AvatarAnimatorData.MaximumTracksPerClip))
                 {
                     Unwritten(candidate);
                     continue;
@@ -197,6 +198,8 @@ namespace VRVlog.LilToonExporter
         {
             var result = new ExpressionAnimationData.Curve();
             foreach (var key in times.Keys) result.Keys.Add(new ExpressionAnimationData.Key { Time = key.Time, Value = value, InTangent = 0, OutTangent = 0 });
+            // What the file would refuse: one bad curve would lose the whole animator.
+            result.Validate();
             return result;
         }
 
@@ -316,8 +319,7 @@ namespace VRVlog.LilToonExporter
                 var setting = Setting(component, binding.propertyName);
                 if (setting.Kind == '\0' || additive || curve == null || curve.length == 0) return null;
                 if (setting.Kind == 'w' && setting.Index >= settings.Sources.Count) return null;
-                var value = curve.keys[0].value;
-                if (!float.IsFinite(value) || curve.keys.Any(key => key.value != value)) return null;
+                if (!Constant(curve, out var value)) return null;
                 // Turning the constraint off leaves the part where it was, which no pose holds.
                 if ((setting.Kind == 'a' || setting.Kind == 'e') && value == 0) return null;
                 switched.Add(setting);
@@ -326,6 +328,13 @@ namespace VRVlog.LilToonExporter
                 if (!times.ContainsKey(clip) || times[clip].Keys.Count < curve.length) times[clip] = VrChatGestureExpressions.ConvertCurve(curve);
             }
             if (clips.Values.Any(values => !switched.All(values.ContainsKey))) return null;
+            // A clip the file could not hold, or one whose layer masks the target's Transform out.
+            foreach (var clip in clips.Keys)
+            {
+                try { Constant(times[clip], 0); }
+                catch (InvalidOperationException) { return null; }
+                if (capture.TransformMasked(clip, target.gameObject)) return null;
+            }
             // The frame: the bone every source that ever counts hangs from
             // without anything between moving on its own.
             var weights = new List<float[]>();
@@ -335,6 +344,13 @@ namespace VRVlog.LilToonExporter
                 weights.Add(settings.Sources.Select((s, i) => values.TryGetValue(('w', i), out var w) ? w : s.Weight).ToArray());
                 globals.Add(values.TryGetValue(('g', 0), out var g) ? g : settings.Weight);
             }
+            var authored = settings.Sources.Select(s => s.Weight).ToArray();
+            var all = weights.Prepend(authored).ToList();
+            // An empty source slot with weight, which Unity skips but the solve would count,
+            // and one source below weight 1, whose pose scales its world position: not a pose in a frame.
+            if (settings.Sources.Where((s, i) => s.Transform == null && all.Any(state => state[i] > 0)).Any() ||
+                settings.Sources.Count == 1 && all.Any(state => state[0] > 0 && state[0] < 1))
+                return null;
             var used = settings.Sources.Where((s, i) => s.Transform != null && (s.Weight > 0 || weights.Any(state => state[i] > 0))).Select(s => s.Transform).ToArray();
             if (used.Length == 0 || used.Any(source => source == root || !source.IsChildOf(root) || !source.gameObject.activeInHierarchy || source.IsChildOf(target)))
                 return null;
@@ -345,7 +361,7 @@ namespace VRVlog.LilToonExporter
             if (frame == null || frame == root || frame.IsChildOf(target) || !used.All(source => Rigid(source, frame, turning))) return null;
             var move = !(target.parent == frame || target.parent.IsChildOf(frame) && Rigid(target.parent, frame, turning));
             // The rest pose is in the target's parent, which must then ride with the frame.
-            var rests = settings.Weight < 1 || globals.Any(g => g < 1) || weights.Any(state => !state.Any(w => w > 0));
+            var rests = settings.Weight < 1 || globals.Any(g => g < 1) || all.Any(state => !state.Any(w => w > 0));
             if (move && rests) return null;
             if (!Solve(settings, settings.Sources.Select(s => s.Weight).ToArray(), settings.Weight, target.parent, out var nowPosition, out var nowRotation) ||
                 Vector3.Distance(nowPosition, target.position) > PositionTolerance || Quaternion.Angle(nowRotation, target.rotation) > AngleTolerance)
@@ -364,7 +380,28 @@ namespace VRVlog.LilToonExporter
                 candidate.States.Add((clip, position, rotation, times[clip]));
                 index++;
             }
+            // A player blending the channels between any two poses, or a pose
+            // and the rest, turns the short way only when all lie on one side.
+            var turns = candidate.States.Select(state => Quaternion.Dot(state.Rotation, target.rotation) < 0
+                ? new Quaternion(-state.Rotation.x, -state.Rotation.y, -state.Rotation.z, -state.Rotation.w) : state.Rotation).Prepend(target.rotation).ToList();
+            for (var a = 0; a < turns.Count; a++)
+                for (var b = a + 1; b < turns.Count; b++)
+                    if (Quaternion.Dot(turns[a], turns[b]) < 0) return null;
             return candidate;
+        }
+
+        // Whether the curve holds one value for its whole length: equal keys
+        // with flat or stepped tangents between them.
+        static bool Constant(AnimationCurve curve, out float value)
+        {
+            var keys = curve.keys;
+            value = keys[0].value;
+            var first = value;
+            if (!float.IsFinite(value) || keys.Any(key => key.value != first)) return false;
+            static bool Flat(float tangent) => tangent == 0 || float.IsInfinity(tangent);
+            for (var i = 0; i + 1 < keys.Length; i++)
+                if (!Flat(keys[i].outTangent) || !Flat(keys[i + 1].inTangent)) return false;
+            return true;
         }
 
         // A VRC constraint may move another object (Target Transform); its own one is then not a target.
