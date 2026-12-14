@@ -96,7 +96,7 @@ namespace VRVlog.LilToonExporter
             var taken = new Dictionary<int, (long Keys, int Tracks)>();
             foreach (var pair in candidates.ToList())
             {
-                var keys = pair.Value.States.GroupBy(state => state.Clip).ToDictionary(clip => clip.Key, clip => clip.Sum(state => 7L * state.Times.Keys.Count));
+                var keys = pair.Value.States.GroupBy(state => state.Clip).ToDictionary(clip => clip.Key, clip => 7L * clip.Count());
                 (long Keys, int Tracks) Taken(int clip) => taken.TryGetValue(clip, out var count) ? count : (0, 0);
                 if (keys.Any(clip => capture.KeysRead(clip.Key) + Taken(clip.Key).Keys + clip.Value > AvatarAnimatorData.MaximumKeysPerClip ||
                     capture.TracksRead(clip.Key) + Taken(clip.Key).Tracks + 7 > AvatarAnimatorData.MaximumTracksPerClip))
@@ -172,7 +172,7 @@ namespace VRVlog.LilToonExporter
             return written;
         }
 
-        // The pose in each state, in the target's parent now.
+        // The pose in each state, in the target's parent now, one key a channel.
         static List<(int Clip, (string, string, bool) Moves, ExpressionAnimationData.Curve Curve)> Curves(Candidate candidate)
         {
             var result = new List<(int, (string, string, bool), ExpressionAnimationData.Curve)>();
@@ -196,8 +196,9 @@ namespace VRVlog.LilToonExporter
 
         static ExpressionAnimationData.Curve Constant(ExpressionAnimationData.Curve times, double value)
         {
+            // One key holds the value for the whole clip, whose length is written apart.
             var result = new ExpressionAnimationData.Curve();
-            foreach (var key in times.Keys) result.Keys.Add(new ExpressionAnimationData.Key { Time = key.Time, Value = value, InTangent = 0, OutTangent = 0 });
+            result.Keys.Add(new ExpressionAnimationData.Key { Time = times.Keys[0].Time, Value = value, InTangent = 0, OutTangent = 0 });
             // What the file would refuse: one bad curve would lose the whole animator.
             result.Validate();
             return result;
@@ -308,7 +309,7 @@ namespace VRVlog.LilToonExporter
             // other track, constraint or bone moves it.
             if (settings == null || !settings.Plain || !settings.On || target == null || target == root || !target.IsChildOf(root) ||
                 !target.gameObject.activeInHierarchy || target.parent == null || moving.Contains(target) || !IsOwnTarget(component, target, root) ||
-                humanoid.Any(bone => bone.IsChildOf(target)))
+                humanoid.Any(bone => bone.IsChildOf(target)) || capture.EnabledOutsideFx(component))
                 return null;
             // Each clip sets every switched setting to one value for its whole length.
             var switched = new HashSet<(char, int)>();
@@ -363,6 +364,19 @@ namespace VRVlog.LilToonExporter
             // The rest pose is in the target's parent, which must then ride with the frame.
             var rests = settings.Weight < 1 || globals.Any(g => g < 1) || all.Any(state => !state.Any(w => w > 0));
             if (move && rests) return null;
+            // A blend tree or crossfade mixes the clips' poses linearly; the
+            // constraint mixes their weights, whose solve is the same only when
+            // every state has the same total source weight and either the same
+            // overall weight or the same source weights.
+            var globalsAll = globals.Prepend(settings.Weight).ToList();
+            if (!(all.All(state => Math.Abs(state.Sum() - all[0].Sum()) < 1e-4f) && globalsAll.All(g => Math.Abs(g - globalsAll[0]) < 1e-4f) ||
+                  all.All(state => state.Zip(all[0], (a, b) => Math.Abs(a - b) < 1e-4f).All(same => same))))
+                return null;
+            // Moved out from under a spring joint, a joint at or below it would
+            // leave the chain the spring lists.
+            if (move && target.GetComponentsInChildren<VRM10SpringBoneJoint>(true).Length > 0 &&
+                target.parent.GetComponentsInParent<VRM10SpringBoneJoint>(true).Length > 0)
+                return null;
             if (!Solve(settings, settings.Sources.Select(s => s.Weight).ToArray(), settings.Weight, target.parent, out var nowPosition, out var nowRotation) ||
                 Vector3.Distance(nowPosition, target.position) > PositionTolerance || Quaternion.Angle(nowRotation, target.rotation) > AngleTolerance)
                 return null;
@@ -375,7 +389,7 @@ namespace VRVlog.LilToonExporter
             foreach (var clip in clips.Keys)
             {
                 if (!Solve(settings, weights[index], globals[index], target.parent, out var position, out var rotation) ||
-                    capture.KeysRead(clip) + 7L * times[clip].Keys.Count > AvatarAnimatorData.MaximumKeysPerClip)
+                    capture.KeysRead(clip) + 7L > AvatarAnimatorData.MaximumKeysPerClip || capture.TracksRead(clip) + 7 > AvatarAnimatorData.MaximumTracksPerClip)
                     return null;
                 candidate.States.Add((clip, position, rotation, times[clip]));
                 index++;

@@ -102,6 +102,8 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ParentIndex(json, node), Is.EqualTo(NodeIndex(json, goggles.Head.name)));
             var clip = AvatarAnimatorCaptureTests.ClipOf(data, "Raise");
             Assert.That(clip.Tracks.Count(t => data.Targets[t.Target].Node == node), Is.EqualTo(7));
+            // A constant pose needs one key a channel, whatever the weight curves hold.
+            Assert.That(clip.Tracks.Where(t => data.Targets[t.Target].Node == node).All(t => t.Curves.Single().Keys.Count == 1), Is.True);
             var position = new Vector3((float)Value(data, clip, node, "translation", "x"), (float)Value(data, clip, node, "translation", "y"),
                 (float)Value(data, clip, node, "translation", "z"));
             var rotation = new Quaternion((float)Value(data, clip, node, "rotation", "x"), (float)Value(data, clip, node, "rotation", "y"),
@@ -142,10 +144,10 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(warnings.Count(w => w.StartsWith(ConstraintPoseSwitch.Unswitched) && w.Contains("Glasses")), Is.EqualTo(1), string.Join("\n", warnings));
         }
 
-        // Two parts switched in one clip with long weight curves: each fits the
-        // clip's keys alone but not both. The one that does not fit is decided
-        // before the conversion, so it stays under the source the weights give
-        // now, its result line says so, and the warning names it.
+        // Two parts switched in one clip that another curve has nearly filled:
+        // each part's seven keys fit alone but not both. The one that does not
+        // fit is decided before the conversion, so it stays under the source
+        // the weights give now, its result line says so, and the warning names it.
         [Test]
         public void PartsThatDoNotFitAClipTogetherLeaveTheLaterAsBefore()
         {
@@ -154,12 +156,15 @@ namespace VRVlog.LilToonExporter.Tests
             // The fixture's hat is off at rest; a part off at rest is not switched.
             avatar.Source.transform.Find("Hat").gameObject.SetActive(true);
             var hat = Make(avatar, name: "Hat");
-            const int length = 1500;
             var clip = avatar.Clip("Raise");
             foreach (var part in new[] { "Glasses", "Hat" })
                 foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
                     AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve(part, typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
-                        new AnimationCurve(Enumerable.Range(0, length).Select(i => new Keyframe(i / 60f, weight, 0, 0)).ToArray()));
+                        AnimationCurve.Constant(0, 1f / 60, weight));
+            Child(avatar.Source.transform, "Spinner");
+            var filled = AvatarAnimatorData.MaximumKeysPerClip - 10;
+            AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Spinner", typeof(Transform), "m_LocalPosition.x"),
+                new AnimationCurve(Enumerable.Range(0, filled).Select(i => new Keyframe(i / 60f, i % 2, 0, 0)).ToArray()));
             AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
             var warnings = new List<string>();
             var report = new ExportRecoveryReport();
@@ -170,8 +175,7 @@ namespace VRVlog.LilToonExporter.Tests
             var nodes = new[] { (glasses, NodeIndex(json, "Glasses")), (hat, NodeIndex(json, "Hat")) };
             var posed = nodes.Where(n => raise.Tracks.Any(t => data.Targets[t.Target].Node == n.Item2)).ToArray();
             Assert.That(posed.Length, Is.EqualTo(1));
-            var keys = raise.Tracks.Where(t => data.Targets[t.Target].Node == posed[0].Item2).Sum(t => t.Curves.Sum(c => c.Keys.Count));
-            Assume.That(keys * 2L, Is.GreaterThan(AvatarAnimatorData.MaximumKeysPerClip), "The curves keep their keys.");
+            Assume.That(raise.Tracks.Sum(t => t.Curves.Sum(c => c.Keys.Count)), Is.EqualTo(filled + 7), "The filling curve keeps its keys.");
             var (left, node) = nodes.Single(n => n.Item2 != posed[0].Item2);
             Assert.That(ParentIndex(json, node), Is.EqualTo(NodeIndex(json, left.Eyes.name)));
             Assert.That(ParentIndex(json, posed[0].Item2), Is.EqualTo(NodeIndex(json, posed[0].Item1.Head.name)));
@@ -318,8 +322,9 @@ namespace VRVlog.LilToonExporter.Tests
             AssertAsBefore(json, data, warnings);
         }
 
-        // A weight curve with a key past the hour the file allows: the
-        // goggles stay as before and the rest of the animator is written.
+        // A weight curve whose first key is past the hour the file allows, where
+        // the one key of each pose curve would go: the goggles stay as before
+        // and the rest of the animator is written.
         [Test]
         public void AClipTheFileCannotHoldLeavesThePartAsBefore()
         {
@@ -328,10 +333,68 @@ namespace VRVlog.LilToonExporter.Tests
             var clip = avatar.Clip("Raise");
             foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
                 AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
-                    AnimationCurve.Constant(0, 3601, weight));
+                    AnimationCurve.Constant(3601, 3602, weight));
             AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
             var (json, data, warnings) = Exported(avatar);
             Assert.That(data.Controllers.Single().Layers.Any(l => l.Name == "Raise"), Is.True);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // Clips that give the sources different totals, (1, 0) and (1, 1): a
+        // blend between them mixes the weights, whose solve is not the mix of
+        // the two poses, so the goggles are exported as before.
+        [Test]
+        public void ClipsWithDifferentTotalWeightsAreNotSwitched()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            var clip = avatar.Clip("Raise");
+            foreach (var index in new[] { 0, 1 })
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                    AnimationCurve.Constant(0, 1f / 60, 1));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // Goggles that hang in a spring chain: moving them under the head
+        // would take their joint out from under the joint above it.
+        [Test]
+        public void APartInASpringChainIsNotMoved()
+        {
+            using var avatar = new AnimatorAvatar();
+            var goggles = Make(avatar);
+            var chain = Child(avatar.Source.transform, "Chain");
+            chain.gameObject.AddComponent<VRVlog.LilToonExporter.Vendor.UniVRM10.VRM10SpringBoneJoint>();
+            goggles.Part.SetParent(chain, true);
+            goggles.Part.gameObject.AddComponent<VRVlog.LilToonExporter.Vendor.UniVRM10.VRM10SpringBoneJoint>();
+            goggles.Constraint.translationAtRest = goggles.Part.localPosition;
+            goggles.Constraint.rotationAtRest = goggles.Part.localEulerAngles;
+            var clip = avatar.Clip("Raise");
+            foreach (var (index, weight) in new[] { (0, 0f), (1, 1f) })
+                AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Chain/Glasses", typeof(ParentConstraint), $"m_Sources.Array.data[{index}].weight"),
+                    AnimationCurve.Constant(0, 1f / 60, weight));
+            AvatarAnimatorCaptureTests.AddLayer(avatar, "Raise", clip);
+            var (json, data, warnings) = Exported(avatar);
+            AssertAsBefore(json, data, warnings);
+        }
+
+        // A Gesture clip turns the same constraint off: a pose in its place
+        // would lose that, so the goggles are exported as before.
+        [Test]
+        public void AConstraintAnotherControllerSwitchesIsNotReplaced()
+        {
+            using var avatar = new AnimatorAvatar();
+            Make(avatar);
+            Raise(avatar);
+            var off = avatar.Clip("Off");
+            AnimationUtility.SetEditorCurve(off, EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), "m_Enabled"), AnimationCurve.Constant(0, 1f / 60, 0));
+            var gesture = avatar.Controller("Gesture");
+            var layers = gesture.layers;
+            layers[0].stateMachine.AddState("Off").motion = off;
+            gesture.layers = layers;
+            avatar.Playables(("Gesture", gesture), ("FX", avatar.Fx));
+            var (json, data, warnings) = Exported(avatar);
             AssertAsBefore(json, data, warnings);
         }
     }

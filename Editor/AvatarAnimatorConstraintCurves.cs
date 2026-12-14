@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
@@ -24,14 +25,35 @@ namespace VRVlog.LilToonExporter
         // The objects a Transform curve of any controller moves.
         internal HashSet<GameObject> MovedObjects() => new HashSet<GameObject>(transforms.Select(each => each.Object).Where(each => each != null));
 
-        // The keys the clip held when read.
-        internal int KeysRead(int clip) => clip >= 0 && clip < clipKeysRead.Count ? clipKeysRead[clip] : int.MaxValue;
+        // The keys the clip held when read, with a material curve counted
+        // once for each slot it was read with (MaterialTargets writes it once
+        // per material): at most what Build writes.
+        internal long KeysRead(int clip) => clip >= 0 && clip < clipKeysRead.Count
+            ? clipKeysRead[clip] + clipMaterialTracks[clip].Sum(track => (long)track.Curve.Keys.Count * (MaterialSlots(track.Renderer, track.Moves) - 1))
+            : int.MaxValue;
 
-        // The tracks the clip holds now, of every kind: at most what Build writes.
-        internal int TracksRead(int clip) => clip < 0 || clip >= clipTracks.Count ? int.MaxValue :
-            clipTracks[clip].Count + clipMorphTracks[clip].Count + clipEnabledTracks[clip].Count + clipConstraintTracks[clip].Count +
-            clipMaterialTracks[clip].Count + clipSlotTracks[clip].Count + clipTransformTracks[clip].Count + clipMuscleTracks[clip].Count +
-            clipParameterTracks[clip].Count;
+        // The tracks the clip holds now, of every kind, counted the same way.
+        internal long TracksRead(int clip) => clip < 0 || clip >= clipTracks.Count ? int.MaxValue :
+            (long)clipTracks[clip].Count + clipMorphTracks[clip].Count + clipEnabledTracks[clip].Count + clipConstraintTracks[clip].Count +
+            clipMaterialTracks[clip].Sum(track => (long)MaterialSlots(track.Renderer, track.Moves)) + clipSlotTracks[clip].Count +
+            clipTransformTracks[clip].Count + clipMuscleTracks[clip].Count + clipParameterTracks[clip].Count;
+
+        int MaterialSlots(Renderer renderer, (string, string, string) moves) =>
+            slotsAtRead.TryGetValue((renderer, moves), out var slots) ? Math.Max(1, slots.Length) : 1;
+
+        // The objects ConstraintPoseSwitch wrote Transform curves for, which
+        // the file has to keep (ExportEmptyNodes.Prune).
+        internal IEnumerable<GameObject> PosedObjects => posedObjects;
+
+        // Whether a clip of another controller than the FX writes the
+        // constraint's enabled: a pose in place of the constraint would lose it.
+        internal bool EnabledOutsideFx(Component constraint)
+        {
+            var clips = Enumerable.Range(0, clipConstraintTracks.Count).Where(clip => clipConstraintTracks[clip].Any(track =>
+                track.Constraint >= 0 && track.Constraint < constraints.Count && constraints[track.Constraint].Constraint == constraint)).ToList();
+            return clips.Count > 0 && data.Controllers.Skip(1).Any(controller =>
+                controller.Layers.Any(layer => layer.States.Any(state => clips.Any(clip => Plays(state.Motion, clip)))));
+        }
 
         // Whether a layer of the FX that plays the clip has a mask naming
         // transforms without the object's, so the app would not move it there.
@@ -98,6 +120,9 @@ namespace VRVlog.LilToonExporter
             if (binding.propertyName != (unity ? "m_Active" : "IsActive")) return false;
             var holder = binding.path.Length == 0 ? root.transform : root.transform.Find(binding.path);
             var constraint = holder == null ? null : holder.GetComponent(binding.type) as Behaviour;
+            // An inactive holder of a VRC constraint that moves another object
+            // keeps it from running, which the entry of the target cannot say.
+            if (constraint != null && !constraint.gameObject.activeInHierarchy && AvatarConstraintsExport.TargetOf(constraint) != constraint.transform) return false;
             return constraint != null && constraint.enabled && AvatarConstraintsExport.IsActive(constraint) == false;
         }
 
