@@ -278,7 +278,8 @@ as on the other sets.
 
 The twelve test avatars were exported twice with each set, with the exporter
 of commit 747b002f, in one project with only the MA and NDMF packages swapped.
-All 96 exports succeeded. S2, S3 and S4 against S1: the screenshots (512) were
+All 96 exports succeeded. S2, S3 and S4 against S1: the screenshots (512 in each
+comparison) were
 the same pixels, and apart from the GUIDs in names that change between runs
 (the same names differ between the two runs of one set), the BIN chunk, the
 glTF counts, the material names, every VRM extension and the warnings were the
@@ -297,7 +298,7 @@ none of the twelve uses one.
 | `OneExplicitClipCanBeDroppedAndPreviewed`, `FourExplicitClipsCanBeDroppedAndRecorded` | every set on PC 2 | The simulated IMGUI drag does not reach the window in batch mode on PC 2. Both pass on PC 1. |
 | `LeavingTheObjectsPageAppliesItsEditsFirst` ×1 | L5 | Failed once; passes on every other run in the tables above, including the other sets on PC 2. |
 | `SavedExcludedObjectsThatLeaveNoPreviewWaitInTheList` ×1 | L6 | Failed once (the list was empty); passes on every other run in the tables above. |
-| 15 cases of `ExperimentalExpressionCaptureTests` (rebuilding the copy after an edit of the source, the two simulated IMGUI drags, and others) | S1 to S4 on PC 6 | Fail on every set on PC 6, also when the fixture runs alone (S1 and S4). The exporter code is the same as on 60b8ab5, where Q1 and R1 pass them on PC 5. The cause on PC 6 was not looked into. |
+| 15 cases of `ExperimentalExpressionCaptureTests` (rebuilding the copy after an edit of the source, the two simulated IMGUI drags, and others) | S1 to S4 on PC 6 | Fail on every set on PC 6, also when the fixture runs alone (S1 and S4). Apart from version strings, the exporter code is the same as on 60b8ab5, where Q1 and R1 pass them on PC 5. The cause on PC 6 was not looked into. |
 
 ## Earlier runs
 
