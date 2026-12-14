@@ -62,8 +62,10 @@ namespace VRVlog.AvatarAnimator
         public static readonly string[] PlayableLayerPlayables = { "action", "fx", "gesture", "additive", "sitting" };
         public static readonly string[] BlendTypes = { "1d", "2dSimpleDirectional", "2dFreeformDirectional", "2dFreeformCartesian", "direct" };
         public static readonly string[] Properties = { "active", "morph", "parameter", "enabled", "materialFloat", "materialColor", "materialTextureST", "materialSlot", "translation", "rotation", "scale", "muscle", "constraintWeight" };
-        // The sources a constraintWeight target may name: those of an entry
-        // of VRVLOG_avatar_constraints (AvatarConstraintsData.MaximumSources).
+        // The entries and sources a constraintWeight target may name: those
+        // a VRVLOG_avatar_constraints table can hold (AvatarConstraintsData's
+        // MaximumConstraints and MaximumSources).
+        public const int MaximumConstraintEntries = 4096;
         public const int MaximumConstraintSources = 1024;
         // The number of humanoid muscles, the indices of Unity's
         // HumanTrait.MuscleName a muscle target names.
@@ -953,7 +955,7 @@ namespace VRVlog.AvatarAnimator
                 {
                     Json.Obj(t, "node", "property", "index", "source", "rest");
                     target.Node = Json.NonNegative(t["node"]);
-                    target.Index = Json.NonNegative(t["index"]);
+                    target.Index = Index(t["index"], MaximumConstraintEntries);
                     target.Source = Index(t["source"], MaximumConstraintSources, true);
                     target.Rest = Json.Number(t["rest"]);
                 }

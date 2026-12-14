@@ -1122,12 +1122,12 @@ namespace VRVlog.LilToonExporter.Tests
             var targets = (List<object>)several["targets"];
             targets.Add(ConstraintWeight(3, 2, AvatarAnimatorData.MaximumConstraintSources - 1, 0L));
             targets.Add(ConstraintWeight(3, 2, 0, 1L));
-            targets.Add(ConstraintWeight(4, 3, 0, 1L));
+            targets.Add(ConstraintWeight(4, AvatarAnimatorData.MaximumConstraintEntries - 1, 0, 1L));
             targets.Add(new Dictionary<string, object> { ["node"] = 3L, ["property"] = "enabled", ["component"] = "constraint", ["index"] = 2L, ["rest"] = 1L });
             var many = AvatarAnimatorData.Read(several).Targets;
             Assert.That(many.Skip(3).Select(t => (t.Property, t.Index, t.Source)), Is.EqualTo(new[]
             {
-                ("constraintWeight", 2, -1), ("constraintWeight", 2, AvatarAnimatorData.MaximumConstraintSources - 1), ("constraintWeight", 2, 0), ("constraintWeight", 3, 0), ("enabled", 2, 0)
+                ("constraintWeight", 2, -1), ("constraintWeight", 2, AvatarAnimatorData.MaximumConstraintSources - 1), ("constraintWeight", 2, 0), ("constraintWeight", AvatarAnimatorData.MaximumConstraintEntries - 1, 0), ("enabled", 2, 0)
             }));
             // The same entry and source twice, even on another node, is one target too many.
             targets.Add(ConstraintWeight(5, 2, 0, 1L));
@@ -1142,6 +1142,7 @@ namespace VRVlog.LilToonExporter.Tests
             Rejects(t => t.Remove("index"));
             Rejects(t => t["index"] = -1L);
             Rejects(t => t["index"] = 1.5);
+            Rejects(t => t["index"] = (long)AvatarAnimatorData.MaximumConstraintEntries);
             Rejects(t => t.Remove("source"));
             Rejects(t => t["source"] = -2L);
             Rejects(t => t["source"] = (long)AvatarAnimatorData.MaximumConstraintSources);
@@ -1153,17 +1154,24 @@ namespace VRVlog.LilToonExporter.Tests
             Rejects(t => t["component"] = "constraint");
         }
 
-        // A weight is a float like any other: a layer blends it, and of the
-        // controllers that write it the one played last (the FX) wins, while
-        // a mask, which moves transforms only, does not hold it back.
+        // A weight is a float like any other: a layer at half weight mixes it
+        // halfway, and of the controllers that write it the one played last
+        // (the FX) wins, while a mask, which moves transforms only, does not
+        // hold it back.
         [Test]
         public void AnEvaluatorBlendsAConstraintWeightOverTheControllers()
         {
-            AvatarAnimatorData Played(bool fxWrites)
+            AvatarAnimatorData Played(double? fxValue, double? halfValue = null)
             {
                 var data = new AvatarAnimatorData();
                 var fx = new AvatarAnimatorData.Controller();
                 fx.Layers.Add(Hold("Fx", 0));
+                if (halfValue != null)
+                {
+                    var half = Hold("Half", 2);
+                    half.Weight = .5;
+                    fx.Layers.Add(half);
+                }
                 data.Controllers.Add(fx);
                 var gesture = new AvatarAnimatorData.Controller { Playable = "gesture" };
                 var hands = Hold("Hands", 1);
@@ -1172,6 +1180,7 @@ namespace VRVlog.LilToonExporter.Tests
                 data.Controllers.Add(gesture);
                 data.Motions.Add(new AvatarAnimatorData.Motion { Type = "clip", Clip = 0 });
                 data.Motions.Add(new AvatarAnimatorData.Motion { Type = "clip", Clip = 1 });
+                if (halfValue != null) data.Motions.Add(new AvatarAnimatorData.Motion { Type = "clip", Clip = 2 });
                 AvatarAnimatorData.Clip Holding(string name, double? value)
                 {
                     var clip = new AvatarAnimatorData.Clip { Name = name, Duration = 1, Loop = true };
@@ -1183,8 +1192,9 @@ namespace VRVlog.LilToonExporter.Tests
                     clip.Tracks.Add(track);
                     return clip;
                 }
-                data.Clips.Add(Holding("Fx", fxWrites ? .25 : (double?)null));
+                data.Clips.Add(Holding("Fx", fxValue));
                 data.Clips.Add(Holding("Hands", 1));
+                if (halfValue != null) data.Clips.Add(Holding("Half", halfValue));
                 data.Targets.Add(new AvatarAnimatorData.Target { Node = 3, Property = "constraintWeight", Index = 0, Source = 1, Rest = 0 });
                 return AvatarAnimatorData.Read(Json(data));
             }
@@ -1197,8 +1207,10 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(evaluator.Written[0], Is.True);
                 return evaluator.Values[0];
             }
-            Assert.That(Value(Played(true)), Is.EqualTo(.25).Within(1e-9));
-            Assert.That(Value(Played(false)), Is.EqualTo(1).Within(1e-9));
+            Assert.That(Value(Played(.25)), Is.EqualTo(.25).Within(1e-9));
+            Assert.That(Value(Played(null)), Is.EqualTo(1).Within(1e-9));
+            // 0.75 under a layer of weight 0.5 that writes 0.25: halfway, not either end.
+            Assert.That(Value(Played(.75, .25)), Is.EqualTo(.5).Within(1e-9));
         }
 
         // An enabled target of a component the reader does not know is read

@@ -12,7 +12,7 @@
 
 - `Properties` に `constraintWeight` を足した。対象は `node`・`property`・`index`・`source`・`rest` をちょうど持つ。`index` は `VRVLOG_avatar_constraints` の `constraints` の番号（`Target.Index`）、`source` はその項目の取り付け先の番号で、-1 はコンストレイント自身の重み（`Target.Source`）。`rest` は表の重み
 - 重なりは `(index, source)` で確かめる。同じ項目の同じ重みを2つの対象が動かすことはない。`node` は今のコンストレイントの `enabled` の対象と同じく、アプリが表の項目のノードと突き合わせるために持つ
-- `source` は -1 以上、`MaximumConstraintSources`（1024、`AvatarConstraintsData.MaximumSources` と同じ）未満。`AvatarAnimatorData.cs` は `ExpressionAnimationData.cs` のほかに頼らずに写せるよう、定数を持つ
+- `index` は `MaximumConstraintEntries`（4096、`AvatarConstraintsData.MaximumConstraints` と同じ）未満、`source` は -1 以上、`MaximumConstraintSources`（1024、`AvatarConstraintsData.MaximumSources` と同じ）未満。`AvatarAnimatorData.cs` は `ExpressionAnimationData.cs` のほかに頼らずに写せるよう、定数を持つ
 - 値の範囲は決めない（表の重みと同じ）。値でどう解くかは読み手が決める
 - 評価器は変えない。重みはほかの float と同じく混ぜ、マスクは Transform と muscle だけに効く
 - 書き出し（Editor）はまだこの対象を書かない。書き出しの結果は変わらない
