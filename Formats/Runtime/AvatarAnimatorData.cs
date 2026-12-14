@@ -61,7 +61,10 @@ namespace VRVlog.AvatarAnimator
         public static readonly string[] LayerPlayables = { "action", "fx", "gesture", "additive" };
         public static readonly string[] PlayableLayerPlayables = { "action", "fx", "gesture", "additive", "sitting" };
         public static readonly string[] BlendTypes = { "1d", "2dSimpleDirectional", "2dFreeformDirectional", "2dFreeformCartesian", "direct" };
-        public static readonly string[] Properties = { "active", "morph", "parameter", "enabled", "materialFloat", "materialColor", "materialTextureST", "materialSlot", "translation", "rotation", "scale", "muscle" };
+        public static readonly string[] Properties = { "active", "morph", "parameter", "enabled", "materialFloat", "materialColor", "materialTextureST", "materialSlot", "translation", "rotation", "scale", "muscle", "constraintWeight" };
+        // The sources a constraintWeight target may name: those of an entry
+        // of VRVLOG_avatar_constraints (AvatarConstraintsData.MaximumSources).
+        public const int MaximumConstraintSources = 1024;
         // The number of humanoid muscles, the indices of Unity's
         // HumanTrait.MuscleName a muscle target names.
         public const int MuscleCount = 95;
@@ -283,6 +286,11 @@ namespace VRVlog.AvatarAnimator
         // A muscle target is humanoid muscle Muscle (an index of Unity's
         // HumanTrait.MuscleName), which belongs to no node (Node is -1), its
         // Rest the T-pose's 0.
+        // A constraintWeight target is a weight of entry Index of the
+        // VRVLOG_avatar_constraints table, whose node is Node: the weight of
+        // its source Source, or with Source -1 the constraint's own weight,
+        // Rest the weight in the table. Its values are read as the curve
+        // holds them; how a reader solves the constraint with them is up to it.
         // A target of a property this reader does not know (Known is false),
         // or an enabled target of a component it does not know,
         // is read without looking at its keys: a newer exporter may write
@@ -303,6 +311,7 @@ namespace VRVlog.AvatarAnimator
             public int Index;
             public int Slot;
             public int Muscle;
+            public int Source;
             public bool Euler;
             public Dictionary<string, object> Fields;
             public bool Stepped => Property == "materialSlot";
@@ -506,6 +515,7 @@ namespace VRVlog.AvatarAnimator
             : IsMaterialChannel(t.Property) ? new Dictionary<string, object> { ["property"] = t.Property, ["material"] = (long)t.Material, ["name"] = t.Name, ["channel"] = t.Channel, ["rest"] = t.Rest }
             : t.Property == "materialSlot" ? new Dictionary<string, object> { ["node"] = (long)t.Node, ["property"] = t.Property, ["slot"] = (long)t.Slot, ["rest"] = (long)t.Rest }
             : t.Property == "muscle" ? new Dictionary<string, object> { ["property"] = t.Property, ["muscle"] = (long)t.Muscle, ["rest"] = t.Rest }
+            : t.Property == "constraintWeight" ? new Dictionary<string, object> { ["node"] = (long)t.Node, ["property"] = t.Property, ["index"] = (long)t.Index, ["source"] = (long)t.Source, ["rest"] = t.Rest }
             : IsTransform(t.Property) && t.Euler ? new Dictionary<string, object> { ["node"] = (long)t.Node, ["property"] = t.Property, ["channel"] = t.Channel, ["euler"] = true, ["rest"] = t.Rest }
             : IsTransform(t.Property) ? new Dictionary<string, object> { ["node"] = (long)t.Node, ["property"] = t.Property, ["channel"] = t.Channel, ["rest"] = t.Rest }
             : new Dictionary<string, object> { ["node"] = (long)t.Node, ["property"] = t.Property, ["rest"] = t.Rest == 0 || t.Rest == 1 ? (object)(long)t.Rest : t.Rest };
@@ -939,6 +949,14 @@ namespace VRVlog.AvatarAnimator
                     target.Muscle = Index(t["muscle"], MuscleCount);
                     target.Rest = Json.Number(t["rest"]);
                 }
+                else if (target.Property == "constraintWeight")
+                {
+                    Json.Obj(t, "node", "property", "index", "source", "rest");
+                    target.Node = Json.NonNegative(t["node"]);
+                    target.Index = Json.NonNegative(t["index"]);
+                    target.Source = Index(t["source"], MaximumConstraintSources, true);
+                    target.Rest = Json.Number(t["rest"]);
+                }
                 else if (IsTransform(target.Property))
                 {
                     // Only a rotation is Euler, and its euler key is true.
@@ -966,13 +984,13 @@ namespace VRVlog.AvatarAnimator
                 // constraint's enabled (an entry moves one node), (material, name) for materialFloat,
                 // (material, name, channel) for materialColor and materialTextureST,
                 // (node, slot) for materialSlot, (node, channel) for translation, rotation and scale,
-                // (muscle) for muscle.
+                // (muscle) for muscle, (index, source) for constraintWeight.
                 var material = target.Property == "materialFloat" || IsMaterialChannel(target.Property);
                 var key = target.Property == "morph" ? target.Morph : target.Property == "parameter" ? target.Parameter : material ? target.Material :
-                    target.Property == "materialSlot" ? target.Slot : target.Property == "enabled" ? target.Index : target.Property == "muscle" ? target.Muscle : 0;
+                    target.Property == "materialSlot" ? target.Slot : target.Property == "enabled" || target.Property == "constraintWeight" ? target.Index : target.Property == "muscle" ? target.Muscle : 0;
                 var keyName = target.Property == "enabled" ? target.Component : material ? target.Name + (target.Channel != null ? "." + target.Channel : "")
-                    : IsTransform(target.Property) ? target.Channel : null;
-                var keyNode = target.Property == "enabled" && target.Component == "constraint" ? -1 : target.Node;
+                    : IsTransform(target.Property) ? target.Channel : target.Property == "constraintWeight" ? target.Source.ToString(CultureInfo.InvariantCulture) : null;
+                var keyNode = target.Property == "enabled" && target.Component == "constraint" || target.Property == "constraintWeight" ? -1 : target.Node;
                 if (!seenTargets.Add((keyNode, target.Property, key, keyName))) throw Json.Bad();
                 data.Targets.Add(target);
             }
