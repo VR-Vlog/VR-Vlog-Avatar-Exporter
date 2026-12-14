@@ -1,0 +1,12 @@
+{
+  "name": "VRVlog.LilToonExporter.UploadSend.Tests",
+  "rootNamespace": "VRVlog.LilToonExporter.UploadSend.Tests",
+  "references": [
+    "VRVlog.LilToonExporter.UploadSend",
+    "VRVlog.LilToonExporter.Editor",
+    "VRVlog.LilToonExporter.Compatibility"
+  ],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}
