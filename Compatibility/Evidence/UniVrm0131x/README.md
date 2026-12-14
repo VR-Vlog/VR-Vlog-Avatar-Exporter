@@ -76,3 +76,37 @@ feature cases plus the default material of all 52 catalogue shaders).
 are identical before and after the fix and between the two UniVRM versions, so
 these materials do not exercise several blend shapes with different normals on
 one mesh; `MorphNormalExportTests` covers that case.
+
+## UniVRM 0.131.5 installed in the project
+
+The exporter writes with its bundled UniVRM 0.131.4 copy
+(`Editor/Vendor/UniVRM/VERSION.json`), so a newer official UniVRM in the
+project does not change what it writes. 0.131.5 changes one runtime line from
+0.131.4, the `MeshRenderer` branch of `MeshExportInfo.IsSameMeshAndMaterials`
+in UniGLTF ([vrm-c/UniVRM#2852](https://github.com/vrm-c/UniVRM/pull/2852)),
+plus the version strings. The bundled copy keeps the 0.131.4 code. These runs
+check that a project with 0.131.5 compiles with the exporter and gives the same
+results as a project with 0.131.4.
+
+Two projects made with `Tools/create-liltoon-version-projects.py`, differing
+only in the project's own UniVRM (`com.vrmc.gltf` and `com.vrmc.vrm` from the
+`v0.131.4` and `v0.131.5` tags). Unity 2022.3.22f1, Built-in RP, Windows,
+batch mode, lilToon 2.3.4, VRChat SDK 3.10.5, NDMF 1.15.1, Modular Avatar
+1.19.4, AAO not installed. Exporter `6461d68`.
+
+| Set | Project UniVRM | Profile | Total | Passed | Failed | Skipped |
+|---|---|---|---|---|---|---|
+| P4 | 0.131.4 | exporter-integration | 1935 | 1920 | 0 | 15 |
+| P5 | 0.131.5 | exporter-integration | 1935 | 1920 | 0 | 15 |
+
+Every case has the same result on both sets. The 15 skipped cases need AAO or
+Mesh Deleter, which these projects do not have; for the same reason the runner
+reports the required AAO regression
+(`PhysBoneSpringExportTests.InstalledAvatarOptimizerPreservesSpringMotionAndCollisionsAfterFullExport`)
+as not run. AAO is covered by `Evidence/AaoRange`.
+
+`Tools/run-liltoon-version-parity.py` passed on both sets (A vs A-again and
+A vs B, 63 pairs each). The 63 P4 and P5 exports of each side are
+byte-identical, and `Tools/compare-liltoon-version-exports.py` reports no JSON
+or binary difference, including `asset.generator`, which now comes from the
+bundled copy.

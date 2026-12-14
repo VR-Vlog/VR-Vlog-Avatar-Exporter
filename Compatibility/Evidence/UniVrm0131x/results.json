@@ -34,6 +34,22 @@
    "ndmf": "1.8.3",
    "modularAvatar": "1.13.4",
    "aao": "1.8.15"
+  },
+  "P4": {
+   "uniVrm": "0.131.4",
+   "lilToon": "2.3.4",
+   "vrchatSdk": "3.10.5",
+   "ndmf": "1.15.1",
+   "modularAvatar": "1.19.4",
+   "aao": null
+  },
+  "P5": {
+   "uniVrm": "0.131.5",
+   "lilToon": "2.3.4",
+   "vrchatSdk": "3.10.5",
+   "ndmf": "1.15.1",
+   "modularAvatar": "1.19.4",
+   "aao": null
   }
  },
  "runs": [
@@ -287,6 +303,26 @@
     "VRVlog.LilToonExporter.Tests.MeshDeleterIntegrationTests.DeletedSharedMeshAndMorphSurviveOneClickExportAndReimport(True,False)",
     "VRVlog.LilToonExporter.Tests.MeshDeleterIntegrationTests.DeletedSharedMeshAndMorphSurviveOneClickExportAndReimport(True,True)"
    ]
+  },
+  {
+   "set": "P4",
+   "profile": "exporter-integration",
+   "commit": "6461d68779c91aca9a9a62efc300eac62d8cec67",
+   "total": 1935,
+   "passed": 1920,
+   "failed": 0,
+   "skipped": 15,
+   "failed_cases": []
+  },
+  {
+   "set": "P5",
+   "profile": "exporter-integration",
+   "commit": "6461d68779c91aca9a9a62efc300eac62d8cec67",
+   "total": 1935,
+   "passed": 1920,
+   "failed": 0,
+   "skipped": 15,
+   "failed_cases": []
   }
  ],
  "focused": [
@@ -360,6 +396,20 @@
   {
    "compared": "U3 before vs after fix",
    "commit": "fe1c336e1f36f24154fd3cc933ea9af91c79db98 -> 441aff803a87f7c4ad5e238b7ef2ceedbd0ee784",
+   "pairs": 63,
+   "jsonDifferencePaths": [],
+   "binaryDifferences": 0
+  },
+  {
+   "compared": "P4 vs P5 (A)",
+   "commit": "6461d68779c91aca9a9a62efc300eac62d8cec67",
+   "pairs": 63,
+   "jsonDifferencePaths": [],
+   "binaryDifferences": 0
+  },
+  {
+   "compared": "P4 vs P5 (B)",
+   "commit": "6461d68779c91aca9a9a62efc300eac62d8cec67",
    "pairs": 63,
    "jsonDifferencePaths": [],
    "binaryDifferences": 0

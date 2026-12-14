@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.19.3 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.19.5 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -187,6 +187,107 @@ FX's initial state of seven BlendShapes could not be fixed and the export
 copy's values were kept; 1.19.3 does not, and the exported meshes and
 screenshots are the same.
 
+## 1.19.4
+
+Q1 (Modular Avatar 1.19.4 with NDMF 1.15.1, VRChat SDK 3.10.5, lilToon 2.3.4,
+no project UniVRM and no AAO) ran on commit 7a191d9 on a fifth Windows PC
+(PC 5), in the signed-in desktop session. Each zip was checked against the
+SHA-256 of the VPM listing. The only change from 1.19.3 is a condition in
+`ParameterAssignerPass.Execute` (#2257: menu items that all use manual values no
+longer change the default in `MA Parameters`); the
+`ParameterAssignerPass.AssignMenuItemParameter` method the exporter calls is
+unchanged.
+
+| Set | Modular Avatar | NDMF | AppearancePreparation | MaReactiveExpressionExport | MaDeletionExport | NdmfPreparation | ExperimentalExpressionCapture |
+|---|---|---|---|---|---|---|---|
+| Q1 | 1.19.4 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 195/0/4 |
+
+The skips are the same cases as on the other sets. The two drag cases that
+failed on P1 and P2 pass on PC 5. A first run made while two
+other test runs were using the same PC failed 15 cases of
+`ExperimentalExpressionCaptureTests`, all in the timing of rebuilding the
+source; the fixture alone and a second run of all five passed them, and that
+run is the one recorded.
+
+The twelve test avatars of the 1.19.3 runs were exported again with 1.19.4,
+twice, with the same exporter (the 2.1.1 release) and on the same PC as those
+1.19.3 exports, not PC 5. All 24 exports succeeded. Against the 1.19.3 exports
+the screenshots (512) were the same pixels, and apart
+from the GUIDs in names that change between runs, the BIN chunk, the glTF
+counts, the material names, every VRM extension including
+`VRVLOG_avatar_animator`, and the warnings were the same.
+
+## 1.19.5
+
+R1 (Modular Avatar 1.19.5 with NDMF 1.15.1, VRChat SDK 3.10.5, lilToon 2.3.4,
+no project UniVRM and no AAO) and Q1 again ran on commit 60b8ab5 on PC 5, in
+the signed-in desktop session, in the same project with only the Modular Avatar
+package swapped. Each zip was
+checked against the SHA-256 of the VPM listing. 1.19.5 adds the optional
+argument `configuredBoolDefault` to
+`ParameterAssignerPass.AssignMenuItemParameter`, so the exporter before be6ae74
+(2.1.1 included) did not find the method and stopped the freeze for avatars with MA menu items
+and excluded objects (#923). With `configuredBoolDefault` left at its default
+the method returns the same values as on 1.19.4.
+
+| Set | Modular Avatar | NDMF | AppearancePreparation | MaReactiveExpressionExport | MaDeletionExport | NdmfPreparation | ExperimentalExpressionCapture |
+|---|---|---|---|---|---|---|---|
+| Q1 | 1.19.4 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 195/0/4 |
+| R1 | 1.19.5 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 195/0/4 |
+
+The skips are the same cases as on the other sets.
+
+The twelve test avatars of the 1.19.4 runs were exported twice with 1.19.4 and
+twice with 1.19.5, with the exporter of commit be6ae74 (60b8ab5, the commit of
+the focused runs, differs from it only in looking the method up once), in the
+signed-in desktop session of the same PC as the 1.19.4 exports. All 48 exports
+succeeded, including the ten exports of the five avatars that have MA menu items
+and excluded objects and that stopped on 1.19.5 with 2.1.1. 1.19.5 against 1.19.4, and 1.19.4 against the 1.19.4 exports made
+with 2.1.1: the screenshots (512) were the same pixels, and apart from the
+GUIDs in names that change between runs, the BIN chunk, the glTF counts, the
+material names, every VRM extension and the warnings were the same. 1.19.5
+also changes how the default of a menu item with an automatic value is chosen
+when its parameter is declared as a Bool in another `MA Parameters` or in the
+Expression Parameters, including in the preview the freeze reads; none of the
+twelve exports changed, but whether any of the twelve has such a menu item was
+not checked, and no test covers it.
+
+## 1.20.0-rc.0 and NDMF 1.15.3
+
+S1 (Modular Avatar 1.19.5 with NDMF 1.15.1), S2 (1.20.0-rc.0 with 1.15.1), S3
+(1.19.5 with 1.15.3) and S4 (1.20.0-rc.0 with 1.15.3), each with VRChat SDK
+3.10.5, lilToon 2.3.4, no project UniVRM and no AAO, ran on commit 747b002f on
+a sixth Windows PC (PC 6), the PC of the earlier twelve-avatar exports, in
+batch mode from the signed-in desktop session. Each zip was checked against
+the SHA-256 of the VPM listing. 1.20.0-rc.0 is a pre-release; like every MA
+pre-release it is accepted as 1.20.0, and the verified version stays 1.19.5.
+The members the freeze reads are unchanged in 1.20.0-rc.0
+(`ParameterAssignerPass.AssignMenuItemParameter` has the same parameters), and
+NDMF 1.15.2 and 1.15.3 do not change the build API the exporter calls.
+
+| Set | Modular Avatar | NDMF | AppearancePreparation | MaReactiveExpressionExport | MaDeletionExport | NdmfPreparation | ExperimentalExpressionCapture |
+|---|---|---|---|---|---|---|---|
+| S1 | 1.19.5 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 180/15/4 |
+| S2 | 1.20.0-rc.0 | 1.15.1 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 180/15/4 |
+| S3 | 1.19.5 | 1.15.3 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 180/15/4 |
+| S4 | 1.20.0-rc.0 | 1.15.3 | 12/0/0 | 6/0/0 | 6/0/0 | 92/0/0 | 180/15/4 |
+
+The same 15 cases fail on all four sets, including S1, which has the packages
+of R1; they are listed under the failures below. The skips are the same cases
+as on the other sets.
+
+The twelve test avatars were exported twice with each set, with the exporter
+of commit 747b002f, in one project with only the MA and NDMF packages swapped.
+All 96 exports succeeded. S2, S3 and S4 against S1: the screenshots (512 in each
+comparison) were
+the same pixels, and apart from the GUIDs in names that change between runs
+(the same names differ between the two runs of one set), the BIN chunk, the
+glTF counts, the material names, every VRM extension and the warnings were the
+same. Not covered by these avatars: the features new in 1.20.0-rc.0 that need
+VRChat SDK 3.11 (smaller Int menu parameters, the removal of Sync Parameter
+Sequence), and NDMF 1.15.3's fix for `AnimatorOverrideController`, because
+none of the twelve uses one.
+
 ## Failures outside the range
 
 | Cases | Sets | Cause |
@@ -197,6 +298,7 @@ screenshots are the same.
 | `OneExplicitClipCanBeDroppedAndPreviewed`, `FourExplicitClipsCanBeDroppedAndRecorded` | every set on PC 2 | The simulated IMGUI drag does not reach the window in batch mode on PC 2. Both pass on PC 1. |
 | `LeavingTheObjectsPageAppliesItsEditsFirst` ×1 | L5 | Failed once; passes on every other run in the tables above, including the other sets on PC 2. |
 | `SavedExcludedObjectsThatLeaveNoPreviewWaitInTheList` ×1 | L6 | Failed once (the list was empty); passes on every other run in the tables above. |
+| 15 cases of `ExperimentalExpressionCaptureTests` (rebuilding the copy after an edit of the source, the two simulated IMGUI drags, and others) | S1 to S4 on PC 6 | Fail on every set on PC 6, also when the fixture runs alone (S1 and S4). Apart from version strings, the exporter code is the same as on 60b8ab5, where Q1 and R1 pass them on PC 5. The cause on PC 6 was not looked into. |
 
 ## Earlier runs
 
