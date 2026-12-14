@@ -109,7 +109,10 @@ per toggle (MA 1.19.2). MA 1.19.4 gives the same focused test results and the
 same exported files as 1.19.3. MA 1.19.5 gives the same focused test results
 and the same exported files as 1.19.4 with the exporter after 2.1.1; 2.1.1 and
 earlier stop the freeze on 1.19.5 for avatars with MA menu items and excluded
-objects.
+objects. NDMF 1.15.3 gives the same focused test results and the same exported
+files as 1.15.1, with MA 1.19.5 and with 1.20.0-rc.0, so the verified NDMF
+version is 1.15.3. MA 1.20.0-rc.0 gives the same results as 1.19.5; it is a
+pre-release, so the verified MA version stays 1.19.5.
 Results:
 [Evidence/ModularAvatarRange](Evidence/ModularAvatarRange/README.md).
 
