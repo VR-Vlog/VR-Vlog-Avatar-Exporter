@@ -1,0 +1,10 @@
+{
+  "name": "VRVlog.LilToonExporter.UploadSend",
+  "rootNamespace": "VRVlog.LilToonExporter.UploadSend",
+  "references": [
+    "VRVlog.LilToonExporter.Editor",
+    "VRVlog.LilToonExporter.Compatibility"
+  ],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}
