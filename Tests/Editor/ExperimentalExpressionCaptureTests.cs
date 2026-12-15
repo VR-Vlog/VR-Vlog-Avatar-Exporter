@@ -17,6 +17,17 @@ namespace VRVlog.LilToonExporter.Tests
 {
     public sealed class ExperimentalExpressionCaptureTests
     {
+        // The board holds its actions while Unity compiles, as it should: the
+        // reload that follows would drop them. On a project's first run an SDK
+        // changes player settings at the first editor update, and the test runner
+        // locks assembly reloads, so that compile stays pending for the whole run
+        // and every test that waits for an action fails. Let it reload first.
+        [UnitySetUp]
+        public IEnumerator WaitForAPendingCompile()
+        {
+            if (EditorApplication.isCompiling) yield return new WaitForDomainReload();
+        }
+
         [Test]
         public void APresetShapeTheCopyCannotResolveIsLeftOutWithAWarning()
         {
