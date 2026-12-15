@@ -145,6 +145,7 @@ public static class AvatarAnimatorEvaluatorTests
         StateOptions();
         Unsupported();
         FxLayerSkips();
+        FxLayerSkipEdges();
         Controllers();
         ControllerOmitted();
         Arguments();
@@ -1019,7 +1020,7 @@ public static class AvatarAnimatorEvaluatorTests
 
     // M15: an FX layer the evaluator cannot play is skipped by itself. It
     // keeps its index, never steps or writes, and the FX's other layers play
-    // as if it were not there; FxLayerSkipReasons says why.
+    // as when it writes nothing; FxLayerSkipReasons says why.
     static void FxLayerSkips()
     {
         var cases = new (string what, bool read, Action<Builder, int, int> change)[]
@@ -1122,6 +1123,142 @@ public static class AvatarAnimatorEvaluatorTests
         }
         for (var i = 0; i < draws[0].Count; i++) Check(draws[0][i] == draws[1][i], "preventRepeats draws as a random that may repeat, draw " + i);
         Check(new HashSet<double>(draws[1]).Count > 1, "and still plays");
+    }
+
+    // A skipped first layer of the FX stays its base layer, as Unity still
+    // plays it there: the next layer keeps its own weight and the first
+    // layer's mask decides the muscles the FX moves (M16), as with a first
+    // layer that writes nothing. A skipped layer's behaviours never run, an
+    // FX whose every layer is skipped writes nothing, and a gesture or action
+    // with a random that prevents repeats, skipped whole before, plays.
+    static void FxLayerSkipEdges()
+    {
+        var runs = new List<double[]>();
+        foreach (var additive in new[] { true, false })
+        {
+            var b = new Builder();
+            var node = b.Target();
+            var arm = Muscle(b, 39);
+            var thumb = Muscle(b, 55);
+            var first = b.Layer("First");
+            first.Mask = new AvatarAnimatorData.Mask();
+            first.Mask.Humanoid.Add(5);
+            if (additive)
+            {
+                first.Blending = "additive";
+                Builder.State(first, "Add", b.Clip(0, false, (node, 9), (arm, .9)));
+            }
+            else Builder.State(first, "Empty", -1);
+            var next = b.Layer("Next", .5);
+            Builder.State(next, "Pose", b.Clip(0, false, (node, 1), (arm, .8), (thumb, .8)));
+            var e = b.Build();
+            var what = additive ? "a skipped first layer" : "a first layer that writes nothing";
+            Check((e.FxLayerSkipReasons[0] != null) == additive && e.FxLayerSkipReasons[1] == null, what + ": only an additive first layer is skipped");
+            Run(e, .5);
+            Near(e.LayerWeight(1), .5, what + ": the next layer keeps its own weight");
+            Near(e.Values[node], .5, what + ": and blends at it over the rest");
+            Near(e.Values[arm], .4, what + ": its mask lets the FX move the arm");
+            Check(e.Values[thumb] == 0 && !e.Written[thumb], what + ": and keeps it off the fingers");
+            runs.Add(new[] { e.Values[node], e.Values[arm], e.Values[thumb], e.Written[node] ? 1 : 0, e.Written[arm] ? 1 : 0 });
+        }
+        for (var i = 0; i < runs[0].Length; i++) Check(runs[0][i] == runs[1][i], "a skipped first layer plays as a first layer that writes nothing, value " + i);
+
+        // A skipped layer's behaviours never run, on its default state or on one its transitions lead to.
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var seen = b.Parameter("Seen", "bool");
+            var node = b.Target();
+            var other = b.Target();
+            var watcher = b.Layer("Watcher");
+            var waiting = Builder.State(watcher, "Waiting", b.Clip(0, false, (node, 0)));
+            var reacted = Builder.State(watcher, "Reacted", b.Clip(0, false, (node, 1)));
+            watcher.States[waiting].Transitions.Add(To(reacted).When(seen, "if"));
+            var skipped = b.Layer("Additive");
+            skipped.Blending = "additive";
+            var idle = Builder.State(skipped, "Idle", -1);
+            var drive = Builder.State(skipped, "Drive", -1);
+            skipped.States[idle].Transitions.Add(To(drive).When(go, "if"));
+            foreach (var s in new[] { idle, drive })
+            {
+                var driver = new AvatarAnimatorData.Behaviour { Type = "parameterDriver" };
+                driver.Operations.Add(new AvatarAnimatorData.Operation { Type = "set", Parameter = seen, Value = 1 });
+                skipped.States[s].Behaviours.Add(driver);
+                skipped.States[s].Behaviours.Add(new AvatarAnimatorData.Behaviour { Type = "layerControl", Playable = "fx", Layer = 2, GoalWeight = 0, BlendDuration = 0 });
+            }
+            Builder.State(b.Layer("Faded", .5), "On", b.Clip(0, false, (other, 1)));
+            var e = b.Build();
+            Check(e.FxLayerSkipReasons[1] != null, "the additive layer with behaviours is skipped");
+            e.Advance(Frame);
+            e.Set(go, 1);
+            Run(e, .5);
+            Check(e.Get(seen) == 0, "a skipped layer's Parameter Driver never runs");
+            Check(e.State(0) == waiting && e.Values[node] == 0, "so a layer that watches its parameter stays");
+            Check(e.State(1) == -1, "a skipped layer enters no state");
+            Near(e.LayerWeight(2), .5, "a skipped layer's Layer Control never runs");
+            Near(e.Values[other], .5, "so the layer it would fade plays at its own weight");
+        }
+
+        // An FX whose every layer is skipped writes nothing, and a gesture still plays under it.
+        {
+            var b = new Builder();
+            var node = b.Target();
+            var hand = b.Target();
+            var additive = b.Layer("Additive");
+            additive.Blending = "additive";
+            Builder.State(additive, "A", b.Clip(0, false, (node, 1)));
+            var synced = b.Layer("Synced");
+            synced.SyncedLayer = 0;
+            Builder.State(synced, "A", b.Clip(0, false, (node, 2)));
+            Playable(b, "gesture");
+            Builder.State(b.Layer("Hands"), "Fist", b.Clip(0, false, (hand, 1)));
+            Check(AvatarAnimatorEvaluator.Supports(b.Data, out var reason) && reason == null, "an FX whose every layer is skipped is not refused");
+            var e = b.Build();
+            Check(e.FxLayerSkipReasons.Count == 2 && e.FxLayerSkipReasons[0] != null && e.FxLayerSkipReasons[1] != null, "every layer of that FX is skipped");
+            Check(e.LayerIndex(0, 0) == -1 && e.LayerIndex(0, 1) == -1 && e.LayerIndex(1, 0) == 2 && e.SkipReason(1) == null, "the gesture's layers follow the FX's");
+            Run(e, .5);
+            Check(e.Values[node] == 0 && !e.Written[node], "that FX writes nothing");
+            Check(e.Values[hand] == 1 && e.Written[hand], "and the gesture plays");
+        }
+
+        // A gesture or action with a random that prevents repeats was skipped
+        // whole; it plays now, drawing as a random that may repeat.
+        foreach (var playable in new[] { "gesture", "action" })
+        {
+            var draws = new List<double>[2];
+            for (var run = 0; run < 2; run++)
+            {
+                var (b, _, _) = FxToggle();
+                Playable(b, playable);
+                var go = b.Parameter("Go", "bool");
+                var pick = b.Parameter("Pick", "int");
+                var hand = b.Target();
+                var layer = b.Layer("Random");
+                var idle = Builder.State(layer, "Idle", b.Clip(0, false, (hand, 0)));
+                var roll = Builder.State(layer, "Roll", b.Clip(0, false, (hand, 1)));
+                layer.States[idle].Transitions.Add(To(roll).When(go, "if"));
+                layer.States[roll].Transitions.Add(To(idle).When(go, "ifNot"));
+                var driver = new AvatarAnimatorData.Behaviour { Type = "parameterDriver" };
+                driver.Operations.Add(new AvatarAnimatorData.Operation { Type = "random", Parameter = pick, ValueMin = 0, ValueMax = 3, PreventRepeats = run == 1 });
+                layer.States[roll].Behaviours.Add(driver);
+                var sequence = new[] { .1, .1, .6, .6, .9, .3 };
+                var next = 0;
+                var e = b.Build(() => sequence[next++ % sequence.Length]);
+                Check(e.SkipReason(1) == null && e.LayerIndex(1, 0) == 1, playable + " with a random that prevents repeats plays, run " + run);
+                draws[run] = new List<double>();
+                for (var i = 0; i < 12; i++)
+                {
+                    e.Set(go, i % 2 == 0 ? 1 : 0);
+                    e.Advance(Frame);
+                    e.Advance(Frame);
+                    Check(e.State(1) == (i % 2 == 0 ? roll : idle), playable + " follows its parameter, run " + run + ", step " + i);
+                    if (playable == "gesture") Check(e.Values[hand] == (i % 2 == 0 ? 1 : 0), "the gesture writes its target, run " + run + ", step " + i);
+                    draws[run].Add(e.Get(pick));
+                }
+            }
+            for (var i = 0; i < draws[0].Count; i++) Check(draws[0][i] == draws[1][i], playable + ": preventRepeats draws as a random that may repeat, draw " + i);
+            Check(new HashSet<double>(draws[1]).Count > 1, playable + ": and the draws differ");
+        }
     }
 
     // Starts a controller of the playable; the layers that follow go in it.
