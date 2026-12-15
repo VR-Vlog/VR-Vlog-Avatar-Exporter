@@ -19,6 +19,7 @@ VRChat 向けのポーズの仕組み（座る・寝るなどのポーズをメ�
 
 - 構成による判定に、ポーズを付ける仕組みの判定を 2 つ足した。どちらも名前・GUID の一覧は使わない。**補助ギミックを自動除外** がオンのときだけ行い、外したものは既存の **含める** で残せる。
 - ボーンの付け替え（ルール ID `skeleton-takeover`）: World Fixed Object を持つ階層の中に、Hips を対象にした Bone Proxy（`boneReference` が Hips で `subPath` が空、または参照先がアバターの Hips）があれば、その階層を丸ごと外す。
+  - 外す単位の階層に、ボーンを持つ SkinnedMeshRenderer か Merge Armature・Mesh Settings もあれば、外さずに「確認が必要」にする（2026-12-16 追記）。仕組みと衣装を同じまとめ用の親の下に置いたとき、衣装ごと外さないため。ポーズのアニメーションの判定と同じ見方
 - ポーズのアニメーション（ルール ID `pose-motion`）: コンポーネントのシリアライズされた参照から AnimationClip・AnimatorController・BlendTree をたどり、胴（Spine・Chest・UpperChest）か脚（UpperLeg・LowerLeg・Foot・Toes）の muscle カーブを持つものを参照していれば、その階層を丸ごと外す。手・指・頭・目・顎は、ジェスチャー・表情・手に持つ小物・頭の向きでも動くため数えない。
   - アバターのルートのコンポーネント・VRChat の SDK のコンポーネント（Avatar Descriptor・Station など）は見ない。座りや移動のアニメーションはそこにもあるため。
   - ポーズのライブラリのコンポーネントは見ない。外すとポーズの取り込みが消えるため。

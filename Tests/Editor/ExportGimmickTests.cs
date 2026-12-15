@@ -1042,6 +1042,29 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.SkeletonTakeoverReason));
         }
 
+        [Test] public void ParentHoldingTheHipsToolAndAnOutfitIsReviewed()
+        {
+            var group = Child("group");
+            var tool = Child("pose tool", group.transform); tool.AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
+            var driver = Child("driver", tool.transform).AddComponent(MaType(ExportGimmickRules.BoneProxy));
+            using (var serialized = new SerializedObject(driver))
+            {
+                serialized.FindProperty("boneReference").intValue = (int)HumanBodyBones.Hips;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var skin = Skin("dress", normal); skin.transform.SetParent(group.transform, false);
+            skin.bones = new[] { Child("hips").transform };
+            var finding = PoseFindings().Single();
+            Assert.That(finding.Target, Is.SameAs(group));
+            Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Review));
+            Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.BoundOutfitReviewReason));
+            Assert.That(ExportGimmickDetection.AutomaticRoots(new[] { finding }, null), Is.Empty);
+            skin.bones = Array.Empty<Transform>();
+            finding = PoseFindings().Single();
+            Assert.That(finding.Target, Is.SameAs(group));
+            Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Hierarchy));
+        }
+
         // The gimmick list of the export windows: the "VRMに入れる" choice saved
         // in the avatar's export settings.
         [Test] public void ChoiceRoundTripsThroughTheSavedSettings()

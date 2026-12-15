@@ -179,8 +179,8 @@ namespace VRVlog.LilToonExporter
                 else if (included.Count > 0 ? !included.Contains(GenericPlatform) : excludedPlatforms.Contains(GenericPlatform))
                     Add(target, ExportGimmickRules.PlatformFilter, PlatformFilterReason, null);
             }
-            foreach (var (tool, ruleId, reason) in PoseTools(source, excluded))
-                if (!Skipped(tool)) Add(tool, ruleId, reason, null);
+            foreach (var (tool, ruleId, reason, review) in PoseTools(source, excluded))
+                if (!Skipped(tool)) Add(tool, ruleId, reason, review);
             foreach (var candidate in source.GetComponentsInChildren<Transform>(true)
                          .Where(t => t != source.transform && !excluded(t) && t.GetComponents<Component>().Any(c => IsType(c, StructuralEntryTypes)))
                          .OrderBy(Depth).ToArray())
@@ -281,6 +281,7 @@ namespace VRVlog.LilToonExporter
 
         internal const string PoseMotionReason = "体の姿勢を動かすポーズ用のアニメーションを持つ仕組みです。ポーズはアプリで付けます。";
         internal const string SkeletonTakeoverReason = "書き出しの前の処理で体の骨を別の場所へ付け替える仕組みです。VRMで体の骨の親子が崩れ、ポーズが付かなくなります。";
+        internal const string BoundOutfitReviewReason = "体に付く衣装を含むため、システム全体は残します。";
         // The trunk and legs. Hands, fingers, the head and the face also move
         // in gestures, expressions, held items and head tracking.
         static readonly HumanBodyBones[] TrunkAndLegs =
@@ -296,22 +297,14 @@ namespace VRVlog.LilToonExporter
         // or legs (a sitting pose), the other fixes an object in the world and
         // hangs the hips from it, so the build moves the skeleton out of its
         // humanoid order. Each is removed as the tool's whole hierarchy.
-        static List<(Transform Root, string RuleId, string Reason)> PoseTools(GameObject source, Func<Transform, bool> excluded)
+        static List<(Transform Root, string RuleId, string Reason, string Review)> PoseTools(GameObject source, Func<Transform, bool> excluded)
         {
-            var found = new List<(Transform Root, string RuleId, string Reason)>();
+            var found = new List<(Transform Root, string RuleId, string Reason, string Review)>();
             bool Known(Transform root) => found.Any(f => root == f.Root || root.IsChildOf(f.Root) || f.Root.IsChildOf(root));
             var components = source.GetComponentsInChildren<Component>(true)
                 .Where(c => c != null && c.transform != source.transform && !excluded(c.transform)).ToArray();
             var animator = source.GetComponent<Animator>();
             var hips = animator != null && animator.isHuman ? HumanoidBones.Resolve(animator, HumanBodyBones.Hips) : null;
-            foreach (var fixedObject in components.Where(c => IsType(c, new[] { ExportGimmickRules.WorldFixedObject })))
-            {
-                var root = ToolRoot(source.transform, fixedObject.transform);
-                if (root == null || Known(root)) continue;
-                if (components.Any(c => c.transform.IsChildOf(root) && IsType(c, new[] { ExportGimmickRules.BoneProxy }) && FollowsHips(c, hips)))
-                    found.Add((root, ExportGimmickRules.SkeletonTakeover, SkeletonTakeoverReason));
-            }
-            var motions = new Dictionary<UnityEngine.Object, bool>();
             var bound = new Dictionary<Transform, bool>();
             // Bound to the body: an outfit, whatever its animator does. Asked once
             // per root and before the motions, so an outfit's components are not read.
@@ -322,12 +315,22 @@ namespace VRVlog.LilToonExporter
                         root.GetComponentsInChildren<Component>(true).Any(c => IsType(c, BoundTypes));
                 return value;
             }
+            foreach (var fixedObject in components.Where(c => IsType(c, new[] { ExportGimmickRules.WorldFixedObject })))
+            {
+                var root = ToolRoot(source.transform, fixedObject.transform);
+                if (root == null || Known(root)) continue;
+                // The tool still breaks the skeleton, but a parent that also holds
+                // an outfit is shown for review instead of taking the outfit away.
+                if (components.Any(c => c.transform.IsChildOf(root) && IsType(c, new[] { ExportGimmickRules.BoneProxy }) && FollowsHips(c, hips)))
+                    found.Add((root, ExportGimmickRules.SkeletonTakeover, SkeletonTakeoverReason, Bound(root) ? BoundOutfitReviewReason : null));
+            }
+            var motions = new Dictionary<UnityEngine.Object, bool>();
             foreach (var component in components.OfType<MonoBehaviour>())
             {
                 var root = ToolRoot(source.transform, component.transform);
                 // A component on a bone gives the skeleton as its root, which is never a tool.
                 if (root == null || Known(root) || hips != null && hips.IsChildOf(root) || Bound(root) || !PlaysBodyPose(component, motions)) continue;
-                found.Add((root, ExportGimmickRules.PoseMotion, PoseMotionReason));
+                found.Add((root, ExportGimmickRules.PoseMotion, PoseMotionReason, null));
             }
             return found;
         }
