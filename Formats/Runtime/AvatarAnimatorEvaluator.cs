@@ -119,8 +119,9 @@ namespace VRVlog.AvatarAnimator
     // play as they do when it writes nothing; the first layer stays the base
     // layer whose mask counts for the FX (M16) even when skipped. What the export
     // left out of the FX that drives transitions names no layer, so the FX is
-    // refused for it (Supports). A random with preventRepeats draws as one
-    // without: how VRChat draws again on a repeat is not measured. M16 a layer's
+    // refused for it (Supports). A random with preventRepeats draws another
+    // value than the parameter holds, evenly among the others of its range
+    // (how VRChat draws again on a repeat is not measured). M16 a layer's
     // mask keeps it off the muscles of the body parts it leaves out and,
     // when it names transforms, off the translation, rotation and scale of
     // the nodes it leaves out (Unity's mask filters no other property), and
@@ -1558,7 +1559,15 @@ namespace VRVlog.AvatarAnimator
                     {
                         var low = (int)operation.ValueMin;
                         var high = (int)operation.ValueMax;
-                        value = high < low ? low : low + Math.Min(high - low, (int)Math.Floor(random() * (high - low + 1.0)));
+                        var held = parameters[parameter];
+                        if (high < low) value = low;
+                        else if (operation.PreventRepeats && high > low && held >= low && held <= high)
+                        {
+                            // One of the range's other values, the held one left out.
+                            var drawn = low + Math.Min(high - low - 1, (int)Math.Floor(random() * (high - low)));
+                            value = drawn >= held ? drawn + 1 : drawn;
+                        }
+                        else value = low + Math.Min(high - low, (int)Math.Floor(random() * (high - low + 1.0)));
                     }
                     else
                         value = operation.ValueMin + random() * (operation.ValueMax - operation.ValueMin);

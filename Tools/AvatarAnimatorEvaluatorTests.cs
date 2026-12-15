@@ -1094,7 +1094,7 @@ public static class AvatarAnimatorEvaluatorTests
         var pl = plain.Build();
         Check(pl.FxLayerSkipReasons.Count == 1 && pl.FxLayerSkipReasons[0] == null, "a playable FX skips nothing");
 
-        // A random that prevents repeats draws as one that may repeat.
+        // A random that prevents repeats draws another value than it holds.
         var draws = new List<double>[2];
         for (var run = 0; run < 2; run++)
         {
@@ -1121,8 +1121,7 @@ public static class AvatarAnimatorEvaluatorTests
                 draws[run].Add(re.Get(pick));
             }
         }
-        for (var i = 0; i < draws[0].Count; i++) Check(draws[0][i] == draws[1][i], "preventRepeats draws as a random that may repeat, draw " + i);
-        Check(new HashSet<double>(draws[1]).Count > 1, "and still plays");
+        RepeatsPrevented(draws, "");
     }
 
     // A skipped first layer of the FX stays its base layer, as Unity still
@@ -1256,9 +1255,24 @@ public static class AvatarAnimatorEvaluatorTests
                     draws[run].Add(e.Get(pick));
                 }
             }
-            for (var i = 0; i < draws[0].Count; i++) Check(draws[0][i] == draws[1][i], playable + ": preventRepeats draws as a random that may repeat, draw " + i);
-            Check(new HashSet<double>(draws[1]).Count > 1, playable + ": and the draws differ");
+            RepeatsPrevented(draws, playable + ": ");
         }
+    }
+
+    // draws[0] of a random that may repeat, draws[1] of one that prevents
+    // repeats, from the same random numbers, read every step (a draw on every
+    // other). The same numbers repeat a value without; with it no draw is the
+    // one before it, and every value stays in the range.
+    static void RepeatsPrevented(List<double>[] draws, string label)
+    {
+        var repeated = false;
+        for (var i = 2; i < draws[0].Count; i += 2) repeated |= draws[0][i] == draws[0][i - 2];
+        Check(repeated, label + "the random numbers repeat a value without preventRepeats");
+        Check(draws[1][0] != 0, label + "the first draw is not the value held before it");
+        for (var i = 2; i < draws[1].Count; i += 2)
+            Check(draws[1][i] != draws[1][i - 2], label + "preventRepeats draws another value, draw " + i);
+        foreach (var value in draws[1]) Check(value >= 0 && value <= 3 && value == Math.Floor(value), label + "within the range");
+        Check(new HashSet<double>(draws[1]).Count > 2, label + "and the draws differ");
     }
 
     // Starts a controller of the playable; the layers that follow go in it.
