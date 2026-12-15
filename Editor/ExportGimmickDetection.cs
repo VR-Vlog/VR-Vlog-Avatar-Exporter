@@ -327,7 +327,7 @@ namespace VRVlog.LilToonExporter
             foreach (var group in components.Where(c => IsType(c, new[] { ExportGimmickRules.WorldFixedObject }))
                          .Select(c => (Root: ToolRoot(source.transform, c.transform), FixedObject: c))
                          .Where(t => t.Root != null && proxies.Any(c => c.transform.IsChildOf(t.Root)))
-                         .GroupBy(t => t.Root).OrderBy(g => Depth(g.Key)))
+                         .GroupBy(t => t.Root))
             {
                 var root = group.Key;
                 if (Known(root)) continue;
