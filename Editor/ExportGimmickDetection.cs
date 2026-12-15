@@ -304,12 +304,40 @@ namespace VRVlog.LilToonExporter
                 .Where(c => c != null && c.transform != source.transform && !excluded(c.transform)).ToArray();
             var animator = source.GetComponent<Animator>();
             var hips = animator != null && animator.isHuman ? HumanoidBones.Resolve(animator, HumanBodyBones.Hips) : null;
-            foreach (var fixedObject in components.Where(c => IsType(c, new[] { ExportGimmickRules.WorldFixedObject })))
+            // An outfit worn on the body: a skinned mesh using a bone outside the
+            // part, or an outfit's Merge Armature.
+            bool Outfit(Transform part) =>
+                part.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(skin => !excluded(skin.transform) && skin.bones.Any(bone => bone != null && !bone.IsChildOf(part))) ||
+                part.GetComponentsInChildren<Component>(true).Any(c => c != null && !excluded(c.transform) && IsType(c, new[] { ExportGimmickRules.MergeArmature }));
+            var proxies = components.Where(c => IsType(c, new[] { ExportGimmickRules.BoneProxy }) && FollowsHips(c, hips)).ToArray();
+            // The part holding a fixed object and its nearest hips proxy, as the
+            // prefab it belongs to.
+            Transform Part(Transform root, Component fixedObject)
             {
-                var root = ToolRoot(source.transform, fixedObject.transform);
-                if (root == null || Known(root)) continue;
-                if (components.Any(c => c.transform.IsChildOf(root) && IsType(c, new[] { ExportGimmickRules.BoneProxy }) && FollowsHips(c, hips)))
-                    found.Add((root, ExportGimmickRules.SkeletonTakeover, SkeletonTakeoverReason));
+                var part = proxies.Where(c => c.transform.IsChildOf(root)).Select(c =>
+                {
+                    var t = fixedObject.transform;
+                    while (t != root && !c.transform.IsChildOf(t)) t = t.parent;
+                    return t;
+                }).OrderByDescending(Depth).First();
+                for (var t = part; t != root; t = t.parent)
+                    if (PrefabUtility.IsAnyPrefabInstanceRoot(t.gameObject)) return t;
+                return part;
+            }
+            foreach (var group in components.Where(c => IsType(c, new[] { ExportGimmickRules.WorldFixedObject }))
+                         .Select(c => (Root: ToolRoot(source.transform, c.transform), FixedObject: c))
+                         .Where(t => t.Root != null && proxies.Any(c => c.transform.IsChildOf(t.Root)))
+                         .GroupBy(t => t.Root))
+            {
+                var root = group.Key;
+                if (Known(root)) continue;
+                // A root that also holds an outfit keeps it when every tool in it
+                // comes apart from the outfit; otherwise the root goes as before.
+                var parts = Outfit(root) ? group.Select(t => Part(root, t.FixedObject)).Distinct().ToList() : null;
+                if (parts == null || parts.Any(part => part == root || Outfit(part) || SharedUnsafeReason(source, part, excluded, _ => false) != null))
+                    parts = new List<Transform> { root };
+                foreach (var part in parts.OrderBy(Depth))
+                    if (!Known(part)) found.Add((part, ExportGimmickRules.SkeletonTakeover, SkeletonTakeoverReason));
             }
             var motions = new Dictionary<UnityEngine.Object, bool>();
             var bound = new Dictionary<Transform, bool>();

@@ -1042,6 +1042,44 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.SkeletonTakeoverReason));
         }
 
+        [Test] public void HipsToolBesideAnOutfitIsRemovedAlone()
+        {
+            Component HipsProxy(GameObject at)
+            {
+                var proxy = at.AddComponent(MaType(ExportGimmickRules.BoneProxy));
+                using (var serialized = new SerializedObject(proxy))
+                {
+                    serialized.FindProperty("boneReference").intValue = (int)HumanBodyBones.Hips;
+                    serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                return proxy;
+            }
+            var group = Child("group");
+            // Another hips proxy comes first.
+            HipsProxy(Child("waist bag", group.transform));
+            var tool = Child("pose tool", group.transform); tool.AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
+            HipsProxy(Child("driver", tool.transform));
+            var body = Child("hips").transform;
+            var skin = Skin("dress", normal); skin.transform.SetParent(group.transform, false);
+            skin.bones = new[] { body };
+            // The outfit beside the tool stays: only the tool goes.
+            var finding = PoseFindings().Single();
+            Assert.That(finding.Target, Is.SameAs(tool));
+            Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Hierarchy));
+            Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.SkeletonTakeoverReason));
+            // A fixed object that cannot be told apart from the outfit takes the group.
+            var prop = Child("world prop", group.transform); prop.AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
+            Assert.That(PoseFindings().Single().Target, Is.SameAs(group));
+            Object.DestroyImmediate(prop);
+            // A mesh rigged to the group's own bones is not an outfit.
+            skin.bones = new[] { Child("prop bone", group.transform).transform };
+            Assert.That(PoseFindings().Single().Target, Is.SameAs(group));
+            // An outfit inside the tool itself cannot be kept apart from it.
+            skin.transform.SetParent(tool.transform, false);
+            skin.bones = new[] { body };
+            Assert.That(PoseFindings().Single().Target, Is.SameAs(group));
+        }
+
         // The gimmick list of the export windows: the "VRMに入れる" choice saved
         // in the avatar's export settings.
         [Test] public void ChoiceRoundTripsThroughTheSavedSettings()
