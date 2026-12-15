@@ -109,12 +109,16 @@ namespace VRVlog.AvatarAnimator
     // wrote a target), and the controller's output then blends over what
     // the ones before it gave by its playable weight (1 at the start, 0 for
     // Action), which a Playable Layer Control sets; where it wrote nothing
-    // the ones before show through. A controller whose timing the evaluator
-    // cannot play as Unity (an additive layer, a synced layer with Timing or
-    // of another shape, a random with preventRepeats, a blend tree of a kind
-    // it does not know, or something that drives its transitions the export
-    // left out of it) is skipped, and the others play as if it were not
-    // there; the FX is not skipped but refused (Supports). M16 a layer's
+    // the ones before show through. A gesture or action controller whose
+    // timing the evaluator cannot play as Unity (an additive layer, a synced
+    // layer with Timing or of another shape, a blend tree of a kind it does
+    // not know, or something that drives its transitions the export left out
+    // of it) is skipped, and the others play as if it were not there. In the
+    // FX only such a layer is skipped (a synced layer whose source is skipped
+    // too), and the FX plays as if the layer were not there; what the export
+    // left out of the FX that drives transitions names no layer, so the FX is
+    // refused for it (Supports). A random with preventRepeats draws as one
+    // without: how VRChat draws again on a repeat is not measured. M16 a layer's
     // mask keeps it off the muscles of the body parts it leaves out and,
     // when it names transforms, off the translation, rotation and scale of
     // the nodes it leaves out (Unity's mask filters no other property), and
@@ -142,20 +146,25 @@ namespace VRVlog.AvatarAnimator
 
         // Whether this evaluator plays the data as Unity would. False when the
         // exporter left out something that drives the FX's transitions (the
-        // data's Omitted), or the FX (Controllers[0]) uses what is not
-        // implemented yet (ControllerReason).
-        // A gesture or action controller the evaluator cannot play is skipped
-        // instead (SkipReason), and the others play as if it were not there
-        // (M15). reason is null when true. A morph target blends as an active
+        // data's Omitted, which names no layer), or a motion no skipped layer
+        // plays is a blend tree of a kind it does not know.
+        // A layer of the FX (Controllers[0]) that uses what is not implemented
+        // yet is skipped (FxLayerSkipReasons), and so is a gesture or action
+        // controller the evaluator cannot play (SkipReason); the rest plays as
+        // if they were not there (M15), so this is true then. reason is null
+        // when true. A morph target blends as an active
         // one does: its value is the Unity weight, which the host maps to the
         // glTF weight with Baked and End. A parameter target is M11.
         public static bool Supports(AvatarAnimatorData data, out string reason)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
-            reason = TimingReason(data.Omitted) ?? (data.Controllers.Count > 0 ? ControllerReason(data, 0) : null);
+            reason = TimingReason(data.Omitted) ?? (data.Controllers.Count > 0 ? TimingReason(data.Controllers[0].Omitted) : null);
             if (reason != null) return false;
-            // A motion only a skipped controller plays does not count.
+            // A motion only a skipped layer or controller plays does not count.
             var skipped = new HashSet<int>();
+            var fxReasons = FxLayerReasons(data);
+            for (var l = 0; l < fxReasons.Length; l++)
+                if (fxReasons[l] != null) skipped.UnionWith(Reached(data, data.Controllers[0].Layers[l]));
             for (var c = 1; c < data.Controllers.Count; c++)
                 if (ControllerReason(data, c) != null) skipped.UnionWith(Reached(data, data.Controllers[c]));
             for (var m = 0; m < data.Motions.Count; m++)
@@ -177,12 +186,16 @@ namespace VRVlog.AvatarAnimator
 
         static bool UnsupportedTree(AvatarAnimatorData.Motion motion) => motion.Type == "blendTree" && Array.IndexOf(BlendTypes, motion.BlendType) < 0;
 
-        // The motions the controller's states play, their children too.
-        static HashSet<int> Reached(AvatarAnimatorData data, AvatarAnimatorData.Controller controller)
+        // The motions the controller's (or the layer's) states play, their children too.
+        static HashSet<int> Reached(AvatarAnimatorData data, AvatarAnimatorData.Controller controller) => Reached(data, controller.Layers);
+
+        static HashSet<int> Reached(AvatarAnimatorData data, AvatarAnimatorData.Layer layer) => Reached(data, new[] { layer });
+
+        static HashSet<int> Reached(AvatarAnimatorData data, IEnumerable<AvatarAnimatorData.Layer> layers)
         {
             var seen = new HashSet<int>();
             var pending = new Stack<int>();
-            foreach (var layer in controller.Layers)
+            foreach (var layer in layers)
                 foreach (var state in layer.States)
                     if (state.Motion >= 0) pending.Push(state.Motion);
             while (pending.Count > 0)
@@ -195,40 +208,52 @@ namespace VRVlog.AvatarAnimator
             return seen;
         }
 
-        // Why the evaluator cannot play the controller, or null when it can:
-        // additive layers, synced layers that affect timing or do not match
-        // their source, a blend tree of another kind, a random that prevents
-        // repeats, an omission of its own that drives transitions.
+        // Why the evaluator cannot play the gesture or action controller, or
+        // null when it can: an omission of its own that drives transitions,
+        // or a layer it cannot play (LayerReason). A random that prevents
+        // repeats is played as one that does not (M15).
         static string ControllerReason(AvatarAnimatorData data, int index)
         {
             var controller = data.Controllers[index];
             var omitted = TimingReason(controller.Omitted);
             if (omitted != null) return omitted;
-            // How VRChat picks again when a random would repeat is not measured.
-            bool PreventsRepeats(List<AvatarAnimatorData.Behaviour> behaviours)
+            for (var l = 0; l < controller.Layers.Count; l++)
             {
-                foreach (var behaviour in behaviours)
-                    foreach (var operation in behaviour.Operations)
-                        if (operation.PreventRepeats) return true;
-                return false;
+                var reason = LayerReason(data, controller, l);
+                if (reason != null) return reason;
             }
-            foreach (var layer in controller.Layers)
-            {
-                var prevents = false;
-                foreach (var machine in layer.Machines) prevents |= PreventsRepeats(machine.Behaviours);
-                foreach (var state in layer.States) prevents |= PreventsRepeats(state.Behaviours);
-                if (prevents) return "A random that prevents repeats is not supported.";
-            }
-            foreach (var layer in controller.Layers)
-            {
-                if (layer.Blending != "override") return "Additive layers are not supported.";
-                if (layer.SyncedLayer >= 0 && layer.SyncedLayerAffectsTiming) return "Synced layers that affect timing are not supported.";
-                if (layer.SyncedLayer >= 0 && (layer.SyncedLayer >= controller.Layers.Count || !AvatarAnimatorData.SyncedShape(layer, controller.Layers[layer.SyncedLayer])))
-                    return "A synced layer does not match its source layer.";
-            }
-            foreach (var m in Reached(data, controller))
+            return null;
+        }
+
+        // Why the evaluator cannot play the layer, or null when it can: an
+        // additive layer, a synced layer that affects timing or does not match
+        // its source, a blend tree of another kind.
+        static string LayerReason(AvatarAnimatorData data, AvatarAnimatorData.Controller controller, int index)
+        {
+            var layer = controller.Layers[index];
+            if (layer.Blending != "override") return "Additive layers are not supported.";
+            if (layer.SyncedLayer >= 0 && layer.SyncedLayerAffectsTiming) return "Synced layers that affect timing are not supported.";
+            if (layer.SyncedLayer >= 0 && (layer.SyncedLayer >= controller.Layers.Count || !AvatarAnimatorData.SyncedShape(layer, controller.Layers[layer.SyncedLayer])))
+                return "A synced layer does not match its source layer.";
+            foreach (var m in Reached(data, layer))
                 if (UnsupportedTree(data.Motions[m])) return "Blend trees of type " + data.Motions[m].BlendType + " are not supported.";
             return null;
+        }
+
+        // Per layer of the FX: why the evaluator skips it (LayerReason), or
+        // null when it plays it. A synced layer moves with its source, so it
+        // is skipped with it. Empty without an FX.
+        static string[] FxLayerReasons(AvatarAnimatorData data)
+        {
+            if (data.Controllers.Count == 0) return Array.Empty<string>();
+            var fx = data.Controllers[0];
+            var reasons = new string[fx.Layers.Count];
+            for (var l = 0; l < reasons.Length; l++) reasons[l] = LayerReason(data, fx, l);
+            // A source is not synced itself (AvatarAnimatorData.Read), and one out of range has a reason already.
+            for (var l = 0; l < reasons.Length; l++)
+                if (reasons[l] == null && fx.Layers[l].SyncedLayer >= 0 && reasons[fx.Layers[l].SyncedLayer] != null)
+                    reasons[l] = "The source layer of this synced layer is skipped.";
+            return reasons;
         }
 
         // VRChat's playable layers from the bottom: the gesture, the action,
@@ -266,9 +291,11 @@ namespace VRVlog.AvatarAnimator
         {
             internal AvatarAnimatorData.Layer Layer;
             // Index in the evaluator's layers; Controller the index in
-            // Data.Controllers; First whether it is its controller's base layer.
+            // Data.Controllers; First whether it is its controller's base layer;
+            // Skipped whether it is a layer of the FX the evaluator skips
+            // (FxLayerSkipReasons): it keeps its index but never steps or writes.
             internal int Index, Source = -1, Controller;
-            internal bool First;
+            internal bool First, Skipped;
             // Whether Animated holds every target the controller animates
             // (no mask leaves one out), so the layer may pass them all through.
             internal bool AnimatesAll;
@@ -333,6 +360,8 @@ namespace VRVlog.AvatarAnimator
         // playable weight with the Playable Layer Control blend moving it.
         readonly int[] controllerStart, controllerEnd;
         readonly string[] skipReasons;
+        // Per layer of the FX: why it is skipped, or null when it plays.
+        readonly string[] fxLayerSkipReasons;
         readonly double[] playableWeight, playableFrom, playableGoal, playableDuration, playableElapsed;
         readonly bool[] playableBlending;
         // The controllers that play, from the bottom (PlayOrder).
@@ -468,13 +497,22 @@ namespace VRVlog.AvatarAnimator
             controllerAnimated = new bool[controllerCount][];
             var source = new List<AvatarAnimatorData.Layer>();
             var owners = new List<int>();
+            // Whether the layer is one of the FX's that is skipped.
+            var dropped = new List<bool>();
+            fxLayerSkipReasons = FxLayerReasons(data);
             for (var c = 0; c < controllerCount; c++)
             {
-                skipReasons[c] = ControllerReason(data, c);
+                // The FX is not skipped whole: Supports refuses it, or its layers are skipped one by one.
+                skipReasons[c] = c > 0 ? ControllerReason(data, c) : null;
                 playableWeight[c] = PlayableRest(data.Controllers[c].Playable);
                 controllerStart[c] = source.Count;
                 if (skipReasons[c] == null)
-                    foreach (var layer in data.Controllers[c].Layers) { source.Add(layer); owners.Add(c); }
+                    for (var l = 0; l < data.Controllers[c].Layers.Count; l++)
+                    {
+                        source.Add(data.Controllers[c].Layers[l]);
+                        owners.Add(c);
+                        dropped.Add(c == 0 && fxLayerSkipReasons[l] != null);
+                    }
                 controllerEnd[c] = source.Count;
                 controllerAnimated[c] = new bool[targetCount];
             }
@@ -517,7 +555,8 @@ namespace VRVlog.AvatarAnimator
                 for (var s = 0; s < source[l].States.Count; s++)
                 {
                     var motion = source[l].States[s].Motion;
-                    stateTargets[l][s] = motion < 0 ? Array.Empty<int>() : motionTargets[motion];
+                    // A skipped layer writes nothing, so the controller animates only what the others do.
+                    stateTargets[l][s] = motion < 0 || dropped[l] ? Array.Empty<int>() : motionTargets[motion];
                     foreach (var t in stateTargets[l][s])
                         if (!Masked(owners[l], source[l], t)) controllerTargets[owners[l]].Add(t);
                 }
@@ -536,12 +575,16 @@ namespace VRVlog.AvatarAnimator
                     controllerPose[c][t] = data.Targets[t].Property == "muscle" && !Masked(c, controller.Layers[0], t);
             }
             // M11 holds for a parameter a playing controller animates. One only a
-            // skipped controller animates stays a parameter the host and the
-            // drivers set, with its declared default, as without that controller.
+            // skipped controller or layer animates stays a parameter the host and the
+            // drivers set, with its declared default, as without that controller or layer.
+            var unplayed = new List<HashSet<int>>();
             for (var c = 0; c < controllerCount; c++)
+                if (skipReasons[c] != null) unplayed.Add(Reached(data, data.Controllers[c]));
+            for (var l = 0; l < fxLayerSkipReasons.Length; l++)
+                if (fxLayerSkipReasons[l] != null) unplayed.Add(Reached(data, data.Controllers[0].Layers[l]));
+            foreach (var motions in unplayed)
             {
-                if (skipReasons[c] == null) continue;
-                foreach (var m in Reached(data, data.Controllers[c]))
+                foreach (var m in motions)
                     foreach (var t in motionTargets[m])
                     {
                         var plays = false;
@@ -566,7 +609,7 @@ namespace VRVlog.AvatarAnimator
                 for (var s = 0; s < layer.States.Count; s++)
                 {
                     animated.UnionWith(stateTargets[l][s]);
-                    keepsAll |= !layer.States[s].WriteDefaults;
+                    keepsAll |= !layer.States[s].WriteDefaults && !dropped[l];
                 }
                 if (keepsAll) animated.UnionWith(controllerTargets[c]);
                 animated.RemoveWhere(t => Masked(c, layer, t));
@@ -589,8 +632,8 @@ namespace VRVlog.AvatarAnimator
                 var first = l == controllerStart[c];
                 layers[l] = new LayerRun
                 {
-                    Layer = layer, Index = l, Source = layer.SyncedLayer >= 0 ? controllerStart[c] + layer.SyncedLayer : -1,
-                    Controller = c, First = first, AnimatesAll = list.Count == controllerTargets[c].Count, Animated = list.ToArray(),
+                    Layer = layer, Index = l, Source = layer.SyncedLayer >= 0 && !dropped[l] ? controllerStart[c] + layer.SyncedLayer : -1,
+                    Controller = c, First = first, Skipped = dropped[l], AnimatesAll = list.Count == controllerTargets[c].Count, Animated = list.ToArray(),
                     Out = new double[list.Count], Snapshot = new double[list.Count], Held = new double[list.Count], Own = new double[list.Count],
                     OutWritten = new bool[list.Count], SnapshotWritten = new bool[list.Count],
                     Weight = first ? 1 : layer.Weight, StateKeys = keys,
@@ -758,14 +801,20 @@ namespace VRVlog.AvatarAnimator
         // Per controller of Data.Controllers: its playable weight, why the
         // evaluator skips it (null when it plays), and the index above
         // (State, LayerWeight...) of one of its layers, or -1 when it is
-        // skipped. The FX's layers keep their own indexes.
+        // skipped (or is a skipped layer of the FX). The FX's layers keep their own indexes.
         public double PlayableWeight(int controller) => playableWeight[controller];
         public string SkipReason(int controller) => skipReasons[controller];
         public int LayerIndex(int controller, int layer)
         {
             if (layer < 0 || layer >= data.Controllers[controller].Layers.Count) throw new ArgumentOutOfRangeException(nameof(layer));
-            return skipReasons[controller] != null ? -1 : controllerStart[controller] + layer;
+            return skipReasons[controller] != null || layers[controllerStart[controller] + layer].Skipped ? -1 : controllerStart[controller] + layer;
         }
+        // Per layer of the FX (Data.Controllers[0].Layers): why the evaluator
+        // skips it, or null when it plays it. A skipped layer writes nothing,
+        // runs no behaviour and moves no parameter, and the FX's other layers
+        // play as if it were not there; it keeps its index, at no state. Empty
+        // without an FX.
+        public IReadOnlyList<string> FxLayerSkipReasons => fxLayerSkipReasons;
 
         // As Unity's Animator.SetLayerWeight: from the next Advance, ending a
         // Layer Control blend. A controller's base layer stays at 1. The comparison with
@@ -1411,6 +1460,7 @@ namespace VRVlog.AvatarAnimator
             for (var l = controllerStart[c]; l < controllerEnd[c]; l++)
             {
                 var layer = layers[l];
+                if (layer.Skipped) continue;
                 if (layer.Source >= 0) Sync(layer);
                 else Step(layer, dt);
                 Output(layer);
