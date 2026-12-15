@@ -109,8 +109,8 @@ namespace VRVlog.LilToonExporter
         {
             EnsureStyles();
             var width = position.width;
-            var header = ExporterWindowHeader.Height;
-            ExporterWindowHeader.Draw(new Rect(0f, 0f, width, header), ExporterLocalization.T("書き出し結果"));
+            var header = ExporterWindowHeader.HeightWith(true);
+            ExporterWindowHeader.Draw(new Rect(0f, 0f, width, header), ExporterLocalization.T("書き出し結果"), true);
             DrawHeader(new Rect(0f, header, width, HeaderHeight));
             DrawToolbar(new Rect(0f, header + HeaderHeight, width, ToolbarHeight));
             DrawColumns(new Rect(0f, header + HeaderHeight + ToolbarHeight, width, ColumnHeight));

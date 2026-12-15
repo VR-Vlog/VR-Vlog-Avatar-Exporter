@@ -122,19 +122,56 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ExportMeshMerge.Sources(avatar.Root, null), Is.Empty);
         }
 
+        // The merge follows whether AAO is installed, not whether the avatar
+        // has AAO components: AAO is a dependency of the exporter.
         [Test]
-        public void AnAvatarWithoutAvatarOptimizerIsNotMerged()
+        public void AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled()
         {
             using var avatar = new Avatar();
             avatar.Skin("Body");
             avatar.Skin("Hair");
-            Assert.That(ExportMeshMerge.UsesAvatarOptimizer(avatar.Root), Is.False);
-            Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.False);
-            Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName), Is.Null);
+            var descriptor = OptionalTools.Find("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
+            if (descriptor != null) avatar.Root.AddComponent(descriptor);
+            var expected = ExportMeshMerge.Available && (descriptor != null || ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform);
+            Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.EqualTo(expected));
+            Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.EqualTo(expected));
+            Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName) != null, Is.EqualTo(expected));
         }
 
-        // 最大 is the same choice for every avatar; only its note says that an
-        // avatar without Avatar Optimizer gets what 標準 writes.
+        // AAO before 1.9 does not run on NDMF's generic platform, so an avatar
+        // without a VRChat avatar descriptor gets no merge it would leave empty.
+        [Test]
+        public void OlderAaoDoesNotMergeAnAvatarWithoutADescriptor()
+        {
+            var runs = ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform;
+            try
+            {
+                ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform = false;
+                using var avatar = new Avatar();
+                avatar.Skin("Body");
+                avatar.Skin("Hair");
+                Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.False);
+                Assert.That(ExportMeshMerge.Apply(avatar.Root, null), Is.False);
+                Assert.That(avatar.Root.transform.Find(ExportMeshMerge.MergedName), Is.Null);
+            }
+            finally
+            {
+                ExportOptimizationMarker.AvatarOptimizerRunsOnGenericPlatform = runs;
+            }
+        }
+
+        [Test]
+        public void OneRendererLeftMayNotBeMerged()
+        {
+            using var avatar = new Avatar();
+            avatar.Skin("Body");
+            avatar.Skin("Face", "Blink");
+            Assert.That(ExportMeshMerge.MayApply(avatar.Root), Is.False);
+            Assert.That(ExportMeshMerge.MayApply(null), Is.False);
+        }
+
+        // 最大 is the same choice for every avatar; only its note says that
+        // without Avatar Optimizer installed it writes what 標準 writes.
         [Test]
         public void TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets()
         {

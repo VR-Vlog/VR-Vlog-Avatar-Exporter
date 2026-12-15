@@ -1,0 +1,25 @@
+name: Epic
+description: 複数の作業を子Issueに分けて管理する
+title: "Epic: "
+labels: ["type: epic"]
+projects: ["VR-Vlog/2"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: 目的
+      description: 利用者のどの作業がどう変わるかを書いてください。
+    validations:
+      required: true
+  - type: textarea
+    id: completion
+    attributes:
+      label: 完了の条件
+      description: 必要な成果と子Issueを記録し、作成後にSub-issuesで関連付けます。
+    validations:
+      required: true
+  - type: textarea
+    id: decisions
+    attributes:
+      label: 決定・後追い確認
+      description: 方針の変更や実機確認の結果はここかコメントに残します。マージ後に見つかった問題は元PRを参照するバグIssueで扱います。

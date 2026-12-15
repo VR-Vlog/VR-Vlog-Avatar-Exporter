@@ -1754,14 +1754,24 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // A node whose rotation one clip moves as Euler angles and another as
-        // a quaternion has its rotation curves left out as rotationMixed; its
-        // other channels, and other nodes, are still written.
+        // a quaternion has quaternion rotation targets: the quaternion curves
+        // are written as they are, and the Euler ones as quaternion curves of
+        // the same turn, a channel without a curve at 0 as in Unity's
+        // Animator (not at the rest angle) and a stepped key still stepped. A node only Euler curves move keeps its
+        // Euler targets, and nothing is left out.
         [Test]
-        public void EulerAndQuaternionRotationOfOneNodeAreCountedAsMixed()
+        public void EulerAndQuaternionRotationOfOneNodeAreWrittenAsQuaternions()
         {
             using var avatar = new AnimatorAvatar();
+            var glassesObject = avatar.Source.transform.Find("Glasses");
+            glassesObject.localRotation = Quaternion.Euler(10, 0, 0);
             var euler = avatar.Clip("Euler");
-            AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "localEulerAnglesRaw.y"), AnimationCurve.Constant(0, 1f / 60, 45));
+            var y = AnimationCurve.Linear(0, 0, 1, 90);
+            var z = new AnimationCurve(new Keyframe(0, 0), new Keyframe(.5f, 30), new Keyframe(1, 30));
+            AnimationUtility.SetKeyRightTangentMode(z, 0, AnimationUtility.TangentMode.Constant);
+            AnimationUtility.SetKeyLeftTangentMode(z, 1, AnimationUtility.TangentMode.Constant);
+            AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "localEulerAnglesRaw.y"), y);
+            AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "localEulerAnglesRaw.z"), z);
             AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "m_LocalPosition.x"), AnimationCurve.Constant(0, 1f / 60, .5f));
             AnimationUtility.SetEditorCurve(euler, Moves("Hat", "localEulerAnglesRaw.y"), AnimationCurve.Constant(0, 1f / 60, 45));
             AddLayer(avatar, "Euler", euler);
@@ -1773,13 +1783,126 @@ namespace VRVlog.LilToonExporter.Tests
 
             var nodes = new Dictionary<GameObject, int>();
             var data = CapturedWithMaterials(avatar, nodes);
-            var glasses = nodes[avatar.Source.transform.Find("Glasses").gameObject];
+            var glasses = nodes[glassesObject.gameObject];
             var hat = nodes[avatar.Source.transform.Find("Hat").gameObject];
-            Assert.That(data.Targets.Where(t => AvatarAnimatorData.IsTransform(t.Property)).Select(t => (t.Node, t.Property, t.Channel, t.Euler)),
-                Is.EquivalentTo(new[] { (glasses, "translation", "x", false), (hat, "rotation", "y", true) }));
-            Assert.That(Omitted(data, "rotationMixed"), Is.EqualTo(5), "The Euler curve and the four quaternion curves of Glasses.");
-            Assert.That(ClipOf(data, "Quaternion").Tracks, Is.Empty);
-            Assert.That(ClipOf(data, "Euler").Tracks.Select(t => data.Targets[t.Target].Property), Is.EquivalentTo(new[] { "translation", "rotation" }));
+            Assert.That(data.Targets.Where(t => AvatarAnimatorData.IsTransform(t.Property)).Select(t => (t.Node, t.Property, t.Channel, t.Euler)), Is.EquivalentTo(new[]
+            {
+                (glasses, "translation", "x", false), (glasses, "rotation", "x", false), (glasses, "rotation", "y", false), (glasses, "rotation", "z", false),
+                (glasses, "rotation", "w", false), (hat, "rotation", "y", true),
+            }));
+            Assert.That(Omitted(data, "rotationMixed"), Is.Zero);
+            var rest = glassesObject.localRotation;
+            Assert.That(data.Targets.Where(t => t.Node == glasses && t.Property == "rotation").Select(t => t.Rest), Is.EqualTo(new double[] { rest.x, rest.y, rest.z, rest.w }).Within(1e-6));
+
+            Quaternion Turn(AvatarAnimatorData.Clip clip, double time)
+            {
+                var c = AvatarAnimatorData.QuaternionChannels.Select(channel =>
+                    clip.Tracks.Single(t => data.Targets[t.Target].Node == glasses && data.Targets[t.Target].Property == "rotation" && data.Targets[t.Target].Channel == channel)
+                        .Curves.Single().Evaluate(time)).ToArray();
+                return new Quaternion((float)c[0], (float)c[1], (float)c[2], (float)c[3]).normalized;
+            }
+            var quaternionClip = ClipOf(data, "Quaternion");
+            Assert.That(quaternionClip.Tracks.Select(t => t.Curves.Single().Keys.Select(k => k.Value).Distinct().Single()),
+                Is.EqualTo(new double[] { turned.x, turned.y, turned.z, turned.w }));
+            var eulerClip = ClipOf(data, "Euler");
+            for (var time = 0.0; time <= 1; time += 1.0 / 97)
+            {
+                var unity = Quaternion.Euler(0, y.Evaluate((float)time), time < .5 ? 0 : 30);
+                Assert.That(Quaternion.Angle(Turn(eulerClip, time), unity), Is.LessThan(.02f), $"At {time} s.");
+            }
+            Assert.That(Quaternion.Angle(Turn(eulerClip, .5 - 1e-4), Quaternion.Euler(0, 45, 0)), Is.LessThan(.02f), "The stepped key holds up to its end.");
+            Assert.That(Quaternion.Angle(Turn(eulerClip, .5), Quaternion.Euler(0, 45, 30)), Is.LessThan(.02f));
+            Assert.That(eulerClip.Tracks.Single(t => data.Targets[t.Target].Node == hat).Curves.Single().Keys.Select(k => k.Value), Is.EqualTo(new[] { 45d, 45d }));
+        }
+
+        // A clip that moves one node both as Euler angles and as a quaternion
+        // has that node's rotation curves left out as rotationMixed; another
+        // clip's Euler curves on the node are still written as quaternions.
+        [Test]
+        public void AClipMovingANodeBothWaysIsCountedAsMixed()
+        {
+            using var avatar = new AnimatorAvatar();
+            var both = avatar.Clip("Both");
+            AnimationUtility.SetEditorCurve(both, Moves("Glasses", "localEulerAnglesRaw.y"), AnimationCurve.Constant(0, 1f / 60, 45));
+            var turned = Quaternion.Euler(0, 45, 0);
+            foreach (var (channel, value) in new[] { ("x", turned.x), ("y", turned.y), ("z", turned.z), ("w", turned.w) })
+                AnimationUtility.SetEditorCurve(both, Moves("Glasses", "m_LocalRotation." + channel), AnimationCurve.Constant(0, 1f / 60, value));
+            AddLayer(avatar, "Both", both);
+            var euler = avatar.Clip("Euler");
+            AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "localEulerAnglesRaw.y"), AnimationCurve.Constant(0, 1f / 60, 90));
+            AddLayer(avatar, "Euler", euler);
+
+            var data = CapturedWithMaterials(avatar, new Dictionary<GameObject, int>());
+            Assert.That(Omitted(data, "rotationMixed"), Is.EqualTo(5), "The Euler curve and the four quaternion curves of Both.");
+            Assert.That(ClipOf(data, "Both").Tracks, Is.Empty);
+            Assert.That(ClipOf(data, "Euler").Tracks.Select(t => (data.Targets[t.Target].Channel, data.Targets[t.Target].Euler)),
+                Is.EqualTo(new[] { ("x", false), ("y", false), ("z", false), ("w", false) }));
+        }
+
+        // Unity's Animator and the app's player show the same turn of a node
+        // that one state moves as Euler angles and another as a quaternion,
+        // through the transitions between them, a channel without a curve at
+        // 0 though the rest is not.
+        [Test]
+        public void MixedRotationCurvesMatchUnityThroughTheTransitions()
+        {
+            using var avatar = new AnimatorAvatar();
+            var blend = avatar.Fx.layers.Single(l => l.name == "Blend").stateMachine;
+            blend.RemoveState(blend.states.Single(s => s.state.motion is BlendTree tree && tree.blendType != BlendTreeType.Simple1D).state);
+            TransformUtils.SetInspectorRotation(avatar.Source.transform.Find("Glasses"), new Vector3(10, 0, 0));
+            var euler = avatar.Clip("Euler");
+            AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "localEulerAnglesRaw.y"), AnimationCurve.Linear(0, 0, 1, 120));
+            AnimationUtility.SetEditorCurve(euler, Moves("Glasses", "localEulerAnglesRaw.z"), AnimationCurve.EaseInOut(0, -20, 1, 40));
+            var quaternion = avatar.Clip("Quaternion");
+            var turned = Quaternion.Euler(30, -60, 0);
+            foreach (var (channel, value) in new[] { ("x", turned.x), ("y", turned.y), ("z", turned.z), ("w", turned.w) })
+                AnimationUtility.SetEditorCurve(quaternion, Moves("Glasses", "m_LocalRotation." + channel), AnimationCurve.Constant(0, 1f / 60, value));
+            avatar.Fx.AddLayer("Turn");
+            var layers = avatar.Fx.layers;
+            layers[layers.Length - 1].defaultWeight = 1;
+            avatar.Fx.layers = layers;
+            var machine = layers[layers.Length - 1].stateMachine;
+            var eulerState = machine.AddState("Euler");
+            eulerState.motion = euler;
+            machine.defaultState = eulerState;
+            var quaternionState = machine.AddState("Quaternion");
+            quaternionState.motion = quaternion;
+            foreach (var (from, to, on) in new[] { (eulerState, quaternionState, true), (quaternionState, eulerState, false) })
+            {
+                var transition = from.AddTransition(to);
+                transition.hasExitTime = false;
+                transition.duration = .25f;
+                transition.AddCondition(on ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0, "Hat");
+            }
+            AssetDatabase.SaveAssets();
+
+            var nodes = new Dictionary<GameObject, int>();
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            var resolved = capture.Resolve(gameObject => nodes.TryGetValue(gameObject, out var node) ? node : nodes[gameObject] = nodes.Count, null,
+                material => material.name == "Animator" ? 0 : -1);
+            // The targets keep their order through the file, so the bindings of those resolved show them.
+            var bindings = capture.Bindings(resolved);
+            var data = AvatarAnimatorData.Read(AvatarAnimatorData.Write(resolved));
+            var turns = Enumerable.Range(0, data.Targets.Count).Where(t => data.Targets[t].Property == "rotation").ToList();
+            Assert.That(turns.Select(t => (data.Targets[t].Channel, data.Targets[t].Euler)), Is.EqualTo(new[] { ("x", false), ("y", false), ("z", false), ("w", false) }));
+            var result = AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, data, bindings, null);
+            Assert.That(result.Unsupported, Is.Null);
+            Assert.That(result.Unbound, Is.Zero);
+            Assert.That(result.Mismatches.Where(m => turns.Contains(m.Target)).Select(m => $"{m.Input} {m.Frame} T{m.Target} {m.Unity} {m.Evaluator}"), Is.Empty);
+            Assert.That(result.Compared, Is.GreaterThan(1), "The start and the Hat toggle, which goes to Quaternion and back.");
+
+            // The Euler state's turn the other way about y differs from the start.
+            var changed = AvatarAnimatorData.Read(AvatarAnimatorData.Write(data));
+            var eulerClip = changed.Clips[changed.Motions[changed.Controllers.Single().Layers.Single(l => l.Name == "Turn").States.Single(s => s.Name == "Euler").Motion].Clip];
+            foreach (var key in eulerClip.Tracks.Single(t => changed.Targets[t.Target].Channel == "y").Curves[0].Keys)
+            {
+                key.Value = -key.Value;
+                key.InTangent = -key.InTangent;
+                key.OutTangent = -key.OutTangent;
+            }
+            var start = ExporterLocalization.T(AvatarAnimatorCrossCheck.StartInput);
+            Assert.That(AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, changed, bindings, null).Mismatches.Where(m => turns.Contains(m.Target)).Select(m => m.Input),
+                Has.Member(start));
         }
 
         // Unity adds an additive layer's Transform curves to the pose, so they

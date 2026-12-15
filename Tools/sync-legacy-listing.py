@@ -19,6 +19,10 @@ RELEASE_PREFIX = "https://github.com/VR-Vlog/VR-Vlog-Avatar-Exporter/releases/do
 PREVIOUS_RELEASE_PREFIX = "https://github.com/VR-Vlog/VR-Vlog-lilToon-Exporter/releases/download/"
 HISTORICAL_RELEASE_PREFIX = "https://github.com/mitsuya0077/VR-Vlog-lilToon-Exporter/releases/download/"
 RELEASE_PREFIXES = (RELEASE_PREFIX, PREVIOUS_RELEASE_PREFIX, HISTORICAL_RELEASE_PREFIX)
+# Packages the exporter depends on, listed beside it so that an install does not
+# need their authors' repositories. Their ZIPs stay on the authors' GitHub releases.
+DEPENDENCY_REPOSITORIES = {"com.anatawa12.avatar-optimizer": "anatawa12/AvatarOptimizer",
+                           "nadena.dev.ndmf": "bdunderscore/ndmf"}
 MAX_BYTES = 4 * 1024 * 1024
 
 
@@ -63,7 +67,9 @@ def parse_listing(raw, expected_url, *, allow_historical_urls=False):
             if not isinstance(url, str):
                 raise ValueError(f"Unexpected ZIP origin: {name} {version}")
             parsed = urllib.parse.urlsplit(url)
-            prefix = next((prefix for prefix in RELEASE_PREFIXES if url.startswith(prefix)), None)
+            prefixes = ((f"https://github.com/{DEPENDENCY_REPOSITORIES[name]}/releases/download/",)
+                        if name in DEPENDENCY_REPOSITORIES else RELEASE_PREFIXES)
+            prefix = next((prefix for prefix in prefixes if url.startswith(prefix)), None)
             if parsed.scheme != "https" or parsed.netloc != "github.com" or parsed.query or parsed.fragment or prefix is None:
                 raise ValueError(f"Unexpected ZIP origin: {name} {version}")
             suffix = url[len(prefix):].split("/")
@@ -108,6 +114,9 @@ def make_legacy(source, previous=None):
                 current = source["packages"].get(name, {}).get("versions", {}).get(version)
                 def comparable(manifest):
                     result = copy.deepcopy(manifest)
+                    # A dependency keeps its author's URL; only the exporter moved repositories.
+                    if name in DEPENDENCY_REPOSITORIES:
+                        return result
                     prefix = next(prefix for prefix in RELEASE_PREFIXES if result["url"].startswith(prefix))
                     result["url"] = result["url"][len(prefix):]
                     return result

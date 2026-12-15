@@ -90,6 +90,17 @@ class LegacyListingTests(unittest.TestCase):
         previous = sync.parse_listing(json.dumps(historical).encode(), sync.LEGACY_URL)
         self.assertEqual(json.loads(sync.make_legacy(source, previous))["packages"], source["packages"])
 
+    def test_dependencies_keep_their_author_release_urls(self):
+        source = listing(); name = "com.anatawa12.avatar-optimizer"
+        source["packages"][name] = {"versions": {"1.9.25": {"name": name, "version": "1.9.25", "zipSHA256": "c" * 64,
+            "url": f"https://github.com/{sync.DEPENDENCY_REPOSITORIES[name]}/releases/download/v1.9.25/{name}-1.9.25.zip"}}}
+        previous = json.loads(sync.make_legacy(source))
+        self.assertEqual(json.loads(sync.make_legacy(source, previous))["packages"], source["packages"])
+        moved = copy.deepcopy(source)
+        moved["packages"][name]["versions"]["1.9.25"]["url"] = sync.RELEASE_PREFIX + f"v1.9.25/{name}-1.9.25.zip"
+        with self.assertRaises(ValueError):
+            sync.make_legacy(moved)
+
     def test_immutable_manifest_tag_filename_hash_and_exact_origins(self):
         source = listing()
         for key, value in (("description", "altered"), ("dependencies", {"other.package": "1.0.0"}),

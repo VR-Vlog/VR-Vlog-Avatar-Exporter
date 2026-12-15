@@ -44,6 +44,10 @@ RELEASE_PATH = "/VR-Vlog/VR-Vlog-Avatar-Exporter/releases/download/"
 PREVIOUS_RELEASE_PATH = "/VR-Vlog/VR-Vlog-lilToon-Exporter/releases/download/"
 HISTORICAL_RELEASE_PATH = "/mitsuya0077/VR-Vlog-lilToon-Exporter/releases/download/"
 RELEASE_PATHS = (RELEASE_PATH, PREVIOUS_RELEASE_PATH, HISTORICAL_RELEASE_PATH)
+# Packages the exporter depends on, listed beside it so that an install does not
+# need their authors' repositories. Their ZIPs stay on the authors' GitHub releases.
+DEPENDENCY_REPOSITORIES = {"com.anatawa12.avatar-optimizer": "anatawa12/AvatarOptimizer",
+                           "nadena.dev.ndmf": "bdunderscore/ndmf"}
 MAX_LISTING_BYTES = 4 * 1024 * 1024
 MAX_FILE_BYTES = 4 * 1024 * 1024
 # Read-only, never through a symlink in the final component, never blocking on a
@@ -180,7 +184,9 @@ def parse_listing(raw, expected_url, *, allow_historical_urls=False):
                 parsed = urllib.parse.urlsplit(url)
             except ValueError as error:
                 raise SyncError("Invalid package ZIP URL") from error
-            prefix = next((path for path in RELEASE_PATHS if parsed.path.startswith(path)), None)
+            paths = ((f"/{DEPENDENCY_REPOSITORIES[name]}/releases/download/",)
+                     if name in DEPENDENCY_REPOSITORIES else RELEASE_PATHS)
+            prefix = next((path for path in paths if parsed.path.startswith(path)), None)
             require(parsed.scheme == "https" and parsed.netloc == "github.com" and not parsed.query
                     and not parsed.fragment and prefix is not None, "Unexpected ZIP origin")
             suffix = parsed.path[len(prefix):].split("/")
@@ -203,6 +209,9 @@ def preserve_history(source, previous):
                 result = copy.deepcopy(manifest)
                 url = result.get("url")
                 require(isinstance(url, str), "Missing historical ZIP URL")
+                # A dependency keeps its author's URL; only the exporter moved repositories.
+                if name in DEPENDENCY_REPOSITORIES:
+                    return result
                 prefix = next(("https://github.com" + path for path in RELEASE_PATHS
                                if url.startswith("https://github.com" + path)), None)
                 require(prefix is not None, "Unexpected historical ZIP origin")

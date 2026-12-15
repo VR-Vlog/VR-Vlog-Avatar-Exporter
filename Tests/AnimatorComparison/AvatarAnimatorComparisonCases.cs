@@ -270,6 +270,10 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return DirectFallback("");
             yield return DirectFallback("Off");
             yield return DirectFallback("Nested");
+            yield return ZeroWeight("zeroWeight", true);
+            yield return ZeroWeight("zeroWeightOff", false);
+            yield return ZeroWeightMuscle();
+            yield return ZeroWeightTransition();
             yield return FrozenMuscles();
         }
 
@@ -1359,6 +1363,77 @@ namespace VRVlog.AvatarAnimator.Comparison
             // there grows it past what float holds exactly.
             c.Input(.5, w0, .5).Input(1, w0, kind == "Off" ? .8 : 2).Input(1, w1, .5).Input(1.5, w0, .3).Input(1.5, w1, .2)
                 .Input(2, w0, 0).Input(2, w1, 0).Input(2.4, w0, 1).Input(2.4, mix, .5).Input(2.7, w1, 1.5);
+            return c.Case;
+        }
+
+        // Modular Avatar 1.19.0's toggles: a 1D tree whose only child writing
+        // the targets gets a weight of 0, the rest going to an empty clip, in
+        // a direct tree of weight 1 (MA's AlwaysOne). With Write Defaults the
+        // layers below keep the targets (an object, a position on a ramp and
+        // a muscle) as if the tree did not write them, but a weight just over
+        // 0 gives the rest for what is left.
+        static Case ZeroWeight(string name, bool writeDefaults)
+        {
+            var c = new Builder(name, 1.2);
+            var p = c.Parameter("P", "float", 1);
+            var one = c.Parameter("One", "float", 1);
+            var node = c.Target(0, active: true);
+            var position = c.Position(0);
+            var thumb = c.Muscle(55);
+            c.Controller("fx");
+            c.State(c.Layer("Bottom"), "Ramp", c.Ramp(1.2, false, position, 1, 2));
+            c.State(c.Layer("Object"), "On", c.Constant(1, false, (node, 1)));
+            var empty = c.Constant(1, false);
+            var effect = c.Constant(1, false, (node, 0), (position, .25));
+            var tree = c.Tree("1d", p, (empty, 0, 1), (effect, 1, 1));
+            c.State(c.Layer("Toggle"), "Apply", c.Tree("direct", -1, (c.Constant(1, false), one, 1), (tree, one, 1)), writeDefaults);
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, false, (thumb, -.5)));
+            var hand = c.Layer("Hand Toggle", mask: Mask(new[] { 7 }));
+            c.State(hand, "Apply", c.Tree("1d", p, (c.Constant(1, false), 0, 1), (c.Constant(1, false, (thumb, .6)), 1, 1)), writeDefaults);
+            c.Input(.3, p, .5).Input(.6, p, 0).Input(.8, p, 1e-4).Input(1, p, .75);
+            return c.Case;
+        }
+
+        // ZeroWeight's hand with the other child writing the index finger:
+        // the thumb's child gets a weight of 0, but the weighted child writes
+        // a muscle, so the thumb is the rest, not the lower layer's.
+        static Case ZeroWeightMuscle()
+        {
+            var c = new Builder("zeroWeightMuscle", 1.2);
+            var p = c.Parameter("P", "float", 1);
+            var thumb = c.Muscle(55);
+            var index = c.Muscle(59);
+            c.Controller("fx");
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, false, (thumb, -.5)));
+            var hand = c.Layer("Hand Toggle", mask: Mask(new[] { 7 }));
+            c.State(hand, "Apply", c.Tree("1d", p, (c.Constant(1, false, (index, .8)), 0, 1), (c.Constant(1, false, (thumb, .6)), 1, 1)));
+            c.Input(.3, p, .5).Input(.6, p, 0).Input(1, p, .75);
+            return c.Case;
+        }
+
+        // Transitions with Write Defaults between a clip writing the targets
+        // and ZeroWeight's tree with the writing child at a weight of 0, both
+        // ways, over a ramp below.
+        static Case ZeroWeightTransition()
+        {
+            var c = new Builder("zeroWeightTransition", 1.4);
+            var go = c.Parameter("Go", "bool");
+            var p = c.Parameter("P", "float");
+            var node = c.Target(0, active: true);
+            var position = c.Position(0);
+            c.Controller("fx");
+            c.State(c.Layer("Bottom"), "Ramp", c.Ramp(1.4, false, position, 1, 2));
+            c.State(c.Layer("Object"), "On", c.Constant(1, false, (node, 1)));
+            var toggle = c.Layer("Toggle");
+            var written = c.State(toggle, "Written", c.Constant(1, true, (node, 0), (position, .25)));
+            var tree = c.State(toggle, "Tree", c.Tree("1d", p, (c.Constant(1, true), 0, 1), (c.Constant(1, true, (node, 0), (position, .25)), 1, 1)));
+            toggle.States[written].Transitions.Add(To(tree, duration: .3).When(go, "if"));
+            toggle.States[tree].Transitions.Add(To(written, duration: .3).When(go, "ifNot"));
+            c.Input(.2, go, 1).Input(.8, go, 0);
             return c.Case;
         }
 
