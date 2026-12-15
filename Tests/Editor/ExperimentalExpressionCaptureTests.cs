@@ -21,7 +21,8 @@ namespace VRVlog.LilToonExporter.Tests
         // reload that follows would drop them. On a project's first run an SDK
         // changes player settings at the first editor update, and the test runner
         // locks assembly reloads, so that compile stays pending for the whole run
-        // and every test that waits for an action fails. Let it reload first.
+        // and every test that runs an action checks a result that never came.
+        // Let it reload first.
         [UnitySetUp]
         public IEnumerator WaitForAPendingCompile()
         {
