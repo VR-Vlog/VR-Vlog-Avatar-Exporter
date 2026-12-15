@@ -281,7 +281,7 @@ namespace VRVlog.LilToonExporter
 
         internal const string PoseMotionReason = "体の姿勢を動かすポーズ用のアニメーションを持つ仕組みです。ポーズはアプリで付けます。";
         internal const string SkeletonTakeoverReason = "書き出しの前の処理で体の骨を別の場所へ付け替える仕組みです。VRMで体の骨の親子が崩れ、ポーズが付かなくなります。";
-        internal const string BoundOutfitReviewReason = "体に付く衣装を含むため、システム全体は残します。";
+        internal const string BoundOutfitReviewReason = "体の骨を付け替える仕組みが体に付く衣装と同じ所にあるため、自動では外しません。VRMで体の骨の親子が崩れ、書き出しが止まることがあります。";
         // The trunk and legs. Hands, fingers, the head and the face also move
         // in gestures, expressions, held items and head tracking.
         static readonly HumanBodyBones[] TrunkAndLegs =
@@ -315,14 +315,27 @@ namespace VRVlog.LilToonExporter
                         root.GetComponentsInChildren<Component>(true).Any(c => IsType(c, BoundTypes));
                 return value;
             }
+            // An outfit worn on the avatar's body: a skinned mesh using a bone
+            // outside the part, or an outfit's merge setting.
+            bool Outfit(Transform part) =>
+                part.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(skin => !excluded(skin.transform) && skin.bones.Any(bone => bone != null && !bone.IsChildOf(part))) ||
+                part.GetComponentsInChildren<Component>(true).Any(c => c != null && !excluded(c.transform) && IsType(c, BoundTypes));
             foreach (var fixedObject in components.Where(c => IsType(c, new[] { ExportGimmickRules.WorldFixedObject })))
             {
                 var root = ToolRoot(source.transform, fixedObject.transform);
                 if (root == null || Known(root)) continue;
-                // The tool still breaks the skeleton, but a parent that also holds
-                // an outfit is shown for review instead of taking the outfit away.
-                if (components.Any(c => c.transform.IsChildOf(root) && IsType(c, new[] { ExportGimmickRules.BoneProxy }) && FollowsHips(c, hips)))
-                    found.Add((root, ExportGimmickRules.SkeletonTakeover, SkeletonTakeoverReason, Bound(root) ? BoundOutfitReviewReason : null));
+                var proxy = components.FirstOrDefault(c => c.transform.IsChildOf(root) && IsType(c, new[] { ExportGimmickRules.BoneProxy }) && FollowsHips(c, hips));
+                if (proxy == null) continue;
+                // A parent that also holds an outfit keeps it: only the part
+                // holding both the fixed object and the hips' proxy is removed.
+                var target = root;
+                if (Outfit(root))
+                {
+                    target = fixedObject.transform;
+                    while (target != root && !proxy.transform.IsChildOf(target)) target = target.parent;
+                }
+                if (Known(target)) continue;
+                found.Add((target, ExportGimmickRules.SkeletonTakeover, SkeletonTakeoverReason, Outfit(target) ? BoundOutfitReviewReason : null));
             }
             var motions = new Dictionary<UnityEngine.Object, bool>();
             foreach (var component in components.OfType<MonoBehaviour>())

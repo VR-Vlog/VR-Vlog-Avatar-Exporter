@@ -1042,7 +1042,7 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.SkeletonTakeoverReason));
         }
 
-        [Test] public void ParentHoldingTheHipsToolAndAnOutfitIsReviewed()
+        [Test] public void HipsToolBesideAnOutfitIsRemovedAlone()
         {
             var group = Child("group");
             var tool = Child("pose tool", group.transform); tool.AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
@@ -1052,17 +1052,27 @@ namespace VRVlog.LilToonExporter.Tests
                 serialized.FindProperty("boneReference").intValue = (int)HumanBodyBones.Hips;
                 serialized.ApplyModifiedPropertiesWithoutUndo();
             }
+            var body = Child("hips").transform;
             var skin = Skin("dress", normal); skin.transform.SetParent(group.transform, false);
-            skin.bones = new[] { Child("hips").transform };
+            skin.bones = new[] { body };
+            // The outfit beside the tool stays: only the tool goes.
             var finding = PoseFindings().Single();
-            Assert.That(finding.Target, Is.SameAs(group));
-            Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Review));
-            Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.BoundOutfitReviewReason));
-            Assert.That(ExportGimmickDetection.AutomaticRoots(new[] { finding }, null), Is.Empty);
-            skin.bones = Array.Empty<Transform>();
+            Assert.That(finding.Target, Is.SameAs(tool));
+            Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Hierarchy));
+            Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.SkeletonTakeoverReason));
+            // A mesh rigged to the tool's own bones is the tool, not an outfit.
+            skin.bones = new[] { Child("prop bone", group.transform).transform };
             finding = PoseFindings().Single();
             Assert.That(finding.Target, Is.SameAs(group));
             Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Hierarchy));
+            // An outfit inside the tool itself cannot be separated from it.
+            skin.transform.SetParent(tool.transform, false);
+            skin.bones = new[] { body };
+            finding = PoseFindings().Single();
+            Assert.That(finding.Target, Is.SameAs(tool));
+            Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Review));
+            Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.BoundOutfitReviewReason));
+            Assert.That(ExportGimmickDetection.AutomaticRoots(new[] { finding }, null), Is.Empty);
         }
 
         // The gimmick list of the export windows: the "VRMに入れる" choice saved
