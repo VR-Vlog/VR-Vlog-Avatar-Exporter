@@ -1055,9 +1055,8 @@ namespace VRVlog.LilToonExporter.Tests
                 return proxy;
             }
             var group = Child("group");
-            // Another hips proxy and a fixed object without one come first.
+            // Another hips proxy comes first.
             HipsProxy(Child("waist bag", group.transform));
-            Child("world prop", group.transform).AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
             var tool = Child("pose tool", group.transform); tool.AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
             HipsProxy(Child("driver", tool.transform));
             var body = Child("hips").transform;
@@ -1068,6 +1067,10 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(finding.Target, Is.SameAs(tool));
             Assert.That(finding.Unit, Is.EqualTo(GimmickExclusionUnit.Hierarchy));
             Assert.That(finding.Reason, Is.EqualTo(ExportGimmickDetection.SkeletonTakeoverReason));
+            // A fixed object that cannot be told apart from the outfit takes the group.
+            var prop = Child("world prop", group.transform); prop.AddComponent(MaType(ExportGimmickRules.WorldFixedObject));
+            Assert.That(PoseFindings().Single().Target, Is.SameAs(group));
+            Object.DestroyImmediate(prop);
             // A mesh rigged to the group's own bones is not an outfit.
             skin.bones = new[] { Child("prop bone", group.transform).transform };
             Assert.That(PoseFindings().Single().Target, Is.SameAs(group));
