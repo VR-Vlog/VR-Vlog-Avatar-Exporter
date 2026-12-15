@@ -48,7 +48,9 @@ namespace VRVlog.LilToonExporter.Tests
 
         // The second anchor is empty and ordinarily pruned. The first is
         // the parent after the normal conversion, except with Is Active off.
-        static (Transform Up, AnimationClip Clip) Make(AnimatorAvatar avatar, bool activeSwitch = false)
+        // Offsets are in each anchor's frame; the part starts at the first.
+        static (Transform Up, AnimationClip Clip) Make(AnimatorAvatar avatar, bool activeSwitch = false,
+            Vector3 eyesOffset = default, Vector3 upOffset = default, bool underEyes = false)
         {
             var head = avatar.Source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
             var eyes = Child(head, "Eyes anchor");
@@ -57,18 +59,22 @@ namespace VRVlog.LilToonExporter.Tests
             up.localPosition = new Vector3(.02f, .15f, 0);
             up.localRotation = Quaternion.Euler(-50, 0, 0);
             var part = avatar.Source.transform.Find("Glasses");
-            part.SetPositionAndRotation(eyes.position, eyes.rotation);
+            if (underEyes) part.SetParent(eyes, false);
+            part.SetPositionAndRotation(eyes.TransformPoint(eyesOffset), eyes.rotation);
             var constraint = part.gameObject.AddComponent<ParentConstraint>();
             constraint.AddSource(new ConstraintSource { sourceTransform = eyes, weight = 1 });
             constraint.AddSource(new ConstraintSource { sourceTransform = up, weight = 0 });
+            constraint.SetTranslationOffset(0, eyesOffset);
+            constraint.SetTranslationOffset(1, upOffset);
             constraint.translationAtRest = part.localPosition;
             constraint.rotationAtRest = part.localEulerAngles;
             constraint.weight = 1;
             constraint.locked = true;
             constraint.constraintActive = !activeSwitch;
             var clip = avatar.Clip("Raise");
+            var path = AnimationUtility.CalculateTransformPath(part, avatar.Source.transform);
             void Set(string property, float value) => AnimationUtility.SetEditorCurve(clip,
-                EditorCurveBinding.FloatCurve("Glasses", typeof(ParentConstraint), property), AnimationCurve.Constant(0, 1f / 60, value));
+                EditorCurveBinding.FloatCurve(path, typeof(ParentConstraint), property), AnimationCurve.Constant(0, 1f / 60, value));
             if (activeSwitch) Set("m_Active", 1);
             else
             {
@@ -113,6 +119,84 @@ namespace VRVlog.LilToonExporter.Tests
             var added = (Dictionary<string, object>)nodes[count];
             Assert.That(Convert.ToDouble(((List<object>)added["translation"])[0]), Is.EqualTo(-.02).Within(1e-5));
             Assert.That(AnimatorOf(before).Targets.Any(t => t.Property == "constraintWeight"), Is.False);
+        }
+
+        // mkc1370 on #939: the app adds a source's position offset without
+        // the display scale. Shown at half size, the part sits where the
+        // scaled avatar puts it, at rest and in every state a written switch
+        // reaches. With an offset the file is the ordinary one, unchanged;
+        // without one the switch is still written.
+        [TestCase(0f, 0f, false, false, true)]
+        [TestCase(.1f, 0f, false, false, false)]
+        [TestCase(0f, .1f, false, false, false)]
+        [TestCase(.1f, 0f, true, false, false)]
+        [TestCase(.1f, 0f, false, true, false)]
+        public async System.Threading.Tasks.Task AnOffsetPartStaysWithTheAvatarShownAtAnotherScale(
+            float eyesOffset, float upOffset, bool underEyes, bool activeSwitch, bool written)
+        {
+            using var avatar = new AnimatorAvatar();
+            var raise = new Vector3(0, 0, upOffset);
+            var (up, _) = Make(avatar, activeSwitch, new Vector3(0, 0, eyesOffset), raise, underEyes);
+            var root = avatar.Source.transform;
+            var part = root.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Glasses");
+            var expected = new[] { root.InverseTransformPoint(part.position), root.InverseTransformPoint(up.TransformPoint(raise)) };
+            var bytes = Export(avatar);
+            var added = !bytes.SequenceEqual(before);
+            var raw = GlbDocument.Read(bytes).Find("extensions", AvatarConstraintsData.Extension);
+            var entry = raw == null ? null : AvatarConstraintsData.Read(raw).Constraints.SingleOrDefault(c => c.Type == "parent");
+            VRVlog.LilToonExporter.Vendor.UniVRM10.Vrm10Instance imported = null;
+            try
+            {
+                imported = await VRVlog.LilToonExporter.Vendor.UniVRM10.Vrm10.LoadBytesAsync(bytes, canLoadVrm0X: false,
+                    awaitCaller: new VRVlog.LilToonExporter.Vendor.UniGLTF.ImmediateCaller());
+                imported.transform.localScale = Vector3.one * .5f;
+                var shown = imported.transform;
+                // Not written: the ordinary file, where nothing solves this
+                // part at rest (no entry, or one turned off).
+                if (!added)
+                {
+                    Assert.That(entry == null || !entry.Active, Is.True);
+                    var copy = shown.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Glasses");
+                    Assert.That(Vector3.Distance(copy.position, shown.TransformPoint(expected[0])), Is.LessThan(1e-4f));
+                }
+                else
+                {
+                    Assert.That(entry, Is.Not.Null);
+                    var nodes = imported.GetComponent<VRVlog.LilToonExporter.Vendor.UniGLTF.RuntimeGltfInstance>().Nodes;
+                    for (var i = 0; i < expected.Length; i++)
+                    {
+                        var source = nodes[entry.Sources[i].Node];
+                        var offset = entry.Sources[i].PositionOffset ?? new double[3];
+                        var solved = source.position + source.rotation * new Vector3((float)offset[0], (float)offset[1], (float)offset[2]);
+                        Assert.That(Vector3.Distance(solved, shown.TransformPoint(expected[i])), Is.LessThan(1e-4f), $"source {i}");
+                    }
+                }
+            }
+            finally
+            {
+                if (imported != null) UnityEngine.Object.DestroyImmediate(imported.gameObject);
+            }
+            Assert.That(added, Is.EqualTo(written));
+        }
+
+        // The ordinary file already holds this blend, its empty anchor lost
+        // (no sources, so the app keeps the rest pose). Filling the sources
+        // in would have the app start adding the offset unscaled.
+        [Test]
+        public void AnOffsetBlendTheFileHoldsAtRestIsLeftAsIs()
+        {
+            using var avatar = new AnimatorAvatar();
+            var (_, clip) = Make(avatar, eyesOffset: new Vector3(0, 0, .1f));
+            var constraint = avatar.Source.transform.Find("Glasses").GetComponent<ParentConstraint>();
+            constraint.SetSource(0, new ConstraintSource { sourceTransform = constraint.GetSource(0).sourceTransform, weight = .8f });
+            constraint.SetSource(1, new ConstraintSource { sourceTransform = constraint.GetSource(1).sourceTransform, weight = .2f });
+            void Set(int source, float value) => AnimationUtility.SetEditorCurve(clip, EditorCurveBinding.FloatCurve("Glasses",
+                typeof(ParentConstraint), $"m_Sources.Array.data[{source}].weight"), AnimationCurve.Constant(0, 1f / 60, value));
+            Set(0, .2f);
+            Set(1, .8f);
+            var bytes = Export(avatar);
+            Assert.That(bytes, Is.EqualTo(before));
+            Assert.That(AnimatorOf(bytes).Targets.Any(t => t.Property == "constraintWeight"), Is.False);
         }
 
         [Test]

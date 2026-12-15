@@ -99,6 +99,21 @@ namespace VRVlog.LilToonExporter
             internal bool ActiveSwitch;
         }
 
+        // The app adds a source's position offset unscaled (s.position +
+        // s.rotation * offset), so with the avatar shown at another scale the
+        // part would drift from where the ordinary file keeps it: a child of
+        // the source, or still. Rotation offsets alone do not move it. Checked
+        // as written and in the world, a tenth of a millimetre absorbs the
+        // float noise of Activate.
+        const float Unmoved = 1e-4f;
+
+        static bool Moves(Transform source, double[] offset)
+        {
+            if (offset == null) return false;
+            var value = new Vector3((float)offset[0], (float)offset[1], (float)offset[2]);
+            return !(value.magnitude <= Unmoved && source.TransformVector(value).magnitude <= Unmoved);
+        }
+
         readonly List<Switch> candidates = new List<Switch>();
 
         readonly Transform root;
@@ -153,6 +168,9 @@ namespace VRVlog.LilToonExporter
                 // No dependencies back through another constraint.
                 for (var at = source; at != root; at = at.parent)
                     if (driven.Contains(at)) return;
+                // Any source, moved or not, in the table or not: once a
+                // switch is written, the app solves every state it reaches.
+                if (Moves(source, entry.Sources[i].PositionOffset)) return;
                 item.Anchors.Add(new Anchor
                 {
                     Original = source, Parent = source.parent, Position = source.localPosition,
