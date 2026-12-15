@@ -209,7 +209,7 @@ namespace VRVlog.AvatarAnimator
                 {
                     if (unknown[m] >= 0 || data.Motions[m].Type != "blendTree") continue;
                     foreach (var child in data.Motions[m].Children)
-                        if (child.Motion >= 0 && unknown[child.Motion] >= 0)
+                        if (child.Motion >= 0 && child.Motion < unknown.Length && unknown[child.Motion] >= 0)
                         {
                             unknown[m] = unknown[child.Motion];
                             changed = true;
