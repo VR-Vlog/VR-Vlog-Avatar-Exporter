@@ -246,8 +246,9 @@ namespace VRVlog.LilToonExporter
         // with a source the export did not read has none, so its curves are
         // left out rather than written against another shape's endpoints.
         // A shape whose name another mesh also has without the FX moving it
-        // there is unknown once it lands on another renderer: a merge may have
-        // put that mesh's shape into the same output, which the FX never moved.
+        // there is unknown once it lands on another renderer under the same
+        // name: a merge may have put that mesh's shape into the same output,
+        // which the FX never moved. A merge that renamed it kept them apart.
         internal static Func<SkinnedMeshRenderer, string, IReadOnlyList<AvatarAnimatorCapture.MorphSource>> AnimatorMorphSources(
             IEnumerable<(int SourceRenderer, string SourceShape, SkinnedMeshRenderer Renderer, string Shape)> routes,
             IReadOnlyDictionary<(int Renderer, string Shape), float> rest,
@@ -268,7 +269,7 @@ namespace VRVlog.LilToonExporter
                 if (reverseNames.Contains((sourceRenderer, sourceShape))) continue;
                 var key = (renderer, shape);
                 if (!rest.TryGetValue((sourceRenderer, sourceShape), out var weight) || !ends.TryGetValue((sourceRenderer, sourceShape), out var end) ||
-                    (shared != null && shared.Contains((sourceRenderer, sourceShape)) && renderer.GetInstanceID() != sourceRenderer))
+                    (shared != null && shared.Contains((sourceRenderer, sourceShape)) && renderer.GetInstanceID() != sourceRenderer && shape == sourceShape))
                 {
                     unknown.Add(key);
                     continue;

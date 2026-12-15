@@ -517,6 +517,9 @@ namespace VRVlog.LilToonExporter.Tests
                 }, rest, ends, shared);
                 Assert.That(moved(merged, "Slim"), Is.Empty);
                 Assert.That(moved(merged, "Smile").Single().End, Is.EqualTo(100));
+                // A merge that renamed the shape to keep it apart from the other mesh's.
+                var renamed = UniVrmOneClickExporter.AnimatorMorphSources(new[] { (face.GetInstanceID(), "Slim", merged, "Slim (Face)") }, rest, ends, shared);
+                Assert.That(renamed(merged, "Slim (Face)").Single().End, Is.EqualTo(100));
             }
             finally
             {
