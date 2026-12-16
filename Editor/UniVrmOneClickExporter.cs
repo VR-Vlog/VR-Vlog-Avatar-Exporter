@@ -248,6 +248,9 @@ namespace VRVlog.LilToonExporter
         // A shape whose name another mesh also has without the FX moving it
         // there is unknown once it lands on another renderer: a merge may have
         // put that mesh's shape into the same output, which the FX never moved.
+        // Avatar Optimizer's merge that renames to avoid conflicts gives each
+        // mesh's shape its own name ("<length>_<renderer>__<shape>"), so one
+        // renamed that way is kept apart.
         internal static Func<SkinnedMeshRenderer, string, IReadOnlyList<AvatarAnimatorCapture.MorphSource>> AnimatorMorphSources(
             IEnumerable<(int SourceRenderer, string SourceShape, SkinnedMeshRenderer Renderer, string Shape)> routes,
             IReadOnlyDictionary<(int Renderer, string Shape), float> rest,
@@ -268,7 +271,7 @@ namespace VRVlog.LilToonExporter
                 if (reverseNames.Contains((sourceRenderer, sourceShape))) continue;
                 var key = (renderer, shape);
                 if (!rest.TryGetValue((sourceRenderer, sourceShape), out var weight) || !ends.TryGetValue((sourceRenderer, sourceShape), out var end) ||
-                    (shared != null && shared.Contains((sourceRenderer, sourceShape)) && renderer.GetInstanceID() != sourceRenderer))
+                    (shared != null && shared.Contains((sourceRenderer, sourceShape)) && renderer.GetInstanceID() != sourceRenderer && !shape.EndsWith("__" + sourceShape, StringComparison.Ordinal)))
                 {
                     unknown.Add(key);
                     continue;
