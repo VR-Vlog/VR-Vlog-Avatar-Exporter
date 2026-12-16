@@ -42,6 +42,12 @@ namespace VRVlog.LilToonExporter.Tests
                 "Apps that do not read the extension still open the file.");
             var extras = (Dictionary<string, object>)((Dictionary<string, object>)json["asset"])["extras"];
             Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey])[AvatarAnimatorData.Extension], Is.EqualTo("1.2.9"));
+            // With the animator, the mark that its FX was written to play as
+            // the reference implementation plays it.
+            Assert.That((List<object>)json["extensionsUsed"], Has.Member(AvatarAnimatorSemantics.Extension));
+            Assert.That(json.TryGetValue("extensionsRequired", out var requiredMark) && ((List<object>)requiredMark).Contains(AvatarAnimatorSemantics.Extension), Is.False);
+            Assert.That(AvatarAnimatorSemantics.Read(((Dictionary<string, object>)json["extensions"])[AvatarAnimatorSemantics.Extension]), Is.EqualTo(new[] { AvatarAnimatorSemantics.Reference }));
+            Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey])[AvatarAnimatorSemantics.Extension], Is.EqualTo("1.2.9"));
 
             var data = Read(json);
             var nodes = Nodes(json);
@@ -2412,6 +2418,7 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(withExtension.Json.ContainsKey("extensions") && ((Dictionary<string, object>)withExtension.Json["extensions"]).ContainsKey(AvatarAnimatorData.Extension), Is.True);
             var without = GlbDocument.Read(faulted);
             Assert.That(((List<object>)without.Json["extensionsUsed"]).Contains(AvatarAnimatorData.Extension), Is.False);
+            Assert.That(((List<object>)without.Json["extensionsUsed"]).Contains(AvatarAnimatorSemantics.Extension), Is.False, "No mark without the animator.");
 
             var stripped = Strip(withExtension);
             Assert.That(JsonDom.Serialize(stripped.Json), Is.EqualTo(JsonDom.Serialize(without.Json)));
@@ -2428,8 +2435,10 @@ namespace VRVlog.LilToonExporter.Tests
             var json = Unpacked(GlbDocument.Read(avatar.Export(warnings, report)));
 
             Assert.That(((List<object>)json["extensionsUsed"]).Contains(AvatarAnimatorData.Extension), Is.False);
+            Assert.That(((List<object>)json["extensionsUsed"]).Contains(AvatarAnimatorSemantics.Extension), Is.False, "No mark without the animator.");
             var extras = (Dictionary<string, object>)((Dictionary<string, object>)json["asset"])["extras"];
             Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).ContainsKey(AvatarAnimatorData.Extension), Is.False);
+            Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).ContainsKey(AvatarAnimatorSemantics.Extension), Is.False);
             var entry = report.Fallbacks.Results.Single(result => result.Stage != null);
             Assert.That(entry.Stage, Is.EqualTo(ExportStage.AvatarAnimator));
             Assert.That(entry.Reason, Is.EqualTo(AvatarAnimatorCapture.TooLarge));
@@ -2448,8 +2457,10 @@ namespace VRVlog.LilToonExporter.Tests
             var size = System.Text.Encoding.UTF8.GetByteCount(JsonDom.Serialize(AvatarAnimatorData.Write(data)));
 
             AvatarAnimatorCapture.MaximumBytes = size;
-            var written = Read(Unpacked(GlbDocument.Read(AvatarAnimatorCapture.Inject(exported, data))));
+            var injected = Unpacked(GlbDocument.Read(AvatarAnimatorCapture.Inject(exported, data)));
+            var written = Read(injected);
             Assert.That(written.Motions.Count, Is.EqualTo(data.Motions.Count));
+            Assert.That(((Dictionary<string, object>)injected["extensions"]).ContainsKey(AvatarAnimatorSemantics.Extension), Is.True, "The mark is not counted in the limit.");
             AvatarAnimatorCapture.MaximumBytes = size - 1;
             Assert.That(() => AvatarAnimatorCapture.Inject(exported, data),
                 Throws.InvalidOperationException.With.Message.EqualTo(AvatarAnimatorCapture.TooLarge));
@@ -3076,12 +3087,14 @@ namespace VRVlog.LilToonExporter.Tests
             ((List<object>)json["nodes"]).Cast<Dictionary<string, object>>().Select(node => node.TryGetValue("name", out var name) ? (string)name : null).ToList();
 
         // The file without the extension, its packed document's bufferView
-        // and bytes gone as well, written and read again.
+        // and bytes and the mark of AvatarAnimatorSemantics gone as well,
+        // written and read again.
         static GlbDocument Strip(GlbDocument glb)
         {
             Assert.That(AvatarAnimatorPacking.Remove(glb), Is.True);
             var extras = (Dictionary<string, object>)((Dictionary<string, object>)glb.Json["asset"])["extras"];
             ((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).Remove(AvatarAnimatorData.Extension);
+            ((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).Remove(AvatarAnimatorSemantics.Extension);
             return GlbDocument.Read(glb.Write());
         }
 

@@ -42,12 +42,19 @@ namespace VRVlog.LilToonExporter
 
         // Removes the extension and its name in extensionsUsed, and the
         // bufferView of a packed one with its bytes; whether anything went.
+        // AvatarAnimatorSemantics goes with it, so that no file has the mark
+        // without the animator it is about.
         internal static bool Remove(GlbDocument document)
         {
             object value = null;
             var extensions = document.Find("extensions");
             var removed = extensions != null && extensions.TryGetValue(AvatarAnimatorData.Extension, out value) && extensions.Remove(AvatarAnimatorData.Extension);
-            removed |= document.Json.TryGetValue("extensionsUsed", out var used) && used is List<object> names && names.Remove(AvatarAnimatorData.Extension);
+            removed |= extensions != null && extensions.Remove(AvatarAnimatorSemantics.Extension);
+            if (document.Json.TryGetValue("extensionsUsed", out var used) && used is List<object> names)
+            {
+                removed |= names.Remove(AvatarAnimatorData.Extension);
+                removed |= names.Remove(AvatarAnimatorSemantics.Extension);
+            }
             if (value != null && AvatarAnimatorData.IsPacked(value)) DropView(document, AvatarAnimatorData.PackedView(value));
             return removed;
         }
