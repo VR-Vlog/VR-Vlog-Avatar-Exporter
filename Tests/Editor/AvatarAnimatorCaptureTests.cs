@@ -1147,7 +1147,7 @@ namespace VRVlog.LilToonExporter.Tests
                     material => material.name == "Animator" ? 0 : -1)));
 
         // A layer of its own name that plays the clip in its one state.
-        static void AddLayer(AnimatorAvatar avatar, string name, AnimationClip clip, AnimatorLayerBlendingMode blending = AnimatorLayerBlendingMode.Override)
+        internal static void AddLayer(AnimatorAvatar avatar, string name, AnimationClip clip, AnimatorLayerBlendingMode blending = AnimatorLayerBlendingMode.Override)
         {
             avatar.Fx.AddLayer(name);
             var layers = avatar.Fx.layers;
@@ -1158,7 +1158,7 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // The clip the one state of the layer plays.
-        static AvatarAnimatorData.Clip ClipOf(AvatarAnimatorData data, string layer) =>
+        internal static AvatarAnimatorData.Clip ClipOf(AvatarAnimatorData data, string layer) =>
             data.Clips[data.Motions[data.Controllers.Single().Layers.Single(l => l.Name == layer).States.Single().Motion].Clip];
 
         // A mesh renderer's enabled curve is an enabled target of its node
@@ -1248,7 +1248,7 @@ namespace VRVlog.LilToonExporter.Tests
                 .Resolve(node, null, material => material.name == "Animator" ? 0 : -1, null, null, part)));
 
         // The part enabled targets as (component, index, rest, node), in the target table's order.
-        static (string, long, long, long)[] PartTargets(AvatarAnimatorData data) =>
+        internal static (string, long, long, long)[] PartTargets(AvatarAnimatorData data) =>
             data.Targets.Where(t => !t.Known).Select(t => ((string)t.Fields["component"], Convert.ToInt64(t.Fields["index"]),
                 Convert.ToInt64(t.Fields["rest"]), Convert.ToInt64(t.Fields["node"]))).ToArray();
 
@@ -3088,7 +3088,7 @@ namespace VRVlog.LilToonExporter.Tests
         //   Nested: the entry goes into a sub-state machine whose state sets
         //     BlendY with a Parameter Driver and leaves through the exit.
         //   Blend: Glasses (on by default) in a 1D and a 2D blend tree.
-        sealed class AnimatorAvatar : IDisposable
+        internal sealed class AnimatorAvatar : IDisposable
         {
             readonly AttachmentConnectionTests.Fixture avatar;
             internal GameObject Source => avatar.Source;
