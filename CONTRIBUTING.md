@@ -106,6 +106,8 @@ A change that must not alter the output, such as a performance change, needs evi
 
 Report the number of pairs and the result in the PR, without avatar names.
 
+The runner can also take screenshots of each exported VRM (`-Shots first` or `-Shots all`; off by default). They load the VRM with the UniVRM copy in the package and draw it in the Unity project with its default materials and a plain light, not with the app's shaders, lights and renderer, so rim light, outline and shading look different from the app. Use them only to see whether two exports draw the same pixels. To judge how an export looks, or to show the result of a comparison, render the VRM files the way the VR Vlog app does and compare those images.
+
 ## Reproducing a package ZIP
 
 ZIPの再現には、同じコミット・追跡ファイルの内容と改行が必要です。上記の手順でLFの作業コピーを作り、生成前に未保存・未コミットの変更がないことを確認してください。改行を自動変換した作業コピーは、同じコミットでも配布ZIPとSHA-256が異なります。

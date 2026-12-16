@@ -12,6 +12,12 @@
 // UniVRM copy that ships inside the package (VRVlog.LilToonExporter.Vendor.*), so
 // the asmdef references those vendor assemblies.
 //
+// The screenshots are drawn with that UniVRM copy's default materials and a plain
+// light in this Unity project, not with the app's shaders, lights and renderer, so
+// rim light, outline and shading look different from the app. Use them only to see
+// whether two exports draw the same pixels; never to judge or show how an export
+// looks. For that, render the VRM files the way the app does.
+//
 // Unity -batchmode -projectPath <project> -executeMethod
 //   VRVlog.LilToonExporter.ExportRegression.ExportRegressionRunner.Main
 //   -regressionOut <dir>     results directory (created when missing)
@@ -19,8 +25,8 @@
 //                            (runs defaults to 2; extra columns, blank lines and
 //                            lines starting with # are ignored)
 //   -regressionLabel <text>  free label copied into every result (default "x")
-//   -regressionShots <mode>  first (default): screenshots of run 1 only;
-//                            all: every run; none: no screenshots
+//   -regressionShots <mode>  none (default): no screenshots; first: screenshots
+//                            of run 1 only; all: every run
 //   -regressionTransforms on|off  sets ExpressionTransformCurves.Enabled for the
 //                            whole run (bones and visibility of expressions written
 //                            or not), so one package compares both; default: as built
@@ -97,7 +103,7 @@ namespace VRVlog.LilToonExporter.ExportRegression
         {
             outDir = Arg("-regressionOut");
             label = Arg("-regressionLabel", "x");
-            shotsMode = Arg("-regressionShots", "first");
+            shotsMode = Arg("-regressionShots", "none");
             var jobsPath = Arg("-regressionJobs");
             if (string.IsNullOrEmpty(outDir) || string.IsNullOrEmpty(jobsPath) || !File.Exists(jobsPath))
             {
