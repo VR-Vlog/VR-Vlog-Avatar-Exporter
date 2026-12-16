@@ -88,9 +88,6 @@ pre-releases.
 | E1 | 3.7.0 | 0.131.0 | 2.0.0 | 1.8.3 | not installed | 1.7.13 |
 | E2 | 3.10.5 | 0.131.3 | 2.3.4 | 1.8.3 | 1.13.4 | 1.8.15 |
 
-The `VRC_AnimatorPlayAudio` IL of 3.5.2, 3.6.0 and 3.7.0 matched 3.10.5 once
-metadata tokens were masked.
-
 | Set | VRChat SDK | audio | audio-reactive |
 |---|---|---|---|
 | E3 | 3.5.2 | Passed | Passed |
