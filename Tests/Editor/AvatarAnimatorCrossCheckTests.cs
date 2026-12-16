@@ -152,13 +152,15 @@ namespace VRVlog.LilToonExporter.Tests
         public void DataTheEvaluatorCannotPlayIsNotCompared()
         {
             var (root, controller, data, bindings) = Build();
-            data.Controllers[0].Layers[1].Blending = "additive";
+            // The FX is still refused when the export left out what drives its
+            // transitions (an additive FX layer is only skipped since #942).
+            data.Omitted.Add(new AvatarAnimatorData.Omission { Kind = "unreadParameter", Count = 1 });
             var result = AvatarAnimatorCrossCheck.Run(root, controller, data, bindings, null);
 
-            Assert.That(result.Unsupported, Is.EqualTo("Additive layers are not supported."));
+            Assert.That(result.Unsupported, Is.EqualTo("The export left out 1 unreadParameter entries that drive transitions."));
             Assert.That(result.Compared, Is.Zero);
             Assert.That(AvatarAnimatorCrossCheck.ResultLine(result), Is.Null);
-            Assert.That(AvatarAnimatorCrossCheck.LogLines(result, t => "").Single(), Is.EqualTo(AvatarAnimatorCrossCheck.LogPrefix + "unsupported Additive layers are not supported."));
+            Assert.That(AvatarAnimatorCrossCheck.LogLines(result, t => "").Single(), Is.EqualTo(AvatarAnimatorCrossCheck.LogPrefix + "unsupported The export left out 1 unreadParameter entries that drive transitions."));
         }
 
         [Test]
