@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using VRVlog.AvatarAnimator;
+using VRVlog.AvatarFormats;
 
 namespace VRVlog.LilToonExporter.Tests
 {
@@ -137,6 +138,52 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(((List<object>)overlapped.Json["bufferViews"]).Count, Is.EqualTo(3));
             Assert.That(((Dictionary<string, object>)((List<object>)overlapped.Json["images"])[1])["bufferView"], Is.EqualTo(2L));
             Assert.That(overlapped.Binary, Is.SameAs(binary));
+        }
+
+        // The mark of AvatarAnimatorSemantics, as AvatarAnimatorCapture.Inject
+        // places it right after the animator.
+        static void Mark(GlbDocument glb) =>
+            glb.PlaceExtension(AvatarAnimatorSemantics.Extension, AvatarAnimatorSemantics.Write(new[] { AvatarAnimatorSemantics.Reference }));
+
+        // Remove takes the mark with the animator, so that no file keeps the
+        // mark without the animator it is about.
+        [Test]
+        public void RemoveTakesTheSemanticsMarkWithTheAnimator()
+        {
+            var without = Glb();
+            var with = Glb();
+            AvatarAnimatorPacking.Place(with, Document());
+            Mark(with);
+            var read = GlbDocument.Read(with.Write());
+            Assert.That((List<object>)read.Json["extensionsUsed"], Has.Member(AvatarAnimatorSemantics.Extension));
+            Assert.That(read.Json.ContainsKey("extensionsRequired"), Is.False, "Apps that do not know the mark still open the file.");
+
+            Assert.That(AvatarAnimatorPacking.Remove(read), Is.True);
+            Assert.That(JsonDom.Serialize(read.Json), Is.EqualTo(JsonDom.Serialize(without.Json)));
+            Assert.That(read.Binary, Is.EqualTo(without.Binary));
+
+            // A mark left alone by some other writer goes too.
+            var alone = Glb();
+            Mark(alone);
+            Assert.That(AvatarAnimatorPacking.Remove(alone), Is.True);
+            Assert.That(JsonDom.Serialize(alone.Json), Is.EqualTo(JsonDom.Serialize(without.Json)));
+        }
+
+        // The required app versions list the mark next to the animator, read
+        // from its schemaVersion, without an error.
+        [Test]
+        public void FormatRequirementsListTheSemanticsMark()
+        {
+            var glb = Glb();
+            AvatarAnimatorPacking.Place(glb, Document());
+            Mark(glb);
+            var written = GlbDocument.Read(AvatarFormatRequirements.Write(glb.Write()));
+            var extras = (Dictionary<string, object>)((Dictionary<string, object>)written.Json["asset"])["extras"];
+            var required = (Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey];
+            Assert.That(required[AvatarAnimatorSemantics.Extension], Is.EqualTo("1.2.9"));
+            Assert.That(required[AvatarAnimatorData.Extension], Is.EqualTo("1.2.9"));
+            Assert.That(AvatarFormatVersions.RequiredAppVersion(AvatarAnimatorSemantics.Extension, AvatarAnimatorSemantics.SchemaVersion), Is.EqualTo("1.2.9"));
+            Assert.That(AvatarAnimatorSemantics.Read(written.Find("extensions")[AvatarAnimatorSemantics.Extension]), Is.EqualTo(new[] { AvatarAnimatorSemantics.Reference }));
         }
     }
 }

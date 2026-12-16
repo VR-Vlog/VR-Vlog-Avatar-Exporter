@@ -32,6 +32,8 @@ namespace VRVlog.AvatarFormats
             [(AvatarAnimator.AvatarAnimatorData.Extension, 1)] = "1.2.8",
             // Provisional: see Documentation~/decisions/2026-11-21-avatar-animator-packed.md.
             [(AvatarAnimator.AvatarAnimatorData.Extension, AvatarAnimator.AvatarAnimatorData.SchemaVersion)] = "1.2.9",
+            // Provisional: see Documentation~/decisions/2026-12-17-avatar-animator-semantics-mark.md.
+            [(AvatarAnimator.AvatarAnimatorSemantics.Extension, AvatarAnimator.AvatarAnimatorSemantics.SchemaVersion)] = "1.2.9",
             // Provisional: see Documentation~/decisions/2026-11-15-avatar-constraints-extension.md.
             [(AvatarConstraints.AvatarConstraintsData.Extension, AvatarConstraints.AvatarConstraintsData.SchemaVersion)] = "1.2.8",
             // Provisional: see Documentation~/decisions/2026-11-16-avatar-physbones-extension.md.

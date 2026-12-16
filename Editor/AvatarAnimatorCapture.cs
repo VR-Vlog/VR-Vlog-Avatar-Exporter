@@ -1447,6 +1447,11 @@ namespace VRVlog.LilToonExporter
             // Packed into the binary chunk (schema 2); the limit above is on
             // the document before it is compressed.
             AvatarAnimatorPacking.Place(document, extension);
+            // With it, the mark that its FX was written to play as the
+            // reference implementation plays it: an extension of its own,
+            // because the readers of the animator reject keys they do not know.
+            // Remove takes the two together.
+            document.PlaceExtension(AvatarAnimatorSemantics.Extension, AvatarAnimatorSemantics.Write(new[] { AvatarAnimatorSemantics.Reference }));
             return document.Write();
         }
 
@@ -1462,7 +1467,8 @@ namespace VRVlog.LilToonExporter
 
         // The file as written without the extension: its entry in extensions
         // and in extensionsUsed go, and the bufferView of the packed document
-        // with its bytes (AvatarAnimatorPacking.Remove); the rest stays as it is.
+        // with its bytes, and the mark of AvatarAnimatorSemantics with it
+        // (AvatarAnimatorPacking.Remove); the rest stays as it is.
         internal static byte[] Remove(byte[] bytes)
         {
             var document = GlbDocument.Read(bytes);
