@@ -164,6 +164,11 @@ namespace VRVlog.LilToonExporter
         readonly HashSet<int> controllerTyped = new HashSet<int>();
         // The names Expression Parameters or a controller declare.
         readonly HashSet<string> declared = new HashSet<string>(StringComparer.Ordinal);
+        // The names some reader of the avatar could take a value from: the
+        // Expression Parameters, the parameters of every playable layer's
+        // controller, and VRChat's built-in names. Null when not known (an
+        // operation is then judged by declared alone).
+        HashSet<string> readable;
         // The clips the controller read now overrides.
         Dictionary<AnimationClip, AnimationClip> overrides;
         // The motions and clips of the controller read now, and its blend
@@ -272,6 +277,27 @@ namespace VRVlog.LilToonExporter
         // The same FX layer VrChatExpressionMenu.Read takes.
         static RuntimeAnimatorController Fx(object descriptor) => Playable(descriptor, "FX");
 
+        // The names a value set on the avatar can reach: Expression Parameters,
+        // the parameters every controller of the base and special playable
+        // layers declares, and the built-in names the default controllers
+        // read. A driver that sets any other name sets something no
+        // transition, blend tree or menu reads, as in the reference
+        // implementation, where the operation does nothing.
+        static HashSet<string> ReadableNames(object descriptor, object expressionParameters)
+        {
+            var names = new HashSet<string>(VrChatParameterDriver.BuiltIn, StringComparer.Ordinal);
+            foreach (var parameter in Items(Member(expressionParameters, "parameters")))
+                if (Member(parameter, "name") is string name && name.Length > 0) names.Add(name);
+            foreach (var layer in Items(Member(descriptor, "baseAnimationLayers")).Concat(Items(Member(descriptor, "specialAnimationLayers"))))
+            {
+                var runtime = Member(layer, "animatorController") as RuntimeAnimatorController;
+                if ((runtime is AnimatorOverrideController overridden ? overridden.runtimeAnimatorController : runtime) is AnimatorController controller)
+                    foreach (var parameter in controller.parameters)
+                        if (parameter != null) names.Add(parameter.name);
+            }
+            return names;
+        }
+
         // The custom controller of a playable layer of the descriptor (FX,
         // Gesture or Action), or null when it keeps the SDK's default.
         static RuntimeAnimatorController Playable(object descriptor, string type)
@@ -325,6 +351,7 @@ namespace VRVlog.LilToonExporter
             capture.ReadParts(parts);
             var expressions = Member(descriptor, "customExpressions") is bool enabled && enabled;
             capture.ReadParameters(expressions ? Member(descriptor, "expressionParameters") : null, controller);
+            capture.readable = ReadableNames(descriptor, expressions ? Member(descriptor, "expressionParameters") : null);
             capture.data.Controllers.Add(capture.ReadController(controller, "fx"));
             // Then the Gesture and the Action, each with its own parameters,
             // overrides, motions and clips; the FX's are kept for the faces.
@@ -1865,10 +1892,19 @@ namespace VRVlog.LilToonExporter
                     var source = type == "copy" ? Member(operation, "source") as string : null;
                     // An operation on a name that neither Expression Parameters
                     // nor the FX controller declare, left behind when the
-                    // parameter was deleted, has nothing to set: it is counted
-                    // and not written.
+                    // parameter was deleted, has nothing to set: it is not
+                    // written. When no layer of the avatar reads that name
+                    // either (readable), the operation does nothing, as in the
+                    // reference implementation, and is not counted, so it does
+                    // not stop the controller; otherwise it is counted. A copy
+                    // whose source is missing is counted unless its target is
+                    // read by nothing.
                     var name = Member(operation, "name") as string;
-                    if (name == null || !declared.Contains(name) || type == "copy" && (source == null || !declared.Contains(source))) { Omit("operation"); continue; }
+                    if (name == null || !declared.Contains(name) || type == "copy" && (source == null || !declared.Contains(source)))
+                    {
+                        if (name == null || readable == null || readable.Contains(name)) Omit("operation");
+                        continue;
+                    }
                     result.Operations.Add(new AvatarAnimatorData.Operation
                     {
                         Type = type, Parameter = parameterIndex[name],
