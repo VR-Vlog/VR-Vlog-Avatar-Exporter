@@ -11,7 +11,10 @@
 # header of ExportRegressionRunner.cs). Results, progress.txt and unity.log go to -Out.
 # -Shots chooses which runs also get screenshots of the exported VRM (body from the
 # front and the back, face, every expression); -ShotsOnly redoes only the screenshots
-# of run 1 for the VRM files already in -Out. -Transforms writes or leaves out the bones
+# of run 1 for the VRM files already in -Out. The screenshots are off by default: they
+# are drawn with the package's UniVRM copy and a plain light, not as the app draws
+# (rim light, outline and shading differ), so they only show whether two exports draw
+# the same pixels and are not used to judge how an export looks. -Transforms writes or leaves out the bones
 # and visibility of expressions for the whole run (ExpressionTransformCurves.Enabled),
 # so one package compares both; without it the package's own value is used.
 #
@@ -29,7 +32,7 @@ param(
     [Parameter(Mandatory)][string]$Jobs,
     [Parameter(Mandatory)][string]$Out,
     [string]$Label = 'x',
-    [ValidateSet('first', 'all', 'none')][string]$Shots = 'first',
+    [ValidateSet('first', 'all', 'none')][string]$Shots = 'none',
     [switch]$ShotsOnly,
     [ValidateSet('on', 'off')][string]$Transforms
 )
