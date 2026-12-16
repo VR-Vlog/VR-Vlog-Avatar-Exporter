@@ -2687,12 +2687,15 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // A Parameter Driver sets only what Expression Parameters or the FX
-        // controller declare. The same operations are read without and with
-        // the declaration of Gone: without it, those that set Gone or copy from
-        // it are counted and not written, Gone is no parameter, and the rest
-        // are written as they are with it.
+        // controller declare. The same operations are read without Gone
+        // declared anywhere, with Gone declared by the Base controller
+        // only, and with it declared by the FX: those that set Gone or copy
+        // from it are not written until the FX declares it, and Gone is no
+        // parameter. Setting Gone while no layer declares it does nothing (as
+        // in the reference implementation), so those are not counted; once
+        // another layer reads Gone they are. The rest are written as they are.
         [Test]
-        public void ADriverOperationOnANameNothingDeclaresIsCountedNotWritten()
+        public void ADriverOperationOnANameNothingDeclaresIsNotWritten()
         {
             using var avatar = new AnimatorAvatar();
             var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
@@ -2710,8 +2713,15 @@ namespace VRVlog.LilToonExporter.Tests
                     data.Omitted.Where(o => o.Kind == "operation").Sum(o => o.Count), data.Parameters.Any(p => p.Name == "Gone"));
             }
 
-            // A copy from no name has nothing to read: it is counted either way.
-            Assert.That(Written(), Is.EqualTo(("add BlendX 2, set Hat 1", 5, false)));
+            // A copy from no name, or from a name nothing declares into one
+            // the FX reads, has nothing to read: it is counted either way.
+            Assert.That(Written(), Is.EqualTo(("add BlendX 2, set Hat 1", 3, false)), "Gone is declared nowhere.");
+            // The Base controller is not written, but its transitions read Gone.
+            var reading = avatar.Controller("Base");
+            reading.AddParameter("Gone", AnimatorControllerParameterType.Float);
+            avatar.Playables(("Base", reading), ("Additive", null), ("Gesture", null), ("Action", null), ("FX", avatar.Fx));
+            Assert.That(Written(), Is.EqualTo(("add BlendX 2, set Hat 1", 5, false)), "Gone is declared by the Base controller only.");
+            avatar.Playables(("Base", null), ("Additive", null), ("Gesture", null), ("Action", null), ("FX", avatar.Fx));
             avatar.Fx.AddParameter("Gone", AnimatorControllerParameterType.Float);
             Assert.That(Written(), Is.EqualTo(("set Gone 1, add BlendX 2, copy BlendY 0 Gone, copy Gone 0 BlendX, set Hat 1", 2, true)));
         }
