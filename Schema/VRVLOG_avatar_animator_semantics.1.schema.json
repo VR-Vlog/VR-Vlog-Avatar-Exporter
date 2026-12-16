@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vrvlog.app/schema/VRVLOG_avatar_animator_semantics/1/schema.json",
+  "title": "VRVLOG_avatar_animator_semantics 1",
+  "description": "Marks saying how the file's VRVLOG_avatar_animator was written to be played. The exporter writes it only with VRVLOG_avatar_animator, lists it in extensionsUsed and never in extensionsRequired, and removes it whenever VRVLOG_avatar_animator is removed. It is a root extension of its own because the readers of VRVLOG_avatar_animator reject keys they do not know. \"reference\" means the FX was written to play as the reference implementation plays it; a player reads the FX that way only when it knows the mark, and without the mark reads the FX as before. Readers keep names they do not know, so later exporters can add marks. The shared reader (AvatarAnimatorSemantics.Read) rejects the whole extension when anything is outside this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "semantics"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "semantics": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    }
+  }
+}
