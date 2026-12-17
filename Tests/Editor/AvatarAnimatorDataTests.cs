@@ -1093,6 +1093,126 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(Assert.Throws<InvalidOperationException>(() => AvatarAnimatorData.Read(WithUnknown(renderer))).Message, Is.EqualTo(Invalid));
         }
 
+        // A constraintWeight target names an entry of VRVLOG_avatar_constraints
+        // and one of its sources (-1: the constraint's own weight). Each
+        // (entry, source) is one target, whatever the node.
+        static Dictionary<string, object> ConstraintWeight(long node, long index, long source, object rest) =>
+            new Dictionary<string, object> { ["node"] = node, ["property"] = "constraintWeight", ["index"] = index, ["source"] = source, ["rest"] = rest };
+
+        [Test]
+        public void AConstraintWeightTargetNamesItsEntryAndSource()
+        {
+            var json = WithUnknown(ConstraintWeight(3, 2, 1, .25));
+            var text = JsonDom.Serialize(json);
+            var read = AvatarAnimatorData.Read(JsonDom.Parse(text));
+            var target = read.Targets[3];
+            Assert.That((target.Known, target.Node, target.Property, target.Index, target.Source, target.Rest), Is.EqualTo((true, 3, "constraintWeight", 2, 1, .25)));
+            Assert.That(target.Fields, Is.Null);
+            Assert.That(target.Stepped, Is.False);
+            Assert.That(JsonDom.Serialize(AvatarAnimatorData.Write(read)), Is.EqualTo(text));
+
+            // Made in code, as an exporter would, it is written with exactly its keys.
+            var data = AvatarAnimatorData.Read(JsonDom.Parse(text));
+            data.Targets[3] = new AvatarAnimatorData.Target { Node = 3, Property = "constraintWeight", Index = 2, Source = 1, Rest = .25 };
+            Assert.That(JsonDom.Serialize(AvatarAnimatorData.Write(data)), Is.EqualTo(text));
+
+            // The constraint's own weight, the last source, and other sources
+            // and entries beside it; an enabled target of the same entry too.
+            var several = WithUnknown(ConstraintWeight(3, 2, -1, 1L));
+            var targets = (List<object>)several["targets"];
+            targets.Add(ConstraintWeight(3, 2, AvatarAnimatorData.MaximumConstraintSources - 1, 0L));
+            targets.Add(ConstraintWeight(3, 2, 0, 1L));
+            targets.Add(ConstraintWeight(4, AvatarAnimatorData.MaximumConstraintEntries - 1, 0, 1L));
+            targets.Add(new Dictionary<string, object> { ["node"] = 3L, ["property"] = "enabled", ["component"] = "constraint", ["index"] = 2L, ["rest"] = 1L });
+            var many = AvatarAnimatorData.Read(several).Targets;
+            Assert.That(many.Skip(3).Select(t => (t.Property, t.Index, t.Source)), Is.EqualTo(new[]
+            {
+                ("constraintWeight", 2, -1), ("constraintWeight", 2, AvatarAnimatorData.MaximumConstraintSources - 1), ("constraintWeight", 2, 0), ("constraintWeight", AvatarAnimatorData.MaximumConstraintEntries - 1, 0), ("enabled", 2, 0)
+            }));
+            // The same entry and source twice, even on another node, is one target too many.
+            targets.Add(ConstraintWeight(5, 2, 0, 1L));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => AvatarAnimatorData.Read(several)).Message, Is.EqualTo(Invalid));
+
+            void Rejects(Action<Dictionary<string, object>> change)
+            {
+                var broken = ConstraintWeight(3, 2, 1, .25);
+                change(broken);
+                Assert.That(Assert.Throws<InvalidOperationException>(() => AvatarAnimatorData.Read(WithUnknown(broken))).Message, Is.EqualTo(Invalid));
+            }
+            Rejects(t => t.Remove("index"));
+            Rejects(t => t["index"] = -1L);
+            Rejects(t => t["index"] = 1.5);
+            Rejects(t => t["index"] = (long)AvatarAnimatorData.MaximumConstraintEntries);
+            Rejects(t => t.Remove("source"));
+            Rejects(t => t["source"] = -2L);
+            Rejects(t => t["source"] = (long)AvatarAnimatorData.MaximumConstraintSources);
+            Rejects(t => t["source"] = .5);
+            Rejects(t => t.Remove("node"));
+            Rejects(t => t["node"] = -1L);
+            Rejects(t => t.Remove("rest"));
+            Rejects(t => t["rest"] = "1");
+            Rejects(t => t["component"] = "constraint");
+        }
+
+        // A weight is a float like any other: a layer at half weight mixes it
+        // halfway, and of the controllers that write it the one played last
+        // (the FX) wins, while a mask, which moves transforms only, does not
+        // hold it back.
+        [Test]
+        public void AnEvaluatorBlendsAConstraintWeightOverTheControllers()
+        {
+            AvatarAnimatorData Played(double? fxValue, double? halfValue = null)
+            {
+                var data = new AvatarAnimatorData();
+                var fx = new AvatarAnimatorData.Controller();
+                fx.Layers.Add(Hold("Fx", 0));
+                if (halfValue != null)
+                {
+                    var half = Hold("Half", 2);
+                    half.Weight = .5;
+                    fx.Layers.Add(half);
+                }
+                data.Controllers.Add(fx);
+                var gesture = new AvatarAnimatorData.Controller { Playable = "gesture" };
+                var hands = Hold("Hands", 1);
+                hands.Mask = new AvatarAnimatorData.Mask { Nodes = new List<int> { 1 } };
+                gesture.Layers.Add(hands);
+                data.Controllers.Add(gesture);
+                data.Motions.Add(new AvatarAnimatorData.Motion { Type = "clip", Clip = 0 });
+                data.Motions.Add(new AvatarAnimatorData.Motion { Type = "clip", Clip = 1 });
+                if (halfValue != null) data.Motions.Add(new AvatarAnimatorData.Motion { Type = "clip", Clip = 2 });
+                AvatarAnimatorData.Clip Holding(string name, double? value)
+                {
+                    var clip = new AvatarAnimatorData.Clip { Name = name, Duration = 1, Loop = true };
+                    if (value == null) return clip;
+                    var curve = new ExpressionAnimationData.Curve();
+                    curve.Keys.Add(new ExpressionAnimationData.Key { Time = 0, Value = value.Value, InTangent = 0, OutTangent = 0 });
+                    var track = new AvatarAnimatorData.Track { Target = 0 };
+                    track.Curves.Add(curve);
+                    clip.Tracks.Add(track);
+                    return clip;
+                }
+                data.Clips.Add(Holding("Fx", fxValue));
+                data.Clips.Add(Holding("Hands", 1));
+                if (halfValue != null) data.Clips.Add(Holding("Half", halfValue));
+                data.Targets.Add(new AvatarAnimatorData.Target { Node = 3, Property = "constraintWeight", Index = 0, Source = 1, Rest = 0 });
+                return AvatarAnimatorData.Read(Json(data));
+            }
+            double Value(AvatarAnimatorData read)
+            {
+                Assert.That(AvatarAnimatorEvaluator.Supports(read, out var reason), Is.True, reason);
+                var evaluator = new AvatarAnimatorEvaluator(read, () => 0);
+                Assert.That(evaluator.Values[0], Is.EqualTo(0), "Rest before a layer runs.");
+                evaluator.Advance(0);
+                Assert.That(evaluator.Written[0], Is.True);
+                return evaluator.Values[0];
+            }
+            Assert.That(Value(Played(.25)), Is.EqualTo(.25).Within(1e-9));
+            Assert.That(Value(Played(null)), Is.EqualTo(1).Within(1e-9));
+            // 0.75 under a layer of weight 0.5 that writes 0.25: halfway, not either end.
+            Assert.That(Value(Played(.75, .25)), Is.EqualTo(.5).Within(1e-9));
+        }
+
         // An enabled target of a component the reader does not know is read
         // as an unknown target and written back as read.
         [Test]

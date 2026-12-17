@@ -248,6 +248,9 @@ namespace VRVlog.LilToonExporter
         // A shape whose name another mesh also has without the FX moving it
         // there is unknown once it lands on another renderer: a merge may have
         // put that mesh's shape into the same output, which the FX never moved.
+        // Avatar Optimizer's merge that renames to avoid conflicts gives each
+        // mesh's shape its own name ("<length>_<renderer>__<shape>"), so one
+        // renamed that way is kept apart.
         internal static Func<SkinnedMeshRenderer, string, IReadOnlyList<AvatarAnimatorCapture.MorphSource>> AnimatorMorphSources(
             IEnumerable<(int SourceRenderer, string SourceShape, SkinnedMeshRenderer Renderer, string Shape)> routes,
             IReadOnlyDictionary<(int Renderer, string Shape), float> rest,
@@ -268,7 +271,7 @@ namespace VRVlog.LilToonExporter
                 if (reverseNames.Contains((sourceRenderer, sourceShape))) continue;
                 var key = (renderer, shape);
                 if (!rest.TryGetValue((sourceRenderer, sourceShape), out var weight) || !ends.TryGetValue((sourceRenderer, sourceShape), out var end) ||
-                    (shared != null && shared.Contains((sourceRenderer, sourceShape)) && renderer.GetInstanceID() != sourceRenderer))
+                    (shared != null && shared.Contains((sourceRenderer, sourceShape)) && renderer.GetInstanceID() != sourceRenderer && !shape.EndsWith("__" + sourceShape, StringComparison.Ordinal)))
                 {
                     unknown.Add(key);
                     continue;
@@ -1093,6 +1096,7 @@ namespace VRVlog.LilToonExporter
                     .Select(track => track.Target as GameObject).Where(bone => bone != null).Select(bone => bone.transform)
                     // The bones the toggles move are written by local values too.
                     .Concat((objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>()).Select(bone => bone.transform)).ToArray();
+                var switches = avatarAnimator?.ParentSwitches(clone, animated);
                 guard.Step(ExportStage.Constraints, () => ConstraintExport.Convert(source, clone, warnings, recoveryReport.Fallbacks, objectToggles, animated, avatarConstraints), () => null);
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
@@ -1159,6 +1163,7 @@ namespace VRVlog.LilToonExporter
                         // Checked against the nodes here, so Inject has little left to fail on.
                         avatarConstraintsData = guard.Optional(ExportStage.AvatarConstraints,
                             () => AvatarConstraintsExport.Checked(avatarConstraints.Resolve(OutputNode), model.Nodes.Count), () => null);
+                        switches?.Bind(OutputNode, avatarConstraints);
                         // Also before the FX, whose builtin parameters are those of its entries.
                         physBonesData = physBones == null ? null : guard.Optional(ExportStage.AvatarPhysBones,
                             () => AvatarPhysBonesExport.Checked(physBones.Resolve(OutputNode), model.Nodes.Count), () => null);
@@ -1415,14 +1420,21 @@ namespace VRVlog.LilToonExporter
                     exported = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.RequireJsonWithinApp(finished),
                         () => AvatarAnimatorCapture.Remove(finished));
                 }
+                // Switches can use only what the completed export left free.
+                var baseline = AvatarFormatRequirements.Write(exported);
+                ExportTestHooks.BeforeParentSwitches?.Invoke(baseline);
+                var reported = avatarAnimatorData;
+                if (switches != null && reported != null && !guard.IsOmitted(ExportStage.AvatarAnimator) &&
+                    !guard.IsOmitted(ExportStage.Constraints) && !guard.IsOmitted(ExportStage.AvatarConstraints))
+                    baseline = switches.Append(baseline, ref reported);
                 // The curves the written extension left out, by kind.
-                if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(avatarAnimatorData) is string leftOut)
+                if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(reported) is string leftOut)
                     warnings?.Add(leftOut);
                 // The app's player against Unity's Animator on the copy, which
                 // nothing reads after this; the file is already made.
                 if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator))
                     AvatarAnimatorCrossCheck.Check(clone, avatarAnimator, avatarAnimatorData, warnings);
-                return AvatarFormatRequirements.Write(exported);
+                return baseline;
             }
             // The steps after the build passes, UniVRM's conversion among them,
             // have no stage of their own. What the optimizer or another build

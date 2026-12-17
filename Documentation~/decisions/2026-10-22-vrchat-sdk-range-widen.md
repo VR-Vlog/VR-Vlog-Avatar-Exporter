@@ -19,7 +19,7 @@
 
 ## 確認したこと
 
-- 公式 VPM リストの 3.4.2 から 3.10.6-beta.2 までの 62 版（正式版 23・プレリリース 39）から DLL を取り出し、Exporter が型名で読む 287 項目（Avatar Descriptor・Expression Parameters・Expressions Menu・PhysBone・Contact・Animator の StateMachineBehaviour・VRC Constraint・Play Audio）の型・継承・フィールドの型と属性を 3.10.5 と比べた。ある版では全項目が 3.10.5 と同じだった。例外は次の 3 つ。
+- 公式 VPM リストの 3.4.2 から 3.10.6-beta.2 までの 62 版（正式版 23・プレリリース 39）で、Exporter が型名で読む 287 項目（Avatar Descriptor・Expression Parameters・Expressions Menu・PhysBone・Contact・Animator の StateMachineBehaviour・VRC Constraint・Play Audio）の型・継承・フィールドの型と属性を 3.10.5 と比べた。ある版では全項目が 3.10.5 と同じだった。例外は次の 3 つ。
   - `VRCAnimatorPlayAudio` は 3.5.2-beta.1 から。継承・フィールド・メソッドはどの版でも同じ。
   - `VRCPhysBone.ignoreOtherPhysBones` は 3.7.7-beta.1（正式版は 3.8.0）から。ないときは `true` として扱う（従来どおり）。
   - VRC Constraint は 3.6.2-constraints.3（正式版は 3.7.0）から今の形。試験版の 3.6.2-constraints.1 と .2 は `Sources` が配列で、Exporter は sources を読めずにそのコンストレイントを書き出さない。版で分岐して読むほどの利用はないと判断し、制限として残す。

@@ -104,6 +104,38 @@
       "uniVrm": null,
       "lilToon": "2.3.4",
       "aao": null
+    },
+    "S1": {
+      "modularAvatar": "1.19.5",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S2": {
+      "modularAvatar": "1.20.0-rc.0",
+      "ndmf": "1.15.1",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S3": {
+      "modularAvatar": "1.19.5",
+      "ndmf": "1.15.3",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
+    },
+    "S4": {
+      "modularAvatar": "1.20.0-rc.0",
+      "ndmf": "1.15.3",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
     }
   },
   "runs": [
@@ -623,6 +655,130 @@
         "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
         "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
         "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 195, "failed": 0, "skipped": 4}
+      }
+    },
+    {
+      "set": "S1",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
+      }
+    },
+    {
+      "set": "S2",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
+      }
+    },
+    {
+      "set": "S3",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
+      }
+    },
+    {
+      "set": "S4",
+      "run": "focused",
+      "commit": "747b002f",
+      "pc": "PC 6",
+      "counts": {"total": 315, "passed": 296, "failed": 15, "skipped": 4},
+      "fixtures": {
+        "AppearancePreparationTests": {"total": 12, "passed": 12, "failed": 0, "skipped": 0},
+        "MaReactiveExpressionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "MaDeletionExportTests": {"total": 6, "passed": 6, "failed": 0, "skipped": 0},
+        "NdmfPreparationTests": {"total": 92, "passed": 92, "failed": 0, "skipped": 0},
+        "ExperimentalExpressionCaptureTests": {"total": 199, "passed": 180, "failed": 15, "skipped": 4}
+      },
+      "failedCases": {
+        "ExperimentalExpressionCaptureTests.AChoiceAfterAnEditOfTheSourceRunsOnARebuiltCopy": 1,
+        "ExperimentalExpressionCaptureTests.ADropAfterAReportedEditFollowsTheSource": 1,
+        "ExperimentalExpressionCaptureTests.ADropWithoutAnEditDoesNotHashTheSource": 1,
+        "ExperimentalExpressionCaptureTests.AValueThatReadsDifferentlyEachTimeRebuildsOncePerAction": 1,
+        "ExperimentalExpressionCaptureTests.CandidateSelectionBulkAddAndNamePreviewUseTheAutomaticFinalFrame": 1,
+        "ExperimentalExpressionCaptureTests.CheckingTheFilesAfterAnEditRebuildsTheCopyWithoutAnError": 1,
+        "ExperimentalExpressionCaptureTests.CorrectedRecommendedAssetBecomesSelectableWithoutLosingExplicitFiles": 1,
+        "ExperimentalExpressionCaptureTests.ExcludingAnObjectDoesNotLookLikeAnEditOfTheSource": 1,
+        "ExperimentalExpressionCaptureTests.FourExplicitClipsCanBeDroppedAndRecorded": 1,
+        "ExperimentalExpressionCaptureTests.LeavingTheObjectsPageAppliesItsEditsFirst": 1,
+        "ExperimentalExpressionCaptureTests.OneExplicitClipCanBeDroppedAndPreviewed": 1,
+        "ExperimentalExpressionCaptureTests.PagesAndOtherCopiesLeaveTheSourceAsItWas": 1,
+        "ExperimentalExpressionCaptureTests.TheBlinkLineNeverShowsTheChangedSourceMessage": 1,
+        "ExperimentalExpressionCaptureTests.TheBoardsOwnWorkIsNotReportedAsAnEdit": 1,
+        "ExperimentalExpressionCaptureTests.ThePresetMenuWaitsForTheRebuiltCopy": 1
       }
     }
   ]
