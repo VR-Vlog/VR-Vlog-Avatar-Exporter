@@ -14,7 +14,7 @@
   "authoring": {
     "ndmfMinimum": "1.6.0",
     "ndmfMajor": 1,
-    "ndmfReference": "1.15.3",
+    "ndmfReference": "1.15.4",
     "modularAvatarReference": "1.19.5",
     "vrchatSdkMinimum": "3.5.0",
     "vrchatSdkBelow": "3.11.0",
