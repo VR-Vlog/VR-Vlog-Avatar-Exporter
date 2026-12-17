@@ -35,7 +35,7 @@ namespace VRVlog.AvatarContacts
     // avatar kind. A Sender and a Receiver meet only when each one's
     // ContentTypes hold the other's kind. Schema 1 has no ContentTypes; a
     // reader takes both kinds, as an exporter before schema 2 wrote every
-    // contact.
+    // contact. Write keeps schema 1 when every contact detects both kinds.
     //
     // Omitted counts what the exporter left out: contactLimit, Receivers
     // past the first MaximumReceivers in hierarchy order; senderLimit,
@@ -103,18 +103,21 @@ namespace VRVlog.AvatarContacts
         public static Dictionary<string, object> Write(AvatarContactsData data)
         {
             if (data == null) throw Json.Bad();
+            // Schema 1 when every contact detects both kinds: it means the
+            // same, and apps that read only schema 1 keep the contacts.
+            var version = data.Senders.Concat(data.Receivers).All(c => c != null && c.ContentTypes.SequenceEqual(ContentKinds)) ? 1 : SchemaVersion;
             var result = new Dictionary<string, object>
             {
-                ["schemaVersion"] = (long)SchemaVersion,
-                ["senders"] = data.Senders.Select(c => (object)WriteContact(c, false)).ToList(),
-                ["receivers"] = data.Receivers.Select(c => (object)WriteContact(c, true)).ToList(),
+                ["schemaVersion"] = (long)version,
+                ["senders"] = data.Senders.Select(c => (object)WriteContact(c, false, version)).ToList(),
+                ["receivers"] = data.Receivers.Select(c => (object)WriteContact(c, true, version)).ToList(),
                 ["omitted"] = data.Omitted.Select(o => (object)new Dictionary<string, object> { ["kind"] = o.Kind, ["count"] = (long)o.Count }).ToList(),
             };
             Read(result); // The exporter and runtime enforce the same contract.
             return result;
         }
 
-        static Dictionary<string, object> WriteContact(Contact c, bool receiver)
+        static Dictionary<string, object> WriteContact(Contact c, bool receiver, int version)
         {
             if (c == null || c.Position == null || c.Rotation == null) throw Json.Bad();
             var entry = new Dictionary<string, object>
@@ -122,8 +125,8 @@ namespace VRVlog.AvatarContacts
                 ["node"] = (long)c.Node, ["shape"] = c.Shape, ["radius"] = c.Radius, ["height"] = c.Height,
                 ["position"] = c.Position.Select(v => (object)v).ToList(), ["rotation"] = c.Rotation.Select(v => (object)v).ToList(),
                 ["tags"] = c.Tags.Select(t => (object)t).ToList(), ["active"] = c.Active,
-                ["contentTypes"] = c.ContentTypes.Select(t => (object)t).ToList(),
             };
+            if (version > 1) entry["contentTypes"] = c.ContentTypes.Select(t => (object)t).ToList();
             if (receiver)
             {
                 entry["type"] = c.Type; entry["parameter"] = c.Parameter; entry["allowSelf"] = c.AllowSelf;

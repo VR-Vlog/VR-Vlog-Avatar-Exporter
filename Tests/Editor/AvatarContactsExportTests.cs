@@ -77,6 +77,23 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(() => AvatarContactsData.Read(json), Throws.InvalidOperationException, "Schema 1 has no contentTypes.");
         }
 
+        // When every contact detects both kinds, the table is written as
+        // schema 1, which means the same and apps that read only schema 1 keep.
+        [Test]
+        public void ContactsDetectingBothKindsAreWrittenAsSchema1()
+        {
+            var data = Data();
+            data.Receivers.Single().ContentTypes.Add("world");
+            var json = AvatarContactsData.Write(data);
+            Assert.That(json["schemaVersion"], Is.EqualTo(1L));
+            Assert.That(((List<object>)json["senders"]).Concat((List<object>)json["receivers"]).Cast<Dictionary<string, object>>()
+                .Select(entry => entry.ContainsKey("contentTypes")), Is.All.False);
+            var read = AvatarContactsData.Read(json);
+            Assert.That(read.Senders.Concat(read.Receivers).Select(c => c.ContentTypes), Is.All.EqualTo(new[] { "avatar", "world" }));
+            Assert.That(read.Receivers.Single().Parameter, Is.EqualTo("Pat"));
+            Assert.That(VRVlog.AvatarFormats.AvatarFormatVersions.RequiredAppVersion(AvatarContactsData.Extension, 1), Is.EqualTo("1.2.8"));
+        }
+
         [Test]
         public void SharedReaderRejectsWhatTheContractDoesNotAllow()
         {
