@@ -59,7 +59,7 @@ or Mesh Cutter: `modularAvatarMinimum` (1.12.2) or later, with no upper bound.
 A pre-release `X.Y.Z-pre` counts as its `X.Y.Z`. The freeze reflects MA's
 preview API; a newer MA is tried, and if a type or member the freeze reads is
 missing, the export stops naming the installed version and the checked release
-`modularAvatarReference` (1.19.5). A newer MA that keeps those members but
+`modularAvatarReference` (1.20.1). A newer MA that keeps those members but
 changes what they mean is not caught and can export a different appearance;
 new MA releases are checked when they come out
 (decision record `Documentation~/decisions/2026-11-27-ma-no-upper-bound.md`).
@@ -116,7 +116,9 @@ pre-release, so the verified MA version stays 1.19.5. NDMF 1.15.4 changes
 only the scene view preview; every EditMode test gives the same results as on
 1.15.3 apart from a cloud transfer test whose result changes between runs, so
 the verified NDMF version is 1.15.4. The exported files were not compared for
-1.15.4.
+1.15.4. MA 1.20.1 (with NDMF 1.15.3) gives the same EditMode test results as 1.19.5
+apart from cloud transfer tests whose results change between runs, and the
+same exported files, so the verified MA version is 1.20.1.
 Results:
 [Evidence/ModularAvatarRange](Evidence/ModularAvatarRange/README.md).
 

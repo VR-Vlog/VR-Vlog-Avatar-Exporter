@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.19.5 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.20.1 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -310,6 +310,40 @@ The skips are the same cases on both sets. The failures are in
 `CloudTransferTests` and change between runs; see the failures below. The
 twelve test avatars were not exported for this release, because the PC that
 holds them was not available.
+
+## 1.20.1
+
+T3 (Modular Avatar 1.20.1 with NDMF 1.15.3, VRChat SDK 3.10.5, lilToon 2.3.4,
+no project UniVRM and no AAO) ran every EditMode test of the exporter on commit
+8204723b on PC 7, the PC of T1, in batch mode. Each zip was checked against the
+SHA-256 of the VPM listing. 1.20.1 includes 1.20.0. The types and members the
+freeze reads (`ReactiveObjectAnalyzer`, `ROSimulator`,
+`ParameterAssignerPass.AssignMenuItemParameter` with the same five parameters,
+`RemoveVerticesFromMesh`, `AvatarObjectReference.Get` and `Set`,
+`ModularAvatarMenuItem.GetGameObjectStateProperty`, the typed targets and
+actions) are present with the same signatures. 1.20.0 rewrites how the default
+value of a menu item with an automatic value is chosen
+(`MenuItemParameterAllocator`) and adds features that need VRChat SDK 3.11.
+
+| Set | Modular Avatar | NDMF | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| T1 | 1.19.5 | 1.15.3 | 5128 | 2 | 183 |
+| T3 | 1.20.1 | 1.15.3 | 5130 | 0 | 183 |
+
+The skips are the same cases on both sets. The two failures of T1 are the
+`CloudTransferTests` cases that change between runs.
+
+The twelve test avatars were exported twice with 1.19.5 and twice with 1.20.1,
+with the exporter of commit 8204723b, on PC 7, in one copy of the test avatar
+project (VRChat SDK 3.10.1, NDMF 1.15.3, AAO installed) with only the MA package
+swapped. All 48 exports succeeded. 1.20.1 against 1.19.5: apart from the GUIDs
+in names that change between launches, the whole glTF JSON (including every VRM
+extension), the BIN chunk and the warnings were the same for all 24 pairs. The
+exported files were also drawn with the app's loader, shaders and lights; the
+images of 1.20.1 and 1.19.5 differ no more than two draws of the same file.
+Not covered by these avatars: the features of 1.20.0 that need VRChat SDK 3.11
+(smaller Int menu parameters, the removal of Sync Parameter Sequence) and
+`MA Native Facial Tracking`.
 
 ## Failures outside the range
 

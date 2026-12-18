@@ -152,6 +152,14 @@
       "uniVrm": null,
       "lilToon": "2.3.4",
       "aao": null
+    },
+    "T3": {
+      "modularAvatar": "1.20.1",
+      "ndmf": "1.15.3",
+      "vrchatSdk": "3.10.5",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": null
     }
   },
   "runs": [
@@ -817,6 +825,14 @@
       "failedCases": {
         "CloudTransferTests.PublishedQrKeepsOnlyTheKeyAndReleasesItsUploadedCiphertextFile": 1
       }
+    },
+    {
+      "set": "T3",
+      "run": "all",
+      "commit": "8204723b",
+      "pc": "PC 7",
+      "counts": {"total": 5313, "passed": 5130, "failed": 0, "skipped": 183},
+      "failedCases": {}
     }
   ]
 }
