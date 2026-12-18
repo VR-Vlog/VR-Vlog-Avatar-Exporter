@@ -116,8 +116,9 @@ pre-release, so the verified MA version stays 1.19.5. NDMF 1.15.4 changes
 only the scene view preview; every EditMode test gives the same results as on
 1.15.3 apart from a cloud transfer test whose result changes between runs, so
 the verified NDMF version is 1.15.4. The exported files were not compared for
-1.15.4. MA 1.20.1 (with NDMF 1.15.3) gives the same EditMode test results and
-the same exported files as 1.19.5, so the verified MA version is 1.20.1.
+1.15.4. MA 1.20.1 (with NDMF 1.15.3) gives the same EditMode test results as 1.19.5
+apart from cloud transfer tests whose results change between runs, and the
+same exported files, so the verified MA version is 1.20.1.
 Results:
 [Evidence/ModularAvatarRange](Evidence/ModularAvatarRange/README.md).
 

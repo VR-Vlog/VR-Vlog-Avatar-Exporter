@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.19.5 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.20.1 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
