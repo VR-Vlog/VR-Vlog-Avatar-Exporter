@@ -541,6 +541,14 @@ namespace VRVlog.LilToonExporter
             return true;
         }
 
+        // The export drops slots after ValidateAndApply: kept holds, for each
+        // slot the renderer has now, the slot it had before.
+        internal void KeepSlots(Renderer renderer, int[] kept)
+        {
+            foreach (var route in materials.Values)
+                if (route.Renderer == renderer) route.Slot = Array.IndexOf(kept, route.Slot);
+        }
+
         internal void VerifyMaterialEvidence()
         {
             RequireApplied();

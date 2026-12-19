@@ -3604,6 +3604,49 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
+        // An empty slot past the submeshes that the FX fills stays in the file
+        // with an invisible lilToon material, which the app shows at rest (-1)
+        // and goes back to; one no curve sets is left out, and the slot after
+        // it moves down with its curve.
+        [Test]
+        public void AnEmptyExtraSlotTheFxFillsIsInvisibleUntilThen()
+        {
+            using var avatar = new AnimatorAvatar();
+            var glasses = avatar.Source.transform.Find("Glasses").GetComponent<MeshRenderer>();
+            var held = glasses.sharedMaterial;
+            var loose = new Material(held) { name = "Loose" };
+            try
+            {
+                glasses.sharedMaterials = new[] { held, null, null };
+                var clip = avatar.Clip("Fill");
+                AnimationUtility.SetObjectReferenceCurve(clip, Slot("Glasses", 2),
+                    new[] { new ObjectReferenceKeyframe { time = 0, value = loose }, new ObjectReferenceKeyframe { time = 1f / 60, value = null } });
+                AddLayer(avatar, "Fill", clip);
+                var warnings = new List<string>();
+                var bytes = Export(avatar.Source, warnings, null);
+                var glb = GlbDocument.Read(bytes);
+                var json = Unpacked(glb);
+                var materials = ((List<object>)json["materials"]).Cast<Dictionary<string, object>>().ToList();
+                var data = Read(json);
+                var slot = data.Targets.FindIndex(t => t.Property == "materialSlot");
+                Assert.That((data.Targets[slot].Slot, data.Targets[slot].Rest), Is.EqualTo((1, -1d)), string.Join("\n", warnings));
+                Assert.That(ClipOf(data, "Fill").Tracks.Single(t => t.Target == slot).Curves.Single().Keys.Select(k => k.Value),
+                    Is.EqualTo(new[] { (double)materials.FindIndex(m => (string)m["name"] == "Loose"), -1 }));
+                var node = (Dictionary<string, object>)((List<object>)json["nodes"])[data.Targets[slot].Node];
+                var primitives = ((List<object>)((Dictionary<string, object>)((List<object>)json["meshes"])[Convert.ToInt32(node["mesh"])])["primitives"]).Cast<Dictionary<string, object>>();
+                var drawn = primitives.Select(p => materials[Convert.ToInt32(p["material"])]).ToList();
+                Assert.That(drawn.Select(m => (string)m["name"]).Skip(1), Is.EqualTo(new[] { "VRVlog_EmptySlot_Invisible" }));
+                Assert.That(drawn[1]["alphaMode"], Is.EqualTo("MASK"));
+                var color = (List<object>)((Dictionary<string, object>)drawn[1]["pbrMetallicRoughness"])["baseColorFactor"];
+                Assert.That(Convert.ToDouble(color[3]), Is.Zero);
+                Assert.DoesNotThrow(() => LilToonFullContract.Validate(json, bytes.LongLength, glb.Binary.Length));
+            }
+            finally
+            {
+                Object.DestroyImmediate(loose);
+            }
+        }
+
         // Added materials count toward the app's 64 materials. With the
         // meshes' materials one short of it, the first swap the curves name is
         // added and the second is left out (its curve counted as material),
