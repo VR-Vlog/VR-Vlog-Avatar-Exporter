@@ -77,7 +77,7 @@ namespace VRVlog.LilToonExporter.Tests
                 Child("empty", null).GetComponent<MeshRenderer>().sharedMaterial = broken;
                 Assert.That(WithoutDevicePasses(Check.Check(avatar)), Is.Empty);
 
-                body.sharedMaterials = new[] { lilToon, broken };
+                body.sharedMaterials = new[] { lilToon, broken, null };
                 var differences = WithoutDevicePasses(Check.Check(avatar));
                 Assert.That(differences.Count, Is.EqualTo(1), string.Join("; ", differences));
                 Assert.That(differences[0].Kind, Is.EqualTo(Check.Kind.MissingProperty));

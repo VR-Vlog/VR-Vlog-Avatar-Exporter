@@ -324,7 +324,7 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         [Test]
-        public void EmptyMaterialSlotKeepsLilToonOnTheOtherRenderers()
+        public void ARendererWithOnlyEmptySlotsIsMagentaAsInUnity()
         {
             NoGraphicsDevice.AllowErrorLogs();
             using var fixture=new AttachmentConnectionTests.Fixture();
@@ -339,15 +339,15 @@ namespace VRVlog.LilToonExporter.Tests
                 var bytes=UniVrmOneClickExporter.Export(fixture.Source,"Empty slot","Tests",warnings:warnings,exporterVersion:"0.10.0",lilToonVersion:"2.3.4", blinkOptions: new BlinkExportOptions { Mode = BlinkExportMode.None });
                 var glb=GlbDocument.Read(bytes);F.Validate(glb.Json,bytes.Length,glb.Binary.Length);
                 var bindings=F.List(F.Root(glb.Json),"bindings").Select(F.Object).ToArray();
-                Assert.That(bindings.Length,Is.EqualTo(skins.Length-1),"Only the renderer with the empty slot is left unbound.");
-                Assert.That(F.List(F.Root(glb.Json),"materials").Count,Is.EqualTo(1));
-                Assert.That(warnings.Any(w=>w.Contains("マテリアルが空のスロット")),Is.False,"A renderer without lilToon has nothing to approximate.");
+                Assert.That(bindings.Length,Is.EqualTo(skins.Length));
+                Assert.That(MaterialNames(glb.Json),Is.EquivalentTo(new[]{source.name,"VRVlog_EmptySlot_Magenta"}));
+                Assert.That(warnings.Count(w=>w.StartsWith(ExporterLocalization.T(UniVrmOneClickExporter.EmptySlotsMagenta))),Is.EqualTo(1));
             }
             finally {Object.DestroyImmediate(source);}
         }
 
         [Test]
-        public void EmptyMaterialSlotBesideLilToonIsNamedAndSharedLilToonStays()
+        public void AnEmptySlotOfASubmeshIsMagentaAndLilToonStaysBesideIt()
         {
             NoGraphicsDevice.AllowErrorLogs();
             using var fixture=new AttachmentConnectionTests.Fixture();
@@ -369,11 +369,47 @@ namespace VRVlog.LilToonExporter.Tests
                 var bytes=UniVrmOneClickExporter.Export(fixture.Source,"Empty slot","Tests",warnings:warnings,exporterVersion:"0.10.0",lilToonVersion:"2.3.4", blinkOptions: new BlinkExportOptions { Mode = BlinkExportMode.None });
                 var glb=GlbDocument.Read(bytes);F.Validate(glb.Json,bytes.Length,glb.Binary.Length);
                 var bindings=F.List(F.Root(glb.Json),"bindings").Select(F.Object).ToArray();
-                Assert.That(bindings.Length,Is.EqualTo(skins.Length-1),"Only the renderer with the empty slot is left unbound.");
-                Assert.That(F.List(F.Root(glb.Json),"materials").Count,Is.EqualTo(1),"The material it shares stays lilToon for the other renderers.");
-                Assert.That(warnings.Count(w=>w.StartsWith(skins[1].name+": マテリアルが空のスロット")),Is.EqualTo(1));
+                Assert.That(bindings.Length,Is.EqualTo(skins.Length));
+                var names=MaterialNames(glb.Json);
+                Assert.That(bindings.Single(b=>F.List(b,"materials").Count==2) is var split&&F.List(split,"materials").Select(id=>names[F.Integer(id)]).SequenceEqual(new[]{source.name,"VRVlog_EmptySlot_Magenta"}),Is.True);
+                Assert.That(warnings.Count(w=>w.StartsWith(ExporterLocalization.T(UniVrmOneClickExporter.EmptySlotsMagenta))),Is.EqualTo(1));
+                Assert.That(skins[1].sharedMaterials,Is.EqualTo(new[]{source,null}),"Only the export copy is changed.");
             }
             finally {Object.DestroyImmediate(source);if(twoSlots!=null)Object.DestroyImmediate(twoSlots);}
+        }
+
+        static string[] MaterialNames(Dictionary<string,object> json)=>F.List(json,"materials").Select(m=>(string)F.Object(m)["name"]).ToArray();
+
+        // Unity draws nothing for an empty slot past the submeshes: the file is
+        // the one written without that slot, also before a slot that draws the
+        // last submesh again.
+        [Test]
+        public void AnEmptySlotPastTheSubmeshesWritesTheSameFileAsNoSlot([Values(false,true)]bool overlaid)
+        {
+            NoGraphicsDevice.AllowErrorLogs();
+            using var fixture=new AttachmentConnectionTests.Fixture();
+            var first=new Material(Shader.Find("lilToon")){name="First"};var overlay=new Material(Shader.Find("_lil/[Optional] lilToonOverlay")){name="Overlay"};
+            try
+            {
+                var renderers=fixture.Source.GetComponentsInChildren<SkinnedMeshRenderer>();
+                foreach(var renderer in renderers)renderer.sharedMaterial=first;
+                GlbDocument Export(params Material[] slots)
+                {
+                    renderers[0].sharedMaterials=slots;
+                    var warnings=new List<string>();
+                    var bytes=UniVrmOneClickExporter.Export(fixture.Source,"Empty extra slot","Tests",warnings:warnings,exporterVersion:"0.10.0",lilToonVersion:"2.3.4", blinkOptions: new BlinkExportOptions { Mode = BlinkExportMode.None });
+                    Assert.That(warnings.Any(w=>w.StartsWith(ExporterLocalization.T(UniVrmOneClickExporter.EmptySlotsMagenta))),Is.False);
+                    Assert.That(renderers[0].sharedMaterials,Is.EqualTo(slots),"Only the export copy is changed.");
+                    return GlbDocument.Read(bytes);
+                }
+                var expected=overlaid?Export(first,overlay):Export(first);
+                var actual=overlaid?Export(first,null,overlay):Export(first,null);
+                Assert.That(F.List(actual.Json,"meshes").SelectMany(mesh=>F.List(F.Object(mesh),"primitives")).All(p=>F.Object(p).ContainsKey("material")),Is.True);
+                Assert.That(F.List(actual.Json,"meshes").Select(mesh=>F.List(F.Object(mesh),"primitives").Count),Is.EqualTo(F.List(expected.Json,"meshes").Select(mesh=>F.List(F.Object(mesh),"primitives").Count)));
+                Assert.That(MaterialNames(actual.Json),Is.EqualTo(MaterialNames(expected.Json)));
+                Assert.That(actual.Binary,Is.EqualTo(expected.Binary));
+            }
+            finally {Object.DestroyImmediate(first);Object.DestroyImmediate(overlay);}
         }
 
         [Test]
