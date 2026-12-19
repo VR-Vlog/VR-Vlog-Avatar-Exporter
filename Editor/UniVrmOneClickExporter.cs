@@ -16,6 +16,7 @@ namespace VRVlog.LilToonExporter
         internal const string LostHumanoidAnimator = "NDMF / 最適化ツールの処理でヒューマノイドに必要なルートの Animator が失われたため、書き出しを止めました。元のアバターは変更していません。アバターのルートに VRChat の Avatar Descriptor を付けるか、Animator を削除しない最適化設定にしてください。";
         internal const string EmptyMeshRenderersOmitted = "メッシュが空のRendererを書き出しから外しました: ";
         internal const string OutsideBonesDropped = "アバターの外にあるボーンへの参照を外して書き出しました。これらのメッシュは一部が正しく動かない場合があります: ";
+        internal const string EmptySlotsMagenta = "マテリアルが空のスロットがある部分を、Unityの表示と同じマゼンタで書き出しました。マテリアルを割り当てると直ります: ";
         internal const string EmptySubmeshesOmitted = "描画する三角形のないサブメッシュを省きました: ";
         internal const string LostRequiredHumanBones = "NDMF / 最適化ツールの処理でヒューマノイドに必要なボーンが失われたため、書き出しを止めました。元のアバターは変更していません。失われたボーン: ";
         internal const string MovedHumanBones = "NDMF / 最適化ツールの処理でヒューマノイドの骨の親子関係が崩れたため、書き出しを止めました。元のアバターは変更していません。このまま書き出すとアプリでポーズが付きません。書き出しに含めたポーズ用のツールがあれば外してください。親子が崩れたボーン: ";
@@ -997,7 +998,12 @@ namespace VRVlog.LilToonExporter
                 // NDMF/authoring passes can introduce materials or restore source
                 // references. Disable external audio on the final owned copy too.
                 if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original));
-                if(exporterVersion!=null) PreserveExtraMaterialSlots(clone,temporaryMeshes);
+                if (exporterVersion != null)
+                {
+                    ResolveEmptyMaterialSlots(clone, temporaryMaterials, warnings, (renderer, slot) => avatarAnimator?.SetsSlot(renderer, slot) == true,
+                        (renderer, kept) => avatarAnimator?.KeepSlots(renderer, kept));
+                    PreserveExtraMaterialSlots(clone,temporaryMeshes);
+                }
                 DropEmptySubmeshes(clone, temporaryMeshes, warnings, (renderer, kept) => avatarAnimator?.KeepSlots(renderer, kept));
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
@@ -1514,6 +1520,45 @@ namespace VRVlog.LilToonExporter
                 foreach (var channel in expression.Animation.Channels)
                     foreach (var point in channel.Points)
                         if (point.Target != null) point.Target = bindings.MapGeneratedName(point.Target);
+            }
+        }
+
+        // Makes each empty material slot of the export copy look as Unity draws
+        // it, so that no primitive is written without a material: the app
+        // would draw that with its default metallic one over the real faces.
+        // Unity draws nothing for an empty slot past the submeshes: it is left
+        // out, or, when the FX fills it, holds an invisible material until then.
+        // It draws the faces of an empty slot of a submesh in its magenta error
+        // color, whatever the light. Runs before PreserveExtraMaterialSlots.
+        // slotsKept gets, for each slot a renderer keeps, the slot it had.
+        internal static void ResolveEmptyMaterialSlots(GameObject clone, ICollection<Material> owned, ICollection<string> warnings,
+            Func<Renderer, int, bool> filledByAnimation = null, Action<Renderer, int[]> slotsKept = null)
+        {
+            Material invisible = null, magenta = null;
+            Material Create(string shader, string name, Color color)
+            {
+                var material = new Material(Shader.Find(shader)) { name = name };
+                material.SetColor("_Color", color);
+                material.SetFloat("_AsUnlit", 1);
+                material.SetFloat("_Cull", 0);
+                owned.Add(material);
+                return material;
+            }
+            foreach (var renderer in ExportRendererSelection.ExportedMeshRenderers(clone))
+            {
+                var mesh = renderer is SkinnedMeshRenderer skin ? skin.sharedMesh : renderer.GetComponent<MeshFilter>().sharedMesh;
+                var slots = renderer.sharedMaterials;
+                if (slots.All(material => material != null)) continue;
+                var submeshes = mesh.subMeshCount;
+                var kept = Enumerable.Range(0, slots.Length)
+                    .Where(slot => slot < submeshes || slots[slot] != null || filledByAnimation?.Invoke(renderer, slot) == true).ToArray();
+                renderer.sharedMaterials = kept.Select(slot => slots[slot] != null ? slots[slot]
+                    : slot < submeshes ? magenta = magenta ?? Create("lilToon", "VRVlog_EmptySlot_Magenta", UnityEngine.Color.magenta)
+                    : invisible = invisible ?? Create("Hidden/lilToonCutout", "VRVlog_EmptySlot_Invisible", UnityEngine.Color.clear)).ToArray();
+                if (kept.Length != slots.Length) slotsKept?.Invoke(renderer, kept);
+                if (Enumerable.Range(0, Math.Min(submeshes, slots.Length)).Any(slot => slots[slot] == null && mesh.GetIndexCount(slot) > 0))
+                    warnings?.Add(ExporterLocalization.T(EmptySlotsMagenta) +
+                        (renderer.transform == clone.transform ? clone.name : UnityEditor.AnimationUtility.CalculateTransformPath(renderer.transform, clone.transform)));
             }
         }
 

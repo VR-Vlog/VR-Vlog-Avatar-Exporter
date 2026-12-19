@@ -78,17 +78,9 @@ namespace VRVlog.LilToonExporter
             // stay intact.
             foreach (var renderer in ExportRendererSelection.ExportedMeshRenderers(avatar))
             {
-                // An empty slot exports a primitive without a material, which no
-                // binding can name. That renderer keeps its standard VRM materials;
-                // the rest of the avatar keeps lilToon.
-                var slots = renderer.sharedMaterials;
-                if (slots.Any(material => material == null))
-                {
-                    if (slots.Any(material => material != null && material.shader != null && LilToon234Catalogue.Shaders.ContainsKey(material.shader.name)))
-                        warnings?.Add(renderer.name + ": マテリアルが空のスロットがあるため、この表示物のlilToonは標準VRMのマテリアルで書き出しました。");
-                    continue;
-                }
-                selected.Add((renderer, slots));
+                // No slot is empty here: UniVrmOneClickExporter.ResolveEmptyMaterialSlots
+                // ran, so every primitive has a material a binding can name.
+                selected.Add((renderer, renderer.sharedMaterials));
             }
             // Before any material registers a shared texture, so its size does
             // not depend on which material reads it first.
