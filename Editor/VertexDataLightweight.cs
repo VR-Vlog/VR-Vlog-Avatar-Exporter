@@ -24,11 +24,12 @@ namespace VRVlog.LilToonExporter
 
         // The extensions UnusedMorphTargets checked, and the lilToon ones: the
         // full one points to bufferViews (moved like any other) and to meshes
-        // and materials by index, never to an accessor; the one for the
-        // materials only the menu sets points to materials and to the full
-        // one's textures by index.
+        // and materials by index, never to an accessor; the ones for
+        // the materials only the menu sets and for AudioLink point to
+        // materials and to the full one's textures by index.
         static readonly string[] KnownExtensions = UnusedMorphTargets.KnownExtensions
-            .Append(LilToon.LilToonFullContract.ExtensionName).Append(LilToon.LilToonFullContract.UnboundExtensionName).ToArray();
+            .Append(LilToon.LilToonFullContract.ExtensionName).Append(LilToon.LilToonFullContract.UnboundExtensionName)
+            .Append(LilToon.LilToonFullContract.AudioLinkExtensionName).ToArray();
 
         // Returns the input array itself when nothing changes. saved receives
         // how many bytes the file lost. menuMaterials holds, by node, the

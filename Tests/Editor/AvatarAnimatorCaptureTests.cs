@@ -3760,6 +3760,37 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
+        // The export switches AudioLink off: a swap target with it is added
+        // with a silent record, and its settings go to the AudioLink extension.
+        [Test]
+        public void AnAudioLinkSwapIsAddedWithItsSettingsApart()
+        {
+            using var avatar = new AnimatorAvatar();
+            var animator = avatar.Source.transform.Find("Glasses").GetComponent<MeshRenderer>().sharedMaterial;
+            var loud = new Material(animator) { name = "Loud" };
+            if (!loud.HasProperty("_UseAudioLink")) Assert.Ignore("This lilToon has no AudioLink switch.");
+            loud.SetFloat("_UseAudioLink", 1); loud.SetFloat("_AudioLink2Emission", 1);
+            try
+            {
+                var clip = avatar.Clip("Loud");
+                AnimationUtility.SetObjectReferenceCurve(clip, Slot("Glasses", 0), new[] { new ObjectReferenceKeyframe { value = loud }, new ObjectReferenceKeyframe { time = 1 / 60f, value = animator } });
+                AddLayer(avatar, "Loud", clip);
+                var warnings = new List<string>();
+                var bytes = UniVrmOneClickExporter.Export(avatar.Source, "Avatar animator", "Tests", warnings: warnings, exporterVersion: "0.11.8", lilToonVersion: "2.3.4",
+                    gimmickOptions: new ExportGimmickOptions { AutoExclude = false }, blinkOptions: new BlinkExportOptions { Mode = BlinkExportMode.None }, disableAudioLink: true);
+                var glb = GlbDocument.Read(bytes); var json = Unpacked(glb);
+                Assert.DoesNotThrow(() => LilToonFullContract.Validate(json, bytes.LongLength, glb.Binary.Length));
+                Dictionary<string, object> Only(string name) =>
+                    (Dictionary<string, object>)((List<object>)((Dictionary<string, object>)((Dictionary<string, object>)json["extensions"])[name])["materials"]).Single();
+                var record = Only(LilToonFullContract.UnboundExtensionName);
+                Assert.That((string)record["name"], Is.EqualTo("Loud"), string.Join("\n", warnings));
+                var settings = Only(LilToonFullContract.AudioLinkExtensionName);
+                Assert.That(Convert.ToInt32(settings["materialIndex"]), Is.EqualTo(Convert.ToInt32(record["materialIndex"])));
+                Assert.That(loud.GetFloat("_UseAudioLink"), Is.EqualTo(1));
+            }
+            finally { Object.DestroyImmediate(loud); }
+        }
+
         [Test]
         public void AMaterialSlotCurveIsAMeshRenderersMaterialsElement()
         {

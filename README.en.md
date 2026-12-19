@@ -14,6 +14,7 @@ Export your lilToon avatar to **VRM 1.0** for VR Vlog on iPhone. This Unity pack
 ## Features
 
 - Export lilToon material settings and textures for VR Vlog's dedicated renderer, with a standard MToon fallback for other VRM viewers.
+- Export lilToon's AudioLink settings. Only an app version that supports them plays the lights and movement; an earlier one shows the material with AudioLink off. Materials that use Audio Link As Local and lilToon Lite export with AudioLink off.
 - Preserve supported expressions, blinking, tracking morphs and appearance prepared by Modular Avatar / NDMF.
 - Export one-eye blinks. When only the both-eyes blink is known by name, the exporter looks on the same face mesh for two shapes that each close only the left or the right eye and together match the both-eyes blink, and uses them as the left and right blinks. When the two sides together match the both-eyes blink, the blink closes both of them at 100%; otherwise it keeps the both-eyes shape.
 - Save the face and body shapes that the FX layer holds constant in its normal state, such as a mouth or eyes kept open by the idle FX, as the VRM's neutral. Shapes that change over time keep the export copy's values.

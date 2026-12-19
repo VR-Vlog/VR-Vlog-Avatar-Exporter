@@ -49,6 +49,12 @@ namespace VRVlog.LilToonExporter
         readonly Dictionary<int, Dictionary<string, object>> unboundRecords = new Dictionary<int, Dictionary<string, object>>();
         internal const string UnboundExtensionName = LilToonFullContract.UnboundExtensionName;
         internal const int UnboundSchemaVersion = LilToonFullContract.UnboundSchemaVersion;
+        // The AudioLink settings of the materials above (AddAudioLink), which
+        // their records hold switched off.
+        readonly Dictionary<Material, Dictionary<string, object>> audioLink = new Dictionary<Material, Dictionary<string, object>>();
+        readonly Dictionary<int, Dictionary<string, object>> audioLinkRecords = new Dictionary<int, Dictionary<string, object>>();
+        // The linear copies of sRGB images that AudioLink masks read.
+        readonly Dictionary<Texture, int> linearIds = new Dictionary<Texture, int>();
         readonly HashSet<Texture> resizedWarnings = new HashSet<Texture>();
         // Outline width masks of Delete Mesh materials (DeleteMeshMasks).
         HashSet<Texture> deleteMeshMasks = new HashSet<Texture>();
@@ -335,7 +341,7 @@ namespace VRVlog.LilToonExporter
                 FitsHalf(Pixels(source, maximum, normal, srgb, true, false)))
                 half = true;
             var format = half ? "rgbaHalf" : hdr ? "rgbaFloat" : "rgba32";
-            void Add(byte[] bytes) { chunks.Add(payloads.Count); payloads.Add(new DeflatePayload(bytes)); }
+            void Add(byte[] bytes) => AddChunk(chunks, bytes);
             // StorageFormat chose Half for an 8-bit or block-compressed normal
             // only because of its decode; the source itself is not Half.
             var quantizable = normal && half && StorageFormat(source.graphicsFormat, false) != "rgbaHalf";
@@ -343,15 +349,39 @@ namespace VRVlog.LilToonExporter
             else foreach (var bytes in Pixels(source, maximum, normal, srgb, hdr, half, mip0Only)) Add(bytes);
             if (resized && resizedWarnings.Add(source))
                 warnings?.Add(ExporterLocalization.Format(ExportNoteText.LilToonTextureResized, source.name, source.width, source.height, unlightened.width, unlightened.height));
-            var index = textures.Count;
+            var index = AddTexture(source, width, height, count, faces, format, srgb, normal, chunks);
+            textureIds.Add((source, normal), index);
+            if (quantizable) normalScales.Add(index, normalScale);
+            return index;
+        }
+
+        void AddChunk(List<object> chunks, byte[] bytes) { chunks.Add(payloads.Count); payloads.Add(new DeflatePayload(bytes)); }
+
+        int AddTexture(Texture source, int width, int height, int mips, int faces, string format, bool srgb, bool normal, List<object> chunks)
+        {
             textures.Add(new Dictionary<string, object> {
-                {"name", source.name}, {"width", width}, {"height", height}, {"mips", count}, {"faces", faces},
+                {"name", source.name}, {"width", width}, {"height", height}, {"mips", mips}, {"faces", faces},
                 {"format", format}, {"srgb", srgb}, {"normal", normal},
                 {"filter", (int)source.filterMode}, {"wrapU", (int)source.wrapModeU}, {"wrapV", (int)source.wrapModeV}, {"wrapW", (int)source.wrapModeW},
                 {"aniso", source.anisoLevel}, {"mipBias", source.mipMapBias}, {"chunks", chunks}
             });
-            textureIds.Add((source, normal), index);
-            if (quantizable) normalScales.Add(index, normalScale);
+            return textures.Count - 1;
+        }
+
+        // An AudioLink mask is written as linear data, since its channels are
+        // a delay, a band and a strength. An image imported as sRGB holds the
+        // values the shader reads in this project, next to any colour entry.
+        int LinearTexture(Texture source)
+        {
+            if (!(source is Texture2D) || !source.isDataSRGB) return Texture(source, false, float.PositiveInfinity);
+            if (linearIds.TryGetValue(source, out var existing)) return existing;
+            var maximum = MaximumSize(source, false);
+            var mip0Only = Mip0Only(source, false);
+            var (width, height, count, faces) = Layout(source, maximum, mip0Only);
+            var chunks = new List<object>();
+            foreach (var bytes in Pixels(source, maximum, false, false, false, false, mip0Only)) AddChunk(chunks, bytes);
+            var index = AddTexture(source, width, height, count, faces, "rgba32", false, false, chunks);
+            linearIds.Add(source, index);
             return index;
         }
 
@@ -510,7 +540,9 @@ namespace VRVlog.LilToonExporter
         // Gives back the materials the export may add: one whose record could
         // not be read (AudioLink, a value the app cannot take) is left out
         // alone, and its curves are counted as material.
-        internal IReadOnlyList<Material> AddUnbound(IEnumerable<Material> materials)
+        // With disableAudioLink a record is read with AudioLink off, as the
+        // materials Capture read already have it.
+        internal IReadOnlyList<Material> AddUnbound(IEnumerable<Material> materials, bool disableAudioLink = false)
         {
             var added = new List<Material>();
             foreach (var material in materials ?? Array.Empty<Material>())
@@ -519,13 +551,44 @@ namespace VRVlog.LilToonExporter
                 if (!records.ContainsKey(material) && !approximated.Contains(material) && !unbound.Any(each => each.Source == material))
                 {
                     Dictionary<string, object> record;
-                    try { record = ReadMaterial(material); }
+                    var silent = disableAudioLink && LilToonAudioLink.IsOn(material) ? LilToonAudioLink.SilentCopy(material) : null;
+                    try { record = ReadMaterial(silent != null ? silent : material); }
                     catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); continue; }
+                    finally { if (silent != null) UnityEngine.Object.DestroyImmediate(silent); }
                     if (record != null) unbound.Add((material, record));
                 }
                 added.Add(material);
             }
             return added;
+        }
+
+        // Reads the AudioLink settings of the materials Capture and AddUnbound
+        // read. originals gives, for a material DisableAudioLinkOnCopy made,
+        // the one it copied; an unbound material is its own original. Called
+        // after both, so the masks follow the textures of the records. Settings
+        // that cannot be read are left out alone.
+        internal void AddAudioLink(IReadOnlyDictionary<Material, Material> originals)
+        {
+            foreach (var (material, original) in records.Keys.Where(originals.ContainsKey).Select(material => (material, originals[material]))
+                .Concat(unbound.Select(each => (each.Source, each.Source))))
+            {
+                if (!LilToonAudioLink.Carries(original)) continue;
+                try
+                {
+                    var values = LilToonAudioLink.Values(original);
+                    var scale = original.GetTextureScale(LilToonAudioLink.Mask); var offset = original.GetTextureOffset(LilToonAudioLink.Mask);
+                    if (!Finite(new Vector4(scale.x, scale.y, offset.x, offset.y))) throw new InvalidDataException(original.name + ": 非有限の値: " + LilToonAudioLink.Mask);
+                    var mask = LilToonAudioLink.UsesMask(original) ? original.GetTexture(LilToonAudioLink.Mask) : null;
+                    audioLink.Add(material, new Dictionary<string, object> { {"values", values},
+                        {"mask", new Dictionary<string, object> { {"texture", mask == null ? -1 : LinearTexture(mask)}, {"st", new List<object> {scale.x, scale.y, offset.x, offset.y}} }} });
+                }
+                catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogWarning(original.name + ": the AudioLink settings were not written. " + error.Message); }
+            }
+        }
+
+        void BindAudioLink(Material source, int index)
+        {
+            if (audioLink.TryGetValue(source, out var record)) audioLinkRecords[index] = new Dictionary<string, object>(record) { ["materialIndex"] = index };
         }
 
         // Called while UniVRM's exact Unity-object/node/mesh mapping is alive.
@@ -547,6 +610,7 @@ namespace VRVlog.LilToonExporter
                     var indexed = new Dictionary<string, object>(record);
                     indexed["materialIndex"] = index;
                     unboundRecords.Add(index, indexed);
+                    BindAudioLink(source, index);
                 }
             foreach (var entry in sources)
             {
@@ -575,6 +639,7 @@ namespace VRVlog.LilToonExporter
                             var indexed = new Dictionary<string, object>(record);
                             indexed["materialIndex"] = index;
                             indexedRecords.Add(index, indexed);
+                            BindAudioLink(entry.Value[slot], index);
                         }
                     }
                     var used = new SortedSet<int>(mesh.GetIndices(slot));
@@ -654,12 +719,16 @@ namespace VRVlog.LilToonExporter
             var unboundList = unboundRecords.Where(p => !bound.Contains(p.Key) && !indexedRecords.ContainsKey(p.Key)).OrderBy(p => p.Key).Select(p => (object)p.Value).ToList();
             if (unboundList.Count > 0)
                 ((Dictionary<string, object>)raw)[UnboundExtensionName] = new Dictionary<string, object> { {"schemaVersion", UnboundSchemaVersion}, {"materials", unboundList} };
+            var audioLinkList = audioLinkRecords.Where(p => indexedRecords.ContainsKey(p.Key) || !bound.Contains(p.Key)).OrderBy(p => p.Key).Select(p => (object)p.Value).ToList();
+            if (audioLinkList.Count > 0)
+                ((Dictionary<string, object>)raw)[LilToonFullContract.AudioLinkExtensionName] = new Dictionary<string, object> { {"schemaVersion", LilToonFullContract.AudioLinkSchemaVersion}, {"materials", audioLinkList} };
             var asset = LilToonFullContract.Object(glb.Json["asset"]);
             if (!asset.TryGetValue("extras", out var extras)) asset["extras"] = extras = new Dictionary<string, object>();
             LilToonFullContract.Object(extras)[LilToonFullContract.SourceColorSpaceKey] = sourceColorSpace;
             LilToonFullContract.Object(extras)[InstalledLilToonVersionKey] = installedLilToonVersion;
             var used = List(glb.Json, "extensionsUsed"); if (!used.Contains(LilToonMobileProfile.ExtensionName)) used.Add(LilToonMobileProfile.ExtensionName);
             if (unboundList.Count > 0 && !used.Contains(UnboundExtensionName)) used.Add(UnboundExtensionName);
+            if (audioLinkList.Count > 0 && !used.Contains(LilToonFullContract.AudioLinkExtensionName)) used.Add(LilToonFullContract.AudioLinkExtensionName);
             GlbBinaryOptimizer.Compact(glb);
             if (System.Text.Encoding.UTF8.GetByteCount(JsonDom.Serialize(glb.Json)) > 8 * 1024 * 1024) throw new InvalidDataException("JSONが8MB上限を超えています。");
             var output = glb.Write();
