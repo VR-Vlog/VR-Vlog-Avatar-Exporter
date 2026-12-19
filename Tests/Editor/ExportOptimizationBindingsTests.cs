@@ -541,7 +541,13 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(error.Message, Is.EqualTo(UnifiedExpressionPreparation.LostTracking));
                 Assert.That(AvatarBaseShape.HasUsableMorphEndpoint(target, 0), Is.True, "A surviving raw morph cannot conceal a lost material route.");
             }
-            else Assert.DoesNotThrow(() => bindings.VerifyMaterialEvidence(), "An owned same-slot fallback copy must remain valid.");
+            else
+            {
+                Assert.DoesNotThrow(() => bindings.VerifyMaterialEvidence(), "An owned same-slot fallback copy must remain valid.");
+                target.sharedMaterials = new[] { fallback };
+                bindings.KeepSlots(target, new[] { 1 });
+                Assert.DoesNotThrow(() => bindings.VerifyMaterialEvidence(), "A slot that moved down with a dropped one must remain valid.");
+            }
             Assert.That(material.GetColor("_Color"), Is.EqualTo(Color.red));
             Assert.That(material.GetColor("_EmissionColor"), Is.EqualTo(Color.black));
             Assert.That(material.mainTextureOffset, Is.EqualTo(new Vector2(.1f, .2f)));

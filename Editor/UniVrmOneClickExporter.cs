@@ -998,13 +998,17 @@ namespace VRVlog.LilToonExporter
                 // NDMF/authoring passes can introduce materials or restore source
                 // references. Disable external audio on the final owned copy too.
                 if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original));
+                void KeepSlots(Renderer renderer, int[] kept)
+                {
+                    avatarAnimator?.KeepSlots(renderer, kept);
+                    optimizerBindings.KeepSlots(renderer, kept);
+                }
                 if (exporterVersion != null)
                 {
-                    ResolveEmptyMaterialSlots(clone, temporaryMaterials, warnings, (renderer, slot) => avatarAnimator?.SetsSlot(renderer, slot) == true,
-                        (renderer, kept) => avatarAnimator?.KeepSlots(renderer, kept));
+                    ResolveEmptyMaterialSlots(clone, temporaryMaterials, warnings, (renderer, slot) => avatarAnimator?.SetsSlot(renderer, slot) == true, KeepSlots);
                     PreserveExtraMaterialSlots(clone,temporaryMeshes);
                 }
-                DropEmptySubmeshes(clone, temporaryMeshes, warnings, (renderer, kept) => avatarAnimator?.KeepSlots(renderer, kept));
+                DropEmptySubmeshes(clone, temporaryMeshes, warnings, KeepSlots);
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
                 // Excluded objects are gone from the copy by now; the approximation
