@@ -18,7 +18,7 @@
 - 2nd・3rdレイヤーは、`VRVLOG_materials_liltoon`の記録に今までも焼き込まずにレイヤーのまま入っている。AudioLinkを読まないアプリでは常に出る（AudioLinkの値が1のときと同じ）。標準のMToonには今までどおり焼き込む
 - FXのアニメーションだけが差し替えるマテリアルは、AudioLinkがオンだと記録を読めず外していた。AudioLinkを切った複製から記録を読んで`VRVLOG_materials_liltoon_unbound`に足し、設定をこの拡張に書く
 - 設定を読めないマテリアル（マスクが動的な画像、非有限の値）は、その設定だけを書かずにConsoleへ出す。マテリアルと書き出しは残す
-- `requiredAppVersions`に1.4.0を書く。読み手が入る版が決まるまでの仮の値
+- `requiredAppVersions`に1.4.1を書く。アプリの読み手は1.4.0のリリースの後に入るため、次の版にする
 
 ## 古いアプリとの関係
 
