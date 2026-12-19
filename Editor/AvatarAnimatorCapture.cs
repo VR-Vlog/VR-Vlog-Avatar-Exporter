@@ -111,9 +111,14 @@ namespace VRVlog.LilToonExporter
         // The Humanoid bones of the copy, read with the first Transform curve.
         HashSet<Transform> humanoidBones;
 
-        // The export drops empty submeshes with their slots after the curves
-        // were read (UniVrmOneClickExporter.DropEmptySubmeshes): kept holds,
-        // for each slot the renderer has now, the slot it had before.
+        // Whether a curve read from the FX sets this material slot.
+        internal bool SetsSlot(Renderer renderer, int slot) =>
+            clipSlotTracks.Any(tracks => tracks.Any(track => track.Renderer == renderer && track.Slot == slot));
+
+        // The export drops empty slots past the submeshes and empty submeshes
+        // with their slots after the curves were read (UniVrmOneClickExporter's
+        // ResolveEmptyMaterialSlots and DropEmptySubmeshes): kept holds, for
+        // each slot the renderer has now, the slot it had before.
         internal void KeepSlots(Renderer renderer, IReadOnlyList<int> kept)
         {
             foreach (var key in slotsAtRead.Keys.Where(key => key.Item1 == renderer).ToList())
@@ -1181,7 +1186,8 @@ namespace VRVlog.LilToonExporter
                 foreach (var (renderer, slot, frames) in clipSlotTracks[i])
                 {
                     var nodeIndex = renderer == null ? -1 : node(renderer.gameObject);
-                    var now = nodeIndex < 0 || !rendererSlotsAtRead.TryGetValue(renderer, out var slots) ? -1 : Array.FindIndex(slots, each => each.Slot == slot);
+                    var slots = nodeIndex >= 0 && rendererSlotsAtRead.TryGetValue(renderer, out var read) ? read : Array.Empty<(Material Material, int Slot)>();
+                    var now = Array.FindIndex(slots, each => each.Slot == slot);
                     // A renderer that is off when the file is written is no mesh there.
                     if (now < 0 || !(renderer.enabled && renderer.gameObject.activeInHierarchy) || now >= SubmeshCount(renderer) || now >= renderer.sharedMaterials.Length) { missing++; continue; }
                     if (frames.Any(frame => frame.value is Material swapped && !IsOfficialLilToon(swapped)))
@@ -1194,9 +1200,13 @@ namespace VRVlog.LilToonExporter
                         curve.Keys.Add(new ExpressionAnimationData.Key { Time = frame.time, Value = SlotMaterial(frame.value as Material, node, material) });
                     if (additiveClips.Contains(i) || curve.Keys.Any(key => key.Value < -1) || !Valid(curve)) { lost++; continue; }
                     var holds = renderer.sharedMaterials[now];
-                    var rest = holds == null || material == null ? -1 : material(holds);
-                    // -1 is an empty slot: a held material the file does not write is no rest.
-                    if (holds != null && rest < 0) { lost++; continue; }
+                    // -1 is an empty slot, which the file writes with a stand-in
+                    // (UniVrmOneClickExporter.ResolveEmptyMaterialSlots): the app
+                    // keeps what the slot loaded with as its rest.
+                    var empty = holds == null || slots[now].Material == null;
+                    var rest = empty || material == null ? -1 : material(holds);
+                    // A held material the file does not write is no rest.
+                    if (!empty && rest < 0) { lost++; continue; }
                     rests[(nodeIndex, now)] = (renderer, rest);
                     found.Add((i, (nodeIndex, now), curve));
                     if (slot != now) renumbered.Add((nodeIndex, now));
@@ -2151,6 +2161,7 @@ namespace VRVlog.LilToonExporter
             var lostActive = new List<EditorCurveBinding>();
             var keys = 0;
             var bindings = AnimationUtility.GetCurveBindings(clip);
+            RecordSwitchBindings(clip, index, bindings);
             var shapes = new List<EditorCurveBinding>();
             var switches = new List<EditorCurveBinding>();
             var constraintSwitches = new List<EditorCurveBinding>();

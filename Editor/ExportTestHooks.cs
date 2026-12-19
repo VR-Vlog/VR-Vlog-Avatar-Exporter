@@ -18,6 +18,9 @@ namespace VRVlog.LilToonExporter
         // the export cannot write is not named by the FX.
         internal static Action<string> TableFaultInjection;
 
+        // The exact output before any optional parent switches.
+        internal static Action<byte[]> BeforeParentSwitches;
+
         // The packages that export an NDMF plugin, in place of the installed ones.
         internal static ISet<string> PluginPackagesOverride;
 

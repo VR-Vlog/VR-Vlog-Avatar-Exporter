@@ -16,6 +16,7 @@ namespace VRVlog.LilToonExporter
         internal const string LostHumanoidAnimator = "NDMF / 最適化ツールの処理でヒューマノイドに必要なルートの Animator が失われたため、書き出しを止めました。元のアバターは変更していません。アバターのルートに VRChat の Avatar Descriptor を付けるか、Animator を削除しない最適化設定にしてください。";
         internal const string EmptyMeshRenderersOmitted = "メッシュが空のRendererを書き出しから外しました: ";
         internal const string OutsideBonesDropped = "アバターの外にあるボーンへの参照を外して書き出しました。これらのメッシュは一部が正しく動かない場合があります: ";
+        internal const string EmptySlotsMagenta = "マテリアルが空のスロットがある部分を、Unityの表示と同じマゼンタで書き出しました。マテリアルを割り当てると直ります: ";
         internal const string EmptySubmeshesOmitted = "描画する三角形のないサブメッシュを省きました: ";
         internal const string LostRequiredHumanBones = "NDMF / 最適化ツールの処理でヒューマノイドに必要なボーンが失われたため、書き出しを止めました。元のアバターは変更していません。失われたボーン: ";
         internal const string MovedHumanBones = "NDMF / 最適化ツールの処理でヒューマノイドの骨の親子関係が崩れたため、書き出しを止めました。元のアバターは変更していません。このまま書き出すとアプリでポーズが付きません。書き出しに含めたポーズ用のツールがあれば外してください。親子が崩れたボーン: ";
@@ -684,7 +685,11 @@ namespace VRVlog.LilToonExporter
                 guard.Step(ExportStage.MaAppearance, () => MaAppearanceSnapshot.Apply(source, clone, temporaryMeshes, exclusions, warnings));
                 PoseExportSession.RemoveAplFromCopy(source, clone);
                 recovery?.Apply(warnings);
-                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original));
+                // A material whose AudioLink the file carries keeps it until the
+                // build passes end: an optimizer drops the mask of a material
+                // that does not use it.
+                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original),
+                    exporterVersion == null ? null : new Func<Material, bool>(LilToonAudioLink.Carries));
                 guard.Watch(ExportStage.GimmickDetection, () => gimmicks.Apply(null, menu, warnings));
                 // All actual baking waits for the final appearance.
                 if (exporterVersion == null) LilToonMainTextureBaker.ValidateAvatar(clone);
@@ -996,9 +1001,23 @@ namespace VRVlog.LilToonExporter
                 recovery?.Apply();
                 // NDMF/authoring passes can introduce materials or restore source
                 // references. Disable external audio on the final owned copy too.
-                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original));
-                if(exporterVersion!=null) PreserveExtraMaterialSlots(clone,temporaryMeshes);
-                DropEmptySubmeshes(clone, temporaryMeshes, warnings, (renderer, kept) => avatarAnimator?.KeepSlots(renderer, kept));
+                var audioLinkOriginals = new Dictionary<Material, Material>();
+                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) =>
+                {
+                    recoveryReport.Track(copy, original);
+                    audioLinkOriginals.Add(copy, original);
+                });
+                void KeepSlots(Renderer renderer, int[] kept)
+                {
+                    avatarAnimator?.KeepSlots(renderer, kept);
+                    optimizerBindings.KeepSlots(renderer, kept);
+                }
+                if (exporterVersion != null)
+                {
+                    ResolveEmptyMaterialSlots(clone, temporaryMaterials, warnings, (renderer, slot) => avatarAnimator?.SetsSlot(renderer, slot) == true, KeepSlots);
+                    PreserveExtraMaterialSlots(clone,temporaryMeshes);
+                }
+                DropEmptySubmeshes(clone, temporaryMeshes, warnings, KeepSlots);
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
                 // Excluded objects are gone from the copy by now; the approximation
@@ -1032,9 +1051,10 @@ namespace VRVlog.LilToonExporter
                         // A slot holding the export's own copy of a material holds that material.
                         avatarAnimator.SourceOf = recoveryReport.SourceMaterial;
                         unboundSwaps = avatarAnimator.UnboundSwaps(ExportRendererSelection.ExportedMeshRenderers(clone));
-                        if (fullSnapshot != null) unboundSwaps = fullSnapshot.AddUnbound(unboundSwaps);
+                        if (fullSnapshot != null) unboundSwaps = fullSnapshot.AddUnbound(unboundSwaps, disableAudioLink);
                     }
                     catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); unboundSwaps = Array.Empty<Material>(); }
+                if (disableAudioLink) fullSnapshot?.AddAudioLink(audioLinkOriginals);
                 var fallbackWarnings=fullSnapshot==null?warnings:new List<string>();
                 // Another lilToon version may lack a 2.3.4 property a material
                 // needs. Such a material keeps the MToon approximation written
@@ -1096,6 +1116,7 @@ namespace VRVlog.LilToonExporter
                     .Select(track => track.Target as GameObject).Where(bone => bone != null).Select(bone => bone.transform)
                     // The bones the toggles move are written by local values too.
                     .Concat((objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>()).Select(bone => bone.transform)).ToArray();
+                var switches = avatarAnimator?.ParentSwitches(clone, animated);
                 guard.Step(ExportStage.Constraints, () => ConstraintExport.Convert(source, clone, warnings, recoveryReport.Fallbacks, objectToggles, animated, avatarConstraints), () => null);
                 recoveryReport.Stage = "マテリアル保存";
                 recoveryReport.Phase = ExportPhase.Materials;
@@ -1162,6 +1183,7 @@ namespace VRVlog.LilToonExporter
                         // Checked against the nodes here, so Inject has little left to fail on.
                         avatarConstraintsData = guard.Optional(ExportStage.AvatarConstraints,
                             () => AvatarConstraintsExport.Checked(avatarConstraints.Resolve(OutputNode), model.Nodes.Count), () => null);
+                        switches?.Bind(OutputNode, avatarConstraints);
                         // Also before the FX, whose builtin parameters are those of its entries.
                         physBonesData = physBones == null ? null : guard.Optional(ExportStage.AvatarPhysBones,
                             () => AvatarPhysBonesExport.Checked(physBones.Resolve(OutputNode), model.Nodes.Count), () => null);
@@ -1418,14 +1440,21 @@ namespace VRVlog.LilToonExporter
                     exported = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.RequireJsonWithinApp(finished),
                         () => AvatarAnimatorCapture.Remove(finished));
                 }
+                // Switches can use only what the completed export left free.
+                var baseline = AvatarFormatRequirements.Write(exported);
+                ExportTestHooks.BeforeParentSwitches?.Invoke(baseline);
+                var reported = avatarAnimatorData;
+                if (switches != null && reported != null && !guard.IsOmitted(ExportStage.AvatarAnimator) &&
+                    !guard.IsOmitted(ExportStage.Constraints) && !guard.IsOmitted(ExportStage.AvatarConstraints))
+                    baseline = switches.Append(baseline, ref reported);
                 // The curves the written extension left out, by kind.
-                if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(avatarAnimatorData) is string leftOut)
+                if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator) && AvatarAnimatorCapture.OmittedCurvesLine(reported) is string leftOut)
                     warnings?.Add(leftOut);
                 // The app's player against Unity's Animator on the copy, which
                 // nothing reads after this; the file is already made.
                 if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator))
                     AvatarAnimatorCrossCheck.Check(clone, avatarAnimator, avatarAnimatorData, warnings);
-                return AvatarFormatRequirements.Write(exported);
+                return baseline;
             }
             // The steps after the build passes, UniVRM's conversion among them,
             // have no stage of their own. What the optimizer or another build
@@ -1455,16 +1484,13 @@ namespace VRVlog.LilToonExporter
             }
         }
 
+        // keep leaves a material as it is for now.
         internal static void DisableAudioLinkOnCopy(GameObject copy, ICollection<Material> owned,
-            Action<Material, Material> copyObserver = null)
+            Action<Material, Material> copyObserver = null, Func<Material, bool> keep = null)
         {
             if (copy == null || UnityEditor.EditorUtility.IsPersistent(copy))
                 throw new ArgumentException("An independent export copy is required.", nameof(copy));
             if (owned == null) throw new ArgumentNullException(nameof(owned));
-            var controls = new[] { "_UseAudioLink", "_AudioLinkAsLocal", "_AudioLink2Main2nd", "_AudioLink2Main3rd",
-                "_AudioLink2Emission", "_AudioLink2EmissionGrad", "_AudioLink2Emission2nd", "_AudioLink2Emission2ndGrad", "_AudioLink2Vertex" };
-            // Official lilToon Multi uses these keywords exclusively for AudioLink.
-            var audioKeywords = new[] { "_MAPPING_6_FRAMES_LAYOUT", "_SUNDISK_HIGH_QUALITY" };
             var replacements = new Dictionary<Material, Material>();
             foreach (var renderer in copy.GetComponentsInChildren<Renderer>(true))
             {
@@ -1473,18 +1499,12 @@ namespace VRVlog.LilToonExporter
                 for (var i = 0; i < slots.Length; i++)
                 {
                     var original = slots[i];
-                    if (original == null) continue;
-                    var official = ExportRecoveryReport.Official(original);
-                    if (!controls.Any(property => NonZero(original, property)) &&
-                        !(official && original.HasProperty("_UseAudioLink") && audioKeywords.Any(original.IsKeywordEnabled))) continue;
+                    if (original == null || !LilToonAudioLink.IsOn(original) || keep != null && keep(original)) continue;
                     if (!replacements.TryGetValue(original, out var material))
                     {
-                        material = new Material(original) { name = original.name };
+                        material = LilToonAudioLink.SilentCopy(original);
                         owned.Add(material);
                         replacements.Add(original, material);
-                        foreach (var property in controls)
-                            if (material.HasProperty(property)) material.SetFloat(property, 0);
-                        if (official) foreach (var keyword in audioKeywords) material.DisableKeyword(keyword);
                         copyObserver?.Invoke(material, original);
                     }
                     slots[i] = material;
@@ -1505,6 +1525,45 @@ namespace VRVlog.LilToonExporter
                 foreach (var channel in expression.Animation.Channels)
                     foreach (var point in channel.Points)
                         if (point.Target != null) point.Target = bindings.MapGeneratedName(point.Target);
+            }
+        }
+
+        // Makes each empty material slot of the export copy look as Unity draws
+        // it, so that no primitive is written without a material: the app
+        // would draw that with its default metallic one over the real faces.
+        // Unity draws nothing for an empty slot past the submeshes: it is left
+        // out, or, when the FX fills it, holds an invisible material until then.
+        // It draws the faces of an empty slot of a submesh in its magenta error
+        // color, whatever the light. Runs before PreserveExtraMaterialSlots.
+        // slotsKept gets, for each slot a renderer keeps, the slot it had.
+        internal static void ResolveEmptyMaterialSlots(GameObject clone, ICollection<Material> owned, ICollection<string> warnings,
+            Func<Renderer, int, bool> filledByAnimation = null, Action<Renderer, int[]> slotsKept = null)
+        {
+            Material invisible = null, magenta = null;
+            Material Create(string shader, string name, Color color)
+            {
+                var material = new Material(Shader.Find(shader)) { name = name };
+                material.SetColor("_Color", color);
+                material.SetFloat("_AsUnlit", 1);
+                material.SetFloat("_Cull", 0);
+                owned.Add(material);
+                return material;
+            }
+            foreach (var renderer in ExportRendererSelection.ExportedMeshRenderers(clone))
+            {
+                var mesh = renderer is SkinnedMeshRenderer skin ? skin.sharedMesh : renderer.GetComponent<MeshFilter>().sharedMesh;
+                var slots = renderer.sharedMaterials;
+                if (slots.All(material => material != null)) continue;
+                var submeshes = mesh.subMeshCount;
+                var kept = Enumerable.Range(0, slots.Length)
+                    .Where(slot => slot < submeshes || slots[slot] != null || filledByAnimation?.Invoke(renderer, slot) == true).ToArray();
+                renderer.sharedMaterials = kept.Select(slot => slots[slot] != null ? slots[slot]
+                    : slot < submeshes ? magenta = magenta ?? Create("lilToon", "VRVlog_EmptySlot_Magenta", UnityEngine.Color.magenta)
+                    : invisible = invisible ?? Create("Hidden/lilToonCutout", "VRVlog_EmptySlot_Invisible", UnityEngine.Color.clear)).ToArray();
+                if (kept.Length != slots.Length) slotsKept?.Invoke(renderer, kept);
+                if (Enumerable.Range(0, Math.Min(submeshes, slots.Length)).Any(slot => slots[slot] == null && mesh.GetIndexCount(slot) > 0))
+                    warnings?.Add(ExporterLocalization.T(EmptySlotsMagenta) +
+                        (renderer.transform == clone.transform ? clone.name : UnityEditor.AnimationUtility.CalculateTransformPath(renderer.transform, clone.transform)));
             }
         }
 

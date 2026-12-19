@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vrvlog.app/schema/VRVLOG_materials_liltoon_audiolink/1/schema.json",
+  "title": "VR Vlog AudioLink settings of lilToon materials",
+  "description": "The AudioLink settings of the glTF materials that have a record in VRVLOG_materials_liltoon or VRVLOG_materials_liltoon_unbound. Those records always hold the material with AudioLink off; an app that plays AudioLink applies these settings over them. Kept apart because the reader of VRVLOG_materials_liltoon rejects a property it does not know. Written only when some material reacts to sound, and never for a material that uses its own local map instead (_AudioLinkAsLocal) or for lilToon Lite.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "materials"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "materials": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/material"
+      },
+      "description": "Ordered by materialIndex. A materialIndex appears once."
+    }
+  },
+  "$defs": {
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "materialIndex",
+        "values",
+        "mask"
+      ],
+      "properties": {
+        "materialIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "values": {
+          "type": "array",
+          "minItems": 18,
+          "maxItems": 18,
+          "items": {
+            "$ref": "#/$defs/value"
+          },
+          "description": "Every property once, in the order of the name enum."
+        },
+        "mask": {
+          "$ref": "#/$defs/mask"
+        }
+      }
+    },
+    "mask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "texture",
+        "st"
+      ],
+      "properties": {
+        "texture": {
+          "type": "integer",
+          "minimum": -1,
+          "description": "The _AudioLinkMask image: an entry of VRVLOG_materials_liltoon.textures with srgb false. -1 when the material has none (lilToon then reads blue) or when no mode reads it: _AudioLinkUVMode is neither 3 nor 4 and _AudioLinkVertexUVMode is not 3."
+        },
+        "st": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "_UseAudioLink",
+            "_AudioLinkDefaultValue",
+            "_AudioLinkUVMode",
+            "_AudioLinkUVParams",
+            "_AudioLinkStart",
+            "_AudioLinkMask_ScrollRotate",
+            "_AudioLinkMask_UVMode",
+            "_AudioLink2Main2nd",
+            "_AudioLink2Main3rd",
+            "_AudioLink2Emission",
+            "_AudioLink2EmissionGrad",
+            "_AudioLink2Emission2nd",
+            "_AudioLink2Emission2ndGrad",
+            "_AudioLink2Vertex",
+            "_AudioLinkVertexUVMode",
+            "_AudioLinkVertexUVParams",
+            "_AudioLinkVertexStart",
+            "_AudioLinkVertexStrength"
+          ]
+        },
+        "type": {
+          "enum": [
+            "float",
+            "vector"
+          ]
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "A float is the first of the four, the others are 0."
+        }
+      }
+    }
+  }
+}
