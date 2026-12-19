@@ -684,7 +684,11 @@ namespace VRVlog.LilToonExporter
                 guard.Step(ExportStage.MaAppearance, () => MaAppearanceSnapshot.Apply(source, clone, temporaryMeshes, exclusions, warnings));
                 PoseExportSession.RemoveAplFromCopy(source, clone);
                 recovery?.Apply(warnings);
-                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original));
+                // A material whose AudioLink the file carries keeps it until the
+                // build passes end: an optimizer drops the mask of a material
+                // that does not use it.
+                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original),
+                    exporterVersion == null ? null : new Func<Material, bool>(LilToonAudioLink.Carries));
                 guard.Watch(ExportStage.GimmickDetection, () => gimmicks.Apply(null, menu, warnings));
                 // All actual baking waits for the final appearance.
                 if (exporterVersion == null) LilToonMainTextureBaker.ValidateAvatar(clone);
@@ -996,7 +1000,12 @@ namespace VRVlog.LilToonExporter
                 recovery?.Apply();
                 // NDMF/authoring passes can introduce materials or restore source
                 // references. Disable external audio on the final owned copy too.
-                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) => recoveryReport.Track(copy, original));
+                var audioLinkOriginals = new Dictionary<Material, Material>();
+                if (disableAudioLink) DisableAudioLinkOnCopy(clone, temporaryMaterials, (copy, original) =>
+                {
+                    recoveryReport.Track(copy, original);
+                    audioLinkOriginals.Add(copy, original);
+                });
                 if(exporterVersion!=null) PreserveExtraMaterialSlots(clone,temporaryMeshes);
                 DropEmptySubmeshes(clone, temporaryMeshes, warnings, (renderer, kept) => avatarAnimator?.KeepSlots(renderer, kept));
                 recoveryReport.Stage = "マテリアル保存";
@@ -1032,9 +1041,10 @@ namespace VRVlog.LilToonExporter
                         // A slot holding the export's own copy of a material holds that material.
                         avatarAnimator.SourceOf = recoveryReport.SourceMaterial;
                         unboundSwaps = avatarAnimator.UnboundSwaps(ExportRendererSelection.ExportedMeshRenderers(clone));
-                        if (fullSnapshot != null) unboundSwaps = fullSnapshot.AddUnbound(unboundSwaps);
+                        if (fullSnapshot != null) unboundSwaps = fullSnapshot.AddUnbound(unboundSwaps, disableAudioLink);
                     }
                     catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); unboundSwaps = Array.Empty<Material>(); }
+                if (disableAudioLink) fullSnapshot?.AddAudioLink(audioLinkOriginals);
                 var fallbackWarnings=fullSnapshot==null?warnings:new List<string>();
                 // Another lilToon version may lack a 2.3.4 property a material
                 // needs. Such a material keeps the MToon approximation written
@@ -1464,16 +1474,13 @@ namespace VRVlog.LilToonExporter
             }
         }
 
+        // keep leaves a material as it is for now.
         internal static void DisableAudioLinkOnCopy(GameObject copy, ICollection<Material> owned,
-            Action<Material, Material> copyObserver = null)
+            Action<Material, Material> copyObserver = null, Func<Material, bool> keep = null)
         {
             if (copy == null || UnityEditor.EditorUtility.IsPersistent(copy))
                 throw new ArgumentException("An independent export copy is required.", nameof(copy));
             if (owned == null) throw new ArgumentNullException(nameof(owned));
-            var controls = new[] { "_UseAudioLink", "_AudioLinkAsLocal", "_AudioLink2Main2nd", "_AudioLink2Main3rd",
-                "_AudioLink2Emission", "_AudioLink2EmissionGrad", "_AudioLink2Emission2nd", "_AudioLink2Emission2ndGrad", "_AudioLink2Vertex" };
-            // Official lilToon Multi uses these keywords exclusively for AudioLink.
-            var audioKeywords = new[] { "_MAPPING_6_FRAMES_LAYOUT", "_SUNDISK_HIGH_QUALITY" };
             var replacements = new Dictionary<Material, Material>();
             foreach (var renderer in copy.GetComponentsInChildren<Renderer>(true))
             {
@@ -1482,18 +1489,12 @@ namespace VRVlog.LilToonExporter
                 for (var i = 0; i < slots.Length; i++)
                 {
                     var original = slots[i];
-                    if (original == null) continue;
-                    var official = ExportRecoveryReport.Official(original);
-                    if (!controls.Any(property => NonZero(original, property)) &&
-                        !(official && original.HasProperty("_UseAudioLink") && audioKeywords.Any(original.IsKeywordEnabled))) continue;
+                    if (original == null || !LilToonAudioLink.IsOn(original) || keep != null && keep(original)) continue;
                     if (!replacements.TryGetValue(original, out var material))
                     {
-                        material = new Material(original) { name = original.name };
+                        material = LilToonAudioLink.SilentCopy(original);
                         owned.Add(material);
                         replacements.Add(original, material);
-                        foreach (var property in controls)
-                            if (material.HasProperty(property)) material.SetFloat(property, 0);
-                        if (official) foreach (var keyword in audioKeywords) material.DisableKeyword(keyword);
                         copyObserver?.Invoke(material, original);
                     }
                     slots[i] = material;

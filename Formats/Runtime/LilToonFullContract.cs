@@ -17,6 +17,13 @@ namespace VRVlog.LilToon
         // app that predates it keeps ExtensionName.
         public const string UnboundExtensionName = "VRVLOG_materials_liltoon_unbound";
         public const int UnboundSchemaVersion = 1;
+        // The AudioLink settings of the materials above, by glTF material
+        // index: { schemaVersion, materials }. The records above always hold
+        // them with AudioLink off, and a mask indexes ExtensionName's textures.
+        // Validate does not read it, so an app that predates it keeps both and
+        // shows the materials still.
+        public const string AudioLinkExtensionName = "VRVLOG_materials_liltoon_audiolink";
+        public const int AudioLinkSchemaVersion = 1;
         public const string SourceColorSpaceKey = "VRVLOG_lilToonColorSpace";
 
         // glTF asset extras preserve compatibility with schema 2.0 consumers.

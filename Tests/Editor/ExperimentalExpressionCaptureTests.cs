@@ -2333,10 +2333,12 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(skins.All(skin => skin.sharedMaterial.GetFloat("_UseAudioLink") == 1), Is.True);
                 using (var data = new GlbBinaryParser(bytes, "audiolink-copy.vrm").Parse())
                 {
-                    Assert.That(data.Json.Contains("_UseAudioLink"), Is.False, "External audio controls must not be emitted into the lilToon payload.");
                     Assert.That(data.Json.Contains("_MAPPING_6_FRAMES_LAYOUT"), Is.False);
                     Assert.That(data.Json.Contains("_SUNDISK_HIGH_QUALITY"), Is.False);
                 }
+                var json = GlbDocument.Read(bytes).Json;
+                Assert.That(((System.Collections.Generic.Dictionary<string, object>)json["extensions"]).Remove(VRVlog.LilToon.LilToonFullContract.AudioLinkExtensionName), Is.True);
+                Assert.That(JsonDom.Serialize(json).Contains("_UseAudioLink"), Is.False, "External audio controls must not be emitted into the lilToon payload, only into their own extension.");
                 imported = await Vrm10.LoadBytesAsync(bytes, canLoadVrm0X: false, awaitCaller: new ImmediateCaller());
                 Assert.That(imported, Is.Not.Null);
                 var expression = imported.Vrm.Expression.CustomClips.Single(clip => clip.name == "Smile");
