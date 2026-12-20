@@ -26,6 +26,10 @@ namespace VRVlog.LilToonExporter
         // The mesh merge the exporter adds for AAO: left out before Optimizing,
         // so a merge the optimizer cannot handle only costs the speed-up.
         MeshMerge,
+        // The Trace and Optimize the exporter adds for AAO: left out before the
+        // merge, so a removal the export cannot handle only costs the bones
+        // and objects it would have removed.
+        TraceAndOptimize,
         Expressions,
         OptimizerEvidence,
         LilToonSnapshot,
@@ -232,6 +236,7 @@ namespace VRVlog.LilToonExporter
                 [ExportStage.BuildProcess] = ("Modular Avatar / NDMFの処理", ExportPhase.Skeleton, ExportOutcome.Approximated),
                 [ExportStage.Optimizing] = ("最適化ツールの処理", ExportPhase.Skeleton, ExportOutcome.Approximated),
                 [ExportStage.MeshMerge] = ("メッシュの自動結合", ExportPhase.Skeleton, ExportOutcome.Omitted),
+                [ExportStage.TraceAndOptimize] = ("使われないボーンとオブジェクトの削除", ExportPhase.Skeleton, ExportOutcome.Omitted),
                 [ExportStage.Expressions] = ("メニュー由来の表情", ExportPhase.Expressions, ExportOutcome.Omitted),
                 [ExportStage.OptimizerEvidence] = ("最適化ツールのマテリアルの照合", ExportPhase.Materials, ExportOutcome.Approximated),
                 [ExportStage.LilToonSnapshot] = ("lilToonのマテリアル情報", ExportPhase.Materials, ExportOutcome.Approximated),

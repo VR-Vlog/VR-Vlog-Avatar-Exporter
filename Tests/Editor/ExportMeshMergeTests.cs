@@ -160,6 +160,65 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
+        // Trace and Optimize goes only on a VRChat avatar: on NDMF's generic
+        // platform its removal would take the root Animator. An avatar's own
+        // Trace and Optimize is kept as it is.
+        [Test]
+        public void TraceAndOptimizeIsAddedOnlyToAVrchatAvatarWithoutItsOwn()
+        {
+            using var avatar = new Avatar();
+            avatar.Skin("Body");
+            Assert.That(ExportTraceAndOptimize.MayApply(avatar.Root), Is.False);
+            Assert.That(ExportTraceAndOptimize.Apply(avatar.Root), Is.False);
+            Assert.That(ExportTraceAndOptimize.MayApply(null), Is.False);
+            var descriptor = OptionalTools.Find("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
+            if (descriptor == null) return;
+            avatar.Root.AddComponent(descriptor);
+            var trace = OptionalTools.Find("Anatawa12.AvatarOptimizer.TraceAndOptimize");
+            Assert.That(ExportTraceAndOptimize.MayApply(avatar.Root), Is.EqualTo(ExportTraceAndOptimize.Available));
+            Assert.That(ExportTraceAndOptimize.Apply(avatar.Root), Is.EqualTo(ExportTraceAndOptimize.Available));
+            Assert.That(trace != null && avatar.Root.GetComponent(trace) != null, Is.EqualTo(ExportTraceAndOptimize.Available));
+            Assert.That(ExportTraceAndOptimize.MayApply(avatar.Root), Is.False, "The one added is now the avatar's own.");
+            Assert.That(ExportTraceAndOptimize.Apply(avatar.Root), Is.False);
+            Assert.That(avatar.Root.GetComponents<Component>().Count(component => component.GetType() == trace), Is.EqualTo(trace == null ? 0 : 1));
+        }
+
+        // Only the removal of unused objects and bones is on, with end bones
+        // and the MMD world compatibility kept; every other switch is off.
+        [Test]
+        public void TheAddedTraceAndOptimizeOnlyRemovesUnusedObjectsAndBones()
+        {
+            var descriptor = OptionalTools.Find("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
+            using var avatar = new Avatar();
+            if (descriptor != null) avatar.Root.AddComponent(descriptor);
+            // Without the SDK or a known AAO version nothing is added.
+            Assert.That(ExportTraceAndOptimize.Apply(avatar.Root), Is.EqualTo(descriptor != null && ExportTraceAndOptimize.Available));
+            if (descriptor == null || !ExportTraceAndOptimize.Available) return;
+            var trace = avatar.Root.GetComponent(OptionalTools.Find("Anatawa12.AvatarOptimizer.TraceAndOptimize"));
+            using var data = new SerializedObject(trace);
+            var switches = new Dictionary<string, bool>();
+            var property = data.GetIterator();
+            for (var enter = true; property.Next(enter); enter = false)
+                if (property.propertyType == SerializedPropertyType.Boolean) switches.Add(property.name, property.boolValue);
+            Assert.That(switches["m_Enabled"], Is.True);
+            Assert.That(switches.Where(pair => pair.Value && pair.Key != "m_Enabled").Select(pair => pair.Key),
+                Is.EquivalentTo(new[] { "removeUnusedObjects", "preserveEndBone", "mmdWorldCompatibility" }));
+            foreach (var name in new[] { "optimizeBlendShape", "optimizePhysBone", "optimizeAnimator", "mergeSkinnedMesh", "optimizeTexture",
+                         "allowShuffleMaterialSlots", "removeZeroSizedPolygons" })
+                Assert.That(switches[name], Is.False, name);
+            Assert.That(data.FindProperty("debugOptions.noActivenessAnimation").boolValue, Is.True);
+            Assert.That(data.FindProperty("debugOptions.skipRemoveMaterialUnusedProperties").boolValue, Is.True);
+            var textures = data.FindProperty("debugOptions.skipRemoveMaterialUnusedTextures");
+            if (textures != null) Assert.That(textures.boolValue, Is.True);
+            var skips = new List<string>();
+            var options = data.FindProperty("debugOptions");
+            var end = options.GetEndProperty();
+            for (var enter = true; options.Next(enter) && !SerializedProperty.EqualContents(options, end); enter = false)
+                if (options.propertyType == SerializedPropertyType.Boolean && options.boolValue) skips.Add(options.name);
+            Assert.That(skips, Is.EquivalentTo(new[] { "noActivenessAnimation", "skipRemoveMaterialUnusedProperties" }
+                .Concat(textures != null ? new[] { "skipRemoveMaterialUnusedTextures" } : new string[0])));
+        }
+
         [Test]
         public void OneRendererLeftMayNotBeMerged()
         {
@@ -194,11 +253,12 @@ namespace VRVlog.LilToonExporter.Tests
             var texts = new[]
             {
                 ExperimentalExpressionCaptureWindow.LightweightMaxNote, ExperimentalExpressionCaptureWindow.LightweightMaxWithoutOptimizerNote,
-                ExperimentalExpressionCaptureWindow.LightweightMaxTooltip, "メッシュの自動結合"
+                ExperimentalExpressionCaptureWindow.LightweightMaxTooltip, "メッシュの自動結合", "使われないボーンとオブジェクトの削除"
             };
             foreach (var text in texts)
                 Assert.That(System.Text.RegularExpressions.Regex.IsMatch(text, "[。、！!\n]|ください|できます|\\d \\S|[ぁ-んァ-ヶ一-龠] [A-Za-z]|[A-Za-z] [ぁ-んァ-ヶ一-龠]"), Is.False, text);
             Assert.That(ExportStageGuard.Label(ExportStage.MeshMerge), Is.EqualTo("メッシュの自動結合"));
+            Assert.That(ExportStageGuard.Label(ExportStage.TraceAndOptimize), Is.EqualTo("使われないボーンとオブジェクトの削除"));
             var guid = AssetDatabase.FindAssets("ExporterLocale_en t:TextAsset").Single();
             var directory = Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(guid));
             foreach (var locale in new[] { "en", "ko", "zh-Hans", "zh-Hant" })

@@ -164,9 +164,21 @@ namespace VRVlog.LilToonExporter
                 marker.Materials = materials.Values.ToArray();
                 if (neutral != null) ProtectRebasedNeutral(neutral, preservePreparedNeutral);
                 marker.Dependencies = marker.Dependencies.Concat(marker.PropertyMutations
-                    .Select(mutation => (Component)mutation.Renderer)).Distinct().ToArray();
+                    .Select(mutation => (Component)mutation.Renderer)).Concat(HumanoidBones(clone)).Distinct().ToArray();
             }
             catch { Dispose(); throw; }
+        }
+
+        // Every humanoid bone of the root Animator: the VRM needs each one.
+        // AAO's removal of unused objects takes a humanoid bone no mesh is
+        // weighted to (AAO 1.9.25 on a VRChat avatar), and the export would
+        // then be written again without the optimizer.
+        static IEnumerable<Component> HumanoidBones(GameObject clone)
+        {
+            var animator = clone.GetComponent<Animator>();
+            if (animator == null || !animator.isHuman) return Enumerable.Empty<Component>();
+            return Enumerable.Range(0, (int)HumanBodyBones.LastBone)
+                .Select(bone => (Component)animator.GetBoneTransform((HumanBodyBones)bone)).Where(bone => bone != null);
         }
 
         // Renderers whose shapes or material slots this export binds after

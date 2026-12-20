@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using VRVlog.AvatarAnimator;
 using VRVlog.LilToonExporter.Vendor.UniGLTF;
 using VRVlog.LilToonExporter.Vendor.UniVRM10;
 using UnityEditor;
@@ -63,7 +64,7 @@ namespace VRVlog.LilToonExporter.Tests
                 }
             }
 
-            SkinnedMeshRenderer Skin(string name, Transform bone, Vector3 offset, params string[] shapes)
+            internal SkinnedMeshRenderer Skin(string name, Transform bone, Vector3 offset, params string[] shapes)
             {
                 var node = new GameObject(name).transform; node.SetParent(Avatar.Source.transform, false);
                 var mesh = new Mesh { name = name };
@@ -101,6 +102,12 @@ namespace VRVlog.LilToonExporter.Tests
 
         static async Task<(Vrm10Instance Imported, ExportRecoveryReport Report)> Export(Fixture fixture, bool merge)
         {
+            var (imported, report, _) = await ExportBytes(fixture, merge);
+            return (imported, report);
+        }
+
+        static async Task<(Vrm10Instance Imported, ExportRecoveryReport Report, byte[] Bytes)> ExportBytes(Fixture fixture, bool merge)
+        {
             var report = new ExportRecoveryReport { ContinueOnStageFailure = true };
             var blink = new BlinkExportOptions { Mode = BlinkExportMode.Manual };
             blink.Both.Add(new BlinkShapeBinding { Renderer = fixture.Face, Shape = "Blink" });
@@ -109,11 +116,14 @@ namespace VRVlog.LilToonExporter.Tests
                 blinkOptions: blink, recoveryReport: report, mergeMeshes: merge);
             var imported = await Vrm10.LoadBytesAsync(bytes, canLoadVrm0X: false, awaitCaller: new ImmediateCaller());
             imported.Runtime.Process();
-            return (imported, report);
+            return (imported, report, bytes);
         }
 
         static IEnumerable<ExportStage?> Stages(ExportRecoveryReport report) =>
             report.Fallbacks.Results.Where(result => result.Stage != null).Select(result => result.Stage);
+
+        static string Reasons(ExportRecoveryReport report) =>
+            string.Join("\n", report.Fallbacks.Results.Where(result => result.Stage != null).Select(result => result.Stage + ": " + result.Reason));
 
         // AAO reads the vertex buffers back from the GPU (MeshInfo2), so
         // without one Optimizing fails: the export leaves it out, and with it
@@ -219,7 +229,7 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(Stages(separateReport), Is.Empty);
                 Assert.That(Renderers(separate), Is.EqualTo(new[] { "Back", "Face", "Front", "Hat" }));
                 IgnoreWithoutGraphics((merged, mergedReport));
-                Assert.That(Stages(mergedReport), Is.Empty, "The merge keeps the optimizer.");
+                Assert.That(Stages(mergedReport), Is.Empty, "The merge keeps the optimizer.\n" + Reasons(mergedReport));
                 Assert.That(Renderers(merged), Is.EqualTo(new[] { "Face", "Hat", ExportMeshMerge.MergedName }));
                 SameShape(Triangles(merged), Triangles(separate), "The merge must not move any vertex");
                 Assert.That(fixture.Avatar.Source.transform.Find(ExportMeshMerge.MergedName), Is.Null);
@@ -228,6 +238,122 @@ namespace VRVlog.LilToonExporter.Tests
             {
                 if (separate != null) Object.DestroyImmediate(separate.gameObject);
                 if (merged != null) Object.DestroyImmediate(merged.gameObject);
+            }
+        }
+
+        static string[] Nodes(Vrm10Instance imported) =>
+            imported.GetComponentsInChildren<Transform>(true).Select(node => node.name).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+        static string[] Shapes(Vrm10Instance imported) => imported.GetComponentsInChildren<SkinnedMeshRenderer>()
+            .SelectMany(skin => Enumerable.Range(0, skin.sharedMesh.blendShapeCount).Select(index => skin.name + "/" + skin.sharedMesh.GetBlendShapeName(index)))
+            .OrderBy(name => name, StringComparer.Ordinal).ToArray();
+
+        static string Part(byte[] bytes, string key) =>
+            GlbDocument.Read(bytes).Json.TryGetValue(key, out var value) ? JsonDom.Serialize(value) : null;
+
+        static int Targets(byte[] bytes)
+        {
+            var glb = GlbDocument.Read(bytes);
+            return AvatarAnimatorPacking.Document(glb) is object document ? AvatarAnimatorData.Read(document).Targets.Count : -1;
+        }
+
+        // An avatar without its own Trace and Optimize gets one at Max: a bone
+        // that nothing moves is joined into its parent and leaves the file,
+        // and nothing that shows or moves changes. (The exporter drops a bone
+        // nothing refers to by itself, so the bone here has a mesh on it.) The
+        // same export with the Trace and Optimize left out is the reference:
+        // same meshes, shapes, materials, textures, blink and FX targets.
+        [Test]
+        public async Task TraceAndOptimizeRemovesOnlyWhatNothingUses()
+        {
+            RequireInstalledTools();
+            NoGraphicsDevice.AllowErrorLogs();
+            using var fixture = new Fixture(traceAndOptimize: false);
+            var head = fixture.Avatar.Source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            var pin = new GameObject("Unmoved bone").transform;
+            pin.SetParent(head, false);
+            pin.localPosition = Vector3.up * .05f;
+            fixture.Skin("Pin", pin, Vector3.right * .1f);
+            Assert.That(ExportTraceAndOptimize.MayApply(fixture.Avatar.Source), Is.True);
+            Vrm10Instance plain = null, traced = null;
+            try
+            {
+                ExportRecoveryReport plainReport, tracedReport;
+                byte[] plainBytes, tracedBytes;
+                ExportTestHooks.FaultInjection = stage =>
+                {
+                    if (stage == ExportStage.TraceAndOptimize) throw new InvalidOperationException("Injected Trace and Optimize failure");
+                };
+                try { (plain, plainReport, plainBytes) = await ExportBytes(fixture, true); }
+                finally { ExportTestHooks.FaultInjection = null; }
+                (traced, tracedReport, tracedBytes) = await ExportBytes(fixture, true);
+                IgnoreWithoutGraphics((plain, plainReport), (traced, tracedReport));
+                Assert.That(Stages(plainReport), Is.EqualTo(new ExportStage?[] { ExportStage.TraceAndOptimize }));
+                Assert.That(Stages(tracedReport), Is.Empty, "Trace and Optimize keeps the merge and the optimizer.\n" + Reasons(tracedReport));
+                Assert.That(Renderers(traced), Is.EqualTo(new[] { "Face", "Hat", ExportMeshMerge.MergedName }));
+                Assert.That(Renderers(traced), Is.EqualTo(Renderers(plain)));
+                Assert.That(Nodes(plain), Does.Contain("Unmoved bone"));
+                Assert.That(Nodes(traced), Does.Not.Contain("Unmoved bone"));
+                // The fixture's hair rig hangs from the avatar root and nothing
+                // moves it, so it joins the root, which the export writes as a joint.
+                Assert.That(Nodes(traced).Except(new[] { "VR Vlog exported root joint" }), Is.SubsetOf(Nodes(plain)));
+                var animator = traced.GetComponent<Animator>();
+                foreach (var bone in new[] { HumanBodyBones.Hips, HumanBodyBones.Spine, HumanBodyBones.Chest, HumanBodyBones.Neck, HumanBodyBones.Head,
+                             HumanBodyBones.LeftUpperArm, HumanBodyBones.RightHand, HumanBodyBones.LeftUpperLeg, HumanBodyBones.RightFoot })
+                    Assert.That(animator.GetBoneTransform(bone), Is.Not.Null, bone + " stays a humanoid bone.");
+                SameShape(Triangles(traced), Triangles(plain), "Trace and Optimize must not move any vertex");
+                Assert.That(Shapes(traced), Is.EqualTo(Shapes(plain)), "Every shape keeps its name and its mesh.");
+                Assert.That(Part(tracedBytes, "materials"), Is.EqualTo(Part(plainBytes, "materials")));
+                Assert.That(Part(tracedBytes, "textures"), Is.EqualTo(Part(plainBytes, "textures")));
+                Assert.That(Part(tracedBytes, "images"), Is.EqualTo(Part(plainBytes, "images")));
+                Assert.That(Targets(tracedBytes), Is.EqualTo(Targets(plainBytes)).And.GreaterThan(0), "The hat's toggle stays in the FX copy.");
+                foreach (var imported in new[] { plain, traced })
+                {
+                    var before = Triangles(imported);
+                    imported.Runtime.Expression.SetWeight(ExpressionKey.Blink, 1); imported.Runtime.Process();
+                    var after = Triangles(imported);
+                    imported.Runtime.Expression.SetWeight(ExpressionKey.Blink, 0); imported.Runtime.Process();
+                    Assert.That(before.Zip(after, (a, b) => Vector3.Distance(a, b)).Count(distance => distance > .001f), Is.EqualTo(3),
+                        "The blink moves the three face vertices and nothing else.");
+                }
+                // Only the export copy gets it.
+                Assert.That(fixture.Avatar.Source.GetComponent(OptionalTools.Find("Anatawa12.AvatarOptimizer.TraceAndOptimize")), Is.Null);
+                Assert.That(head.Find("Unmoved bone"), Is.Not.Null);
+            }
+            finally
+            {
+                if (plain != null) Object.DestroyImmediate(plain.gameObject);
+                if (traced != null) Object.DestroyImmediate(traced.gameObject);
+            }
+        }
+
+        // A failure after Trace and Optimize was added leaves it out first and
+        // keeps the merge and the rest of the optimizer.
+        [Test]
+        public async Task AFailureAfterTraceAndOptimizeLeavesOutOnlyIt()
+        {
+            RequireInstalledTools();
+            NoGraphicsDevice.AllowErrorLogs();
+            using var fixture = new Fixture(traceAndOptimize: false);
+            Vrm10Instance imported = null;
+            var failures = 0;
+            ExportTestHooks.ConversionFaultInjection = copy =>
+            {
+                if (failures++ == 0) throw new InvalidOperationException("Injected conversion failure");
+            };
+            try
+            {
+                ExportRecoveryReport report;
+                (imported, report) = await Export(fixture, true);
+                IgnoreWithoutGraphics((imported, report));
+                Assert.That(report.Succeeded, Is.True);
+                Assert.That(Stages(report), Is.EqualTo(new ExportStage?[] { ExportStage.TraceAndOptimize }));
+                Assert.That(Renderers(imported), Is.EqualTo(new[] { "Face", "Hat", ExportMeshMerge.MergedName }));
+            }
+            finally
+            {
+                ExportTestHooks.ConversionFaultInjection = null;
+                if (imported != null) Object.DestroyImmediate(imported.gameObject);
             }
         }
 

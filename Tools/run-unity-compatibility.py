@@ -1025,7 +1025,7 @@ BEHAVIOR_CASES = {
         'AnImporterMipFilterOtherThanTheBoxFilterKeepsTheMips': 5,
         'ATextureWithoutAnImporterKeepsItsMips': 1,
     },
-    # 軽量化 最大: which renderers the AAO merge takes.
+    # 軽量化 最大: which renderers the AAO merge takes, and the Trace and Optimize it adds.
     'ExportMeshMergeTests': {
         'TheFaceAndEveryRendererAnAnimationSwitchesStaySeparate': 1,
         'ShapesTheExporterGeneratedAndRoutedRenderersStaySeparate': 1,
@@ -1034,6 +1034,8 @@ BEHAVIOR_CASES = {
         'AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled': 1,
         'OneRendererLeftMayNotBeMerged': 1,
         'OlderAaoDoesNotMergeAnAvatarWithoutADescriptor': 1,
+        'TraceAndOptimizeIsAddedOnlyToAVrchatAvatarWithoutItsOwn': 1,
+        'TheAddedTraceAndOptimizeOnlyRemovesUnusedObjectsAndBones': 1,
         'TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets': 1,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },
@@ -1084,6 +1086,8 @@ INTEGRATION_CASES = {
     'InstalledAaoMeshMergeExportTests': {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
         'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
+        'TraceAndOptimizeRemovesOnlyWhatNothingUses': 1,
+        'AFailureAfterTraceAndOptimizeLeavesOutOnlyIt': 1,
         'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
     },
     'NdmfAnimationModeSamplingTests': {
