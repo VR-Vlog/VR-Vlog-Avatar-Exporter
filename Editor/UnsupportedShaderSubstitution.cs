@@ -34,7 +34,7 @@ namespace VRVlog.LilToonExporter
         const string Opaque = "lilToon";
         const string Cutout = "Hidden/lilToonCutout";
         const string Transparent = "Hidden/lilToonTransparent";
-        const string MissingShader = "Hidden/InternalErrorShader";
+        internal const string MissingShader = "Hidden/InternalErrorShader";
 
         internal enum Mode { Opaque, Cutout, Transparent }
 

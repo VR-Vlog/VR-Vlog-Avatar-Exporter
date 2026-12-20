@@ -305,7 +305,7 @@ namespace VRVlog.LilToonExporter
         {
             if (material == null) return -1;
             if (materialIndex.TryGetValue(material, out var index)) return index;
-            var values = new UnsupportedShaderSubstitution.SourceValues(material);
+            var values = Values(material);
             var color = Tint(material, values);
             var record = new Dictionary<string, object>
             {
@@ -383,9 +383,14 @@ namespace VRVlog.LilToonExporter
             return true;
         }
 
-        const string MissingShader = "Hidden/InternalErrorShader";
+        const string MissingShader = UnsupportedShaderSubstitution.MissingShader;
 
-        internal static string Blend(Material material) => Blend(material, new UnsupportedShaderSubstitution.SourceValues(material));
+        // Named as Create names it, so approximations that read the shader's
+        // name take the same route.
+        static UnsupportedShaderSubstitution.SourceValues Values(Material material) =>
+            new UnsupportedShaderSubstitution.SourceValues(material, material.shader == null ? null : material.shader.name);
+
+        internal static string Blend(Material material) => Blend(material, Values(material));
 
         // alpha, additive or opaque, from the blend factors the shader uses
         // (lilToon, Standard Particles and URP particles set _SrcBlend and
@@ -423,7 +428,7 @@ namespace VRVlog.LilToonExporter
             foreach (var name in UnsupportedShaderSubstitution.SourceValues.Main(UnsupportedShaderSubstitution.MainTextures, values.MainTextureName))
             {
                 if (values.Texture(name, out var texture, out _, out _) && texture is Texture2D) return texture;
-                if (material.shader != null && material.shader.name != MissingShader && material.HasProperty(name) &&
+                if (material.shader != null && material.shader.name != MissingShader && material.HasTexture(name) &&
                     material.GetTexture(name) is Texture other && other != null && other.dimension == UnityEngine.Rendering.TextureDimension.Tex2D) return other;
             }
             return null;
