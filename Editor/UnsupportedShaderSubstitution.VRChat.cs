@@ -59,12 +59,13 @@ namespace VRVlog.LilToonExporter
             ["FX/MirrorReflection"] = new VRChatRow(VrcLight.Unlit, VrcBlend.Opaque, features: (v, m, t, e) => Drop(e, "Mirror Reflection")),
         };
 
+        static Mode VRChatMode(VRChatRow row) => row.Blend == VrcBlend.Opaque ? Mode.Opaque : Mode.Transparent;
+
         static Material FromVRChat(Material source, SourceValues values, VRChatRow row, List<Texture2D> textures, out bool colorSkipped,
             out IReadOnlyList<string> dropped)
         {
             dropped = Array.Empty<string>();
-            var material = FromGeneric(source, values, row.Outline, textures, out colorSkipped,
-                row.Blend == VrcBlend.Opaque ? Mode.Opaque : Mode.Transparent);
+            var material = FromGeneric(source, values, row.Outline, textures, out colorSkipped, VRChatMode(row));
             if (material == null) return null;
             // The rows name what lilToon leaves out; Toon Standard's hue shift
             // is baked below instead of reported as a skipped adjustment.

@@ -334,12 +334,18 @@ namespace VRVlog.LilToonExporter
 
         static Mode LilToonMode(float declared) => declared == 1 || declared == 6 ? Mode.Cutout : declared == 0 ? Mode.Opaque : Mode.Transparent;
 
-        // How a material treats its alpha, as the substitute reads it: lilToon
-        // and its derived builds by their rendering mode, the others by
-        // GenericMode. A missing shader is read from its saved values.
+        // How a material treats its alpha, read along the same routes as
+        // Create: lilToon and its derived builds by their rendering mode, an
+        // approximated shader by what its approximation reads, a VRChat SDK
+        // shader by its row, the others (sectioned toons too) by GenericMode.
+        // A missing shader is read from its saved values.
         internal static Mode RenderMode(Material source, SourceValues values)
         {
-            if (values.TryFloat("_lilToonVersion", out _) && values.TryFloat("_TransparentMode", out var declared)) return LilToonMode(declared);
+            if (LooksLikeLilToon(source) || values.SavedLilToon(source)) return LilToonMode(values.Float("_TransparentMode", 0));
+            var shaderName = source.shader == null ? null : source.shader.name;
+            var approximation = ShaderApproximations.Find(shaderName == MissingShader ? null : shaderName, values);
+            if (approximation != null) return approximation.RenderMode(values) ?? GenericMode(source, values);
+            if (shaderName != null && VRChatShaders.TryGetValue(shaderName, out var row)) return VRChatMode(row);
             return GenericMode(source, values);
         }
 

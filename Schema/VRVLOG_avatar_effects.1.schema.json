@@ -377,7 +377,7 @@
           }
         },
         "blend": {
-          "description": "additive when the material adds to what is behind it, alpha when it blends or clips by its alpha (a cutout is drawn blended by the same alpha), else opaque.",
+          "description": "additive when the material adds to what is behind it, alpha when it blends or clips by its alpha (a cutout is drawn blended by the same alpha; a multiplying material is approximated as alpha), else opaque.",
           "enum": [
             "alpha",
             "additive",
