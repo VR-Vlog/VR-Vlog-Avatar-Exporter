@@ -99,9 +99,9 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ExportMeshMerge.Available, Is.True, "The AAO adapter registers the merge.");
         }
 
-        static async Task<(Vrm10Instance Imported, ExportRecoveryReport Report)> Export(Fixture fixture, bool merge)
+        static async Task<(Vrm10Instance Imported, ExportRecoveryReport Report)> Export(Fixture fixture, bool merge, bool lenient = true)
         {
-            var report = new ExportRecoveryReport { ContinueOnStageFailure = true };
+            var report = new ExportRecoveryReport { ContinueOnStageFailure = lenient };
             var blink = new BlinkExportOptions { Mode = BlinkExportMode.Manual };
             blink.Both.Add(new BlinkShapeBinding { Renderer = fixture.Face, Shape = "Blink" });
             var bytes = UniVrmOneClickExporter.Export(fixture.Avatar.Source, "AAO mesh merge", "Tests", warnings: new List<string>(),
@@ -232,13 +232,17 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // A failure after the merge was added leaves out the merge first and
-        // keeps the rest of the optimizer.
-        [Test]
-        public async Task AFailureAfterTheMergeLeavesOutOnlyTheMerge()
+        // keeps the rest of the optimizer, for a strict export (保存) too: the
+        // merge is the export's own.
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task AFailureAfterTheMergeLeavesOutOnlyTheMerge(bool lenient)
         {
             RequireInstalledTools();
             NoGraphicsDevice.AllowErrorLogs();
             using var fixture = new Fixture();
+            // A strict export converts only lilToon materials.
+            foreach (var skin in fixture.Avatar.Source.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.sharedMaterial.shader = Shader.Find("lilToon");
             Vrm10Instance imported = null;
             var failures = 0;
             ExportTestHooks.ConversionFaultInjection = copy =>
@@ -248,7 +252,7 @@ namespace VRVlog.LilToonExporter.Tests
             try
             {
                 ExportRecoveryReport report;
-                (imported, report) = await Export(fixture, true);
+                (imported, report) = await Export(fixture, true, lenient);
                 IgnoreWithoutGraphics((imported, report));
                 Assert.That(report.Succeeded, Is.True);
                 Assert.That(Stages(report), Is.EqualTo(new ExportStage?[] { ExportStage.MeshMerge }));

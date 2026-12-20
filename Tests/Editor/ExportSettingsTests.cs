@@ -218,6 +218,12 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(expected));
             ExportSettingsStore.SaveTransferName(fixture.Avatar, "Renamed");
             Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(expected), "Saving again does not change it.");
+            // 標準 chosen from now on stays, whatever else is saved after it.
+            var settings = ExportSettingsStore.Load(fixture.Avatar);
+            settings.Lightweight = LightweightLevel.Standard;
+            ExportSettingsStore.Save(fixture.Avatar, settings);
+            ExportSettingsStore.SaveTransferName(fixture.Avatar, "Again");
+            Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Standard));
         }
 
         [Test]

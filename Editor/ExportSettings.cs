@@ -17,7 +17,7 @@ namespace VRVlog.LilToonExporter
     // detailed than the screen shows, drops unused mips, vertex colors and
     // textures, and packs the bone weights (TexelDensity and the vertex data
     // lightening): the file and the memory get smaller. Max adds the mesh merge
-    // of an avatar that uses Avatar Optimizer (ExportMeshMerge), which draws
+    // by Avatar Optimizer (ExportMeshMerge), which draws
     // faster; without Avatar Optimizer it writes what Standard writes.
     internal enum LightweightLevel
     {

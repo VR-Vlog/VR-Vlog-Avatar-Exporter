@@ -1084,7 +1084,7 @@ INTEGRATION_CASES = {
     'InstalledAaoMeshMergeExportTests': {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
         'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
-        'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
+        'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 2,
     },
     'NdmfAnimationModeSamplingTests': {
         'ExportSurvivesAnOptimizingPassThatSamplesTheRootThroughAnimationMode': 1,
