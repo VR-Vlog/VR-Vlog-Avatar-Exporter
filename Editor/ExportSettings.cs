@@ -28,6 +28,11 @@ namespace VRVlog.LilToonExporter
 
     internal static class LightweightLevels
     {
+        // The level of an avatar with nothing saved, of a new board and of the
+        // quick transfer. Max: the merge falls back to Standard by itself when
+        // Avatar Optimizer is missing or the merged export fails.
+        internal const LightweightLevel Default = LightweightLevel.Max;
+
         internal static bool Lightens(this LightweightLevel level) => level != LightweightLevel.None;
         internal static bool MergesMeshes(this LightweightLevel level) => level == LightweightLevel.Max;
 
@@ -50,8 +55,8 @@ namespace VRVlog.LilToonExporter
         internal readonly List<Component> IncludedGimmickComponents = new List<Component>();
         internal BlinkExportOptions Blink = new BlinkExportOptions();
         internal PoseExportOptions Poses = new PoseExportOptions();
-        // 軽量化. Standard unless the avatar saved another level.
-        internal LightweightLevel Lightweight = LightweightLevel.Standard;
+        // 軽量化. LightweightLevels.Default unless the avatar saved another level.
+        internal LightweightLevel Lightweight = LightweightLevels.Default;
         // 視線の動く範囲. Its default keeps the avatar's own range.
         internal GazeRangeOptions Gaze = new GazeRangeOptions();
         internal AvatarLicenseOptions License = new AvatarLicenseOptions();

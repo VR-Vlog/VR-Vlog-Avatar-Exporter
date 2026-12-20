@@ -249,17 +249,17 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(texture); }
         }
 
-        // 軽量化 starts at 標準; saved otherwise, both boards start from it. The
-        // fixture has no AAO, so 最大 merges nothing here.
+        // 軽量化 starts at 最大; saved otherwise, both boards start from it. The
+        // fixture has one renderer, so 最大 merges nothing here.
         [TestCase((int)LightweightLevel.None)]
-        [TestCase((int)LightweightLevel.Max)]
-        public void LightweightStartsAtStandardUnlessSavedOtherwise(int value)
+        [TestCase((int)LightweightLevel.Standard)]
+        public void LightweightStartsAtMaxUnlessSavedOtherwise(int value)
         {
             var level = (LightweightLevel)value;
             NoGraphicsDevice.AllowErrorLogs();
             using var fixture = new AppTransferQuickExportTests.SavedFixture();
             var hidden = ExperimentalExpressionCaptureWindow.PrepareHidden(fixture.Source);
-            try { Assert.That(Defaults(hidden), Has.Member("lightweight Standard")); }
+            try { Assert.That(Defaults(hidden), Has.Member("lightweight Max")); }
             finally { Object.DestroyImmediate(hidden); }
             ExportSettingsStore.Save(fixture.Source, new ExportSettings { Lightweight = level });
             hidden = ExperimentalExpressionCaptureWindow.PrepareHidden(fixture.Source);
@@ -273,7 +273,7 @@ namespace VRVlog.LilToonExporter.Tests
         // board shows the same level, the quick transfer's note follows it, and
         // both transfers write it.
         [TestCase((int)LightweightLevel.None)]
-        [TestCase((int)LightweightLevel.Max)]
+        [TestCase((int)LightweightLevel.Standard)]
         public void ALevelChosenInTheQuickTransferIsWhatTheOpenBoardExports(int value)
         {
             var level = (LightweightLevel)value;
@@ -281,11 +281,11 @@ namespace VRVlog.LilToonExporter.Tests
             using var fixture = new AppTransferQuickExportTests.SavedFixture();
             var window = OpenNormal(fixture.Source);
             var transfer = Transfer(fixture.Source);
-            Assert.That(Board.GetProperty("Lightweight", Flags).GetValue(window), Is.EqualTo(LightweightLevel.Standard));
-            Assert.That(transfer.LightweightNote(fixture.Source), Is.EqualTo(ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightStandardNote)));
+            Assert.That(Board.GetProperty("Lightweight", Flags).GetValue(window), Is.EqualTo(LightweightLevel.Max));
+            Assert.That(transfer.LightweightNote(fixture.Source), Is.EqualTo(ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(LightweightLevel.Max, ExportMeshMerge.Available))));
             LightweightChoice.Choose(fixture.Source, level);
             Assert.That(Board.GetProperty("Lightweight", Flags).GetValue(window), Is.EqualTo(level));
-            Assert.That(transfer.LightweightNote(fixture.Source), Is.EqualTo(ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, false))));
+            Assert.That(transfer.LightweightNote(fixture.Source), Is.EqualTo(ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, ExportMeshMerge.Available))));
             var hidden = ExperimentalExpressionCaptureWindow.PrepareHidden(fixture.Source);
             try { Assert.That(Defaults(window), Is.EqualTo(Defaults(hidden))); }
             finally { Object.DestroyImmediate(hidden); }

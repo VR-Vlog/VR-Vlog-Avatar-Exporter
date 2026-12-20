@@ -15,7 +15,7 @@ namespace VRVlog.LilToonExporter
         static readonly Dictionary<(string, GUIStyle, int), string> fitted = new Dictionary<(string, GUIStyle, int), string>();
 
         internal static LightweightLevel Saved(GameObject avatar) =>
-            avatar == null ? LightweightLevel.Standard : ExportSettingsStore.Load(avatar).Lightweight;
+            avatar == null ? LightweightLevels.Default : ExportSettingsStore.Load(avatar).Lightweight;
 
         // Saves the level for the avatar; a press on the chosen level saves nothing.
         internal static void Choose(GameObject avatar, LightweightLevel level)
