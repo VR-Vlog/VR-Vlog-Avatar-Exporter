@@ -416,9 +416,17 @@ namespace VRVlog.LilToonExporter.Tests
                     var targets = F.List(primitive, "targets").Select(F.Object).ToList();
                     var shapes = F.List(F.Object((owner.TryGetValue("extras", out _) ? owner : primitive)["extras"]), "targetNames").Cast<string>().ToList();
                     Assert.That(targets.Count, Is.EqualTo(shapes.Count));
-                    Assert.That(accessors[F.Int(targets[shapes.IndexOf("jawLeft")], "POSITION")].ContainsKey("bufferView"), Is.EqualTo(!on));
-                    Assert.That(accessors[F.Int(targets[shapes.IndexOf("jawOpen")], "POSITION")].ContainsKey("bufferView") ||
-                                accessors[F.Int(targets[shapes.IndexOf("jawOpen")], "POSITION")].ContainsKey("sparse"), Is.True);
+                    // Both empty attributes read the one run of zeros, which
+                    // has a stride; the moving one does not.
+                    var views = F.List(glb.Json, "bufferViews").Select(F.Object).ToList();
+                    bool ReadsTheRun(string shape, string attribute)
+                    {
+                        var accessor = accessors[F.Int(targets[shapes.IndexOf(shape)], attribute)];
+                        return accessor.ContainsKey("bufferView") && views[F.Int(accessor, "bufferView")].ContainsKey("byteStride");
+                    }
+                    Assert.That(ReadsTheRun("jawLeft", "POSITION"), Is.EqualTo(on));
+                    Assert.That(ReadsTheRun("jawLeft", "NORMAL"), Is.EqualTo(on));
+                    Assert.That(ReadsTheRun("jawOpen", "POSITION"), Is.False);
                 }
                 var prefix = ExportNoteText.VertexDataLightened.Substring(0, ExportNoteText.VertexDataLightened.IndexOf("{0}", StringComparison.Ordinal));
                 Assert.That(warnings.Count(w => w.StartsWith(prefix, StringComparison.Ordinal)), Is.EqualTo(on ? 1 : 0));
@@ -442,10 +450,12 @@ namespace VRVlog.LilToonExporter.Tests
                     var loaded = loadedMesh.boneWeights;
                     for (var v = 0; v < count; v++)
                     {
-                        // Compared largest first: the importer may order the bones differently.
-                        var got = new[] { loaded[v].weight0, loaded[v].weight1, loaded[v].weight2, loaded[v].weight3 }.OrderByDescending(w => w).ToArray();
-                        var expected = new[] { source[v], 1 - source[v], 0f, 0f }.OrderByDescending(w => w).ToArray();
-                        for (var c = 0; c < 4; c++) Assert.That(got[c], Is.EqualTo(expected[c]).Within(1d / 65535 + 1e-6), skin.name + " " + v);
+                        // By bone: the importer may order a vertex's bones differently.
+                        var got = new float[skin.bones.Length];
+                        got[loaded[v].boneIndex0] += loaded[v].weight0; got[loaded[v].boneIndex1] += loaded[v].weight1;
+                        got[loaded[v].boneIndex2] += loaded[v].weight2; got[loaded[v].boneIndex3] += loaded[v].weight3;
+                        Assert.That(got[1], Is.EqualTo(source[v]).Within(1d / 65535 + 1e-6), skin.name + " " + v);
+                        Assert.That(got[0], Is.EqualTo(1 - source[v]).Within(1d / 65535 + 1e-6), skin.name + " " + v);
                         Assert.That(got.Sum(), Is.EqualTo(1f).Within(1e-6));
                     }
                 }
@@ -551,10 +561,12 @@ namespace VRVlog.LilToonExporter.Tests
         // A morph target attribute that is zero at every vertex loses its
         // bytes and keeps its place: the targets, their order, their names and
         // the moving ones stay, and the empty ones that are alike share one
-        // accessor that reads as zeros. One with a count of its own, and one
-        // whose accessor the mesh itself draws, are not shared with them.
+        // accessor. All of them read one run of zeros, also one with a count of
+        // its own; one whose accessor the mesh itself draws stays as it is, and
+        // so does one that is not zero everywhere: moved at one vertex, not a
+        // number, or beside other values in an interleaved view.
         [Test]
-        public void AMorphThatMovesNothingKeepsItsPlaceWithoutItsBytes()
+        public void MorphsThatMoveNothingShareOneRunOfZeros()
         {
             const int count = 600;
             var glb = GlbDocument.Read(BuildIndexed(new uint[] { 0, 1, 2 }, 0, sparse: null, sharedIndexView: false));
@@ -562,6 +574,15 @@ namespace VRVlog.LilToonExporter.Tests
             long Zeros(int vertices) => Add(glb, Floats(Enumerable.Range(0, vertices * 3).Select(i => i % 3 == 0 ? -0f : 0f).ToArray()), 5126, "VEC3", vertices, null, range: true);
             var moved = Enumerable.Range(0, count * 3).Select(i => i == 77 ? .25f : 0).ToArray();
             var moving = Add(glb, Floats(moved), 5126, "VEC3", count, null);
+            moved[77] = float.NaN;
+            var unknown = Add(glb, Floats(moved), 5126, "VEC3", count, null);
+            moved[77] = .25f;
+            // Zeros, with another value after each.
+            var beside = Add(glb, Floats(Enumerable.Range(0, count * 4).Select(i => i % 4 == 3 ? 1f : 0).ToArray()), 5126, "VEC3", count, null, range: true);
+            F.Object(F.List(glb.Json, "bufferViews")[F.Int(F.Object(F.List(glb.Json, "accessors")[(int)beside]), "bufferView")])["byteStride"] = 16L;
+            // Not zeros: what a reader of the view as packed would take for them.
+            var last = Add(glb, Floats(Enumerable.Range(0, count * 4).Select(i => i == count * 4 - 2 ? 1f : 0).ToArray()), 5126, "VEC3", count, null);
+            F.Object(F.List(glb.Json, "bufferViews")[F.Int(F.Object(F.List(glb.Json, "accessors")[(int)last]), "bufferView")])["byteStride"] = 16L;
             var drawn = Zeros(count);
             var primitive = AllPrimitives(glb).Single();
             Attributes(primitive)["NORMAL"] = drawn;
@@ -570,27 +591,35 @@ namespace VRVlog.LilToonExporter.Tests
                 new Dictionary<string, object> { { "POSITION", Zeros(count) }, { "NORMAL", Zeros(count) } },
                 new Dictionary<string, object> { { "POSITION", moving }, { "NORMAL", Zeros(count) } },
                 new Dictionary<string, object> { { "POSITION", Zeros(count + 1) }, { "NORMAL", drawn } },
+                new Dictionary<string, object> { { "POSITION", unknown }, { "NORMAL", beside } },
+                new Dictionary<string, object> { { "POSITION", last } },
             };
-            F.Object(F.List(glb.Json, "meshes")[0])["extras"] = new Dictionary<string, object> { { "targetNames", new List<object> { "still", "moves", "other" } } };
+            F.Object(F.List(glb.Json, "meshes")[0])["extras"] = new Dictionary<string, object> { { "targetNames", new List<object> { "still", "moves", "other", "unknown", "last" } } };
             var source = glb.Write();
             var result = GlbDocument.Read(VertexDataLightweight.Apply(source, null, out var saved));
             Assert.That(saved, Is.GreaterThan(4 * count * 12));
             var accessors = F.List(result.Json, "accessors").Select(F.Object).ToList();
             var targets = F.List(AllPrimitives(result).Single(), "targets").Select(F.Object).ToList();
-            Assert.That(F.List(F.Object(F.Object(F.List(result.Json, "meshes")[0])["extras"]), "targetNames"), Is.EqualTo(new[] { "still", "moves", "other" }));
-            Assert.That(targets.Count, Is.EqualTo(3));
+            Assert.That(F.List(F.Object(F.Object(F.List(result.Json, "meshes")[0])["extras"]), "targetNames"), Is.EqualTo(new[] { "still", "moves", "other", "unknown", "last" }));
+            Assert.That(targets.Count, Is.EqualTo(5));
             var empty = F.Int(targets[0], "POSITION");
-            Assert.That(new[] { F.Int(targets[0], "NORMAL"), F.Int(targets[1], "NORMAL") }, Is.EqualTo(new[] { empty, empty }));
+            Assert.That(new[] { F.Int(targets[0], "NORMAL"), F.Int(targets[1], "NORMAL"), F.Int(targets[3], "NORMAL") }, Is.EqualTo(new[] { empty, empty, empty }));
+            var zeros = F.Int(accessors[empty], "bufferView");
+            var run = F.Object(F.List(result.Json, "bufferViews")[zeros]);
+            Assert.That(F.Int(run, "byteStride"), Is.EqualTo(12), "Accessors that share a view need its stride.");
+            Assert.That(result.Binary.Skip(Offset(run)).Take(F.Int(run, "byteLength")), Is.EqualTo(new byte[(count + 1) * 12]));
             foreach (var (index, vertices) in new[] { (empty, count), (F.Int(targets[2], "POSITION"), count + 1) })
             {
-                Assert.That(accessors[index].ContainsKey("bufferView") || accessors[index].ContainsKey("byteOffset"), Is.False);
+                Assert.That(F.Int(accessors[index], "bufferView"), Is.EqualTo(zeros));
+                Assert.That(accessors[index].ContainsKey("byteOffset"), Is.False);
                 Assert.That(F.Int(accessors[index], "count"), Is.EqualTo(vertices));
                 Assert.That(F.Int(accessors[index], "componentType"), Is.EqualTo(5126));
                 Assert.That(F.List(accessors[index], "min"), Is.EqualTo(new[] { 0d, 0d, 0d }));
                 Assert.That(F.List(accessors[index], "max"), Is.EqualTo(new[] { 0d, 0d, 0d }));
             }
             Assert.That(F.Int(targets[2], "NORMAL"), Is.EqualTo(F.Int(Attributes(AllPrimitives(result).Single()), "NORMAL")));
-            Assert.That(accessors[F.Int(targets[2], "NORMAL")].ContainsKey("bufferView"), Is.True);
+            foreach (var index in new[] { F.Int(targets[2], "NORMAL"), F.Int(targets[1], "POSITION"), F.Int(targets[3], "POSITION"), F.Int(targets[4], "POSITION") })
+                Assert.That(F.Int(accessors[index], "bufferView"), Is.Not.EqualTo(zeros));
             var view = F.Object(F.List(result.Json, "bufferViews")[F.Int(accessors[F.Int(targets[1], "POSITION")], "bufferView")]);
             Assert.That(result.Binary.Skip(Offset(view)).Take(count * 12).ToArray(), Is.EqualTo(Floats(moved)));
             AssertChunkIntact(result);

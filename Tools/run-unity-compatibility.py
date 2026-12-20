@@ -984,7 +984,7 @@ BEHAVIOR_CASES = {
         'SparseMorphIndicesBecomeUnsignedShortsUpTo65535': 2,
         'IndicesInAViewAnotherAccessorReadsStay': 1,
         'JointNumbersBecomeBytesOnlyUpTo255': 2,
-        'AMorphThatMovesNothingKeepsItsPlaceWithoutItsBytes': 1,
+        'MorphsThatMoveNothingShareOneRunOfZeros': 1,
         'TheExportPacksVertexDataOnlyWhenTheOptionIsOn': 3,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },

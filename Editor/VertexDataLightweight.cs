@@ -64,7 +64,7 @@ namespace VRVlog.LilToonExporter
             var removed = RemoveColors(json, meshes, menuMaterials, menuValues);
             var replacedViews = PackAttribute(glb, "WEIGHTS_0", Quantize, UnsignedShort, normalized: true);
             replacedViews.UnionWith(PackAttribute(glb, "JOINTS_0", NarrowJoints, UnsignedByte, normalized: false));
-            replacedViews.UnionWith(EmptyZeroMorphs(glb, removed));
+            replacedViews.UnionWith(ShareZeroMorphs(glb, removed));
             replacedViews.UnionWith(PackIndices(glb));
             replacedViews.UnionWith(PackSparseIndices(glb));
             if (removed.Count == 0 && replacedViews.Count == 0) return bytes;
@@ -473,13 +473,14 @@ namespace VRVlog.LilToonExporter
             return result;
         }
 
-        // A morph target attribute that is zero at every vertex (a shape that
-        // moves no vertex of its mesh, or does not turn its normals) needs no
-        // bytes: an accessor without a bufferView reads as zeros. The ones that
+        // The morph target attributes that are zero at every vertex (a shape
+        // that moves no vertex of its mesh, or does not turn its normals) all
+        // read one run of zeros, as long as the longest of them. The ones that
         // are alike share one accessor; the others go to removed. The targets,
-        // their order, names and counts stay. Returns the bufferViews they no
-        // longer use.
-        static HashSet<int> EmptyZeroMorphs(GlbDocument glb, HashSet<int> removed)
+        // their order, names and counts stay. An accessor without a bufferView
+        // reads as zeros too, but some readers refuse the whole file for it.
+        // Returns the bufferViews they no longer use.
+        static HashSet<int> ShareZeroMorphs(GlbDocument glb, HashSet<int> removed)
         {
             var json = glb.Json;
             var accessors = List(json, "accessors");
@@ -493,17 +494,29 @@ namespace VRVlog.LilToonExporter
                 foreach (var raw in target.Values) Count(morphUses, (int)Index(raw));
             var uses = new Dictionary<int, int>();
             UnusedMorphTargets.ForEachAccessorReference(json, (owner, key) => Count(uses, (int)Index(owner[key])));
-            var first = new Dictionary<string, int>(StringComparer.Ordinal);
-            var shared = new Dictionary<int, int>();
+            var zeros = new List<(int Index, Dictionary<string, object> Accessor)>();
             foreach (var pair in morphUses.OrderBy(pair => pair.Key))
             {
                 var index = pair.Key;
                 if (index >= accessors.Count || uses[index] != pair.Value || !(accessors[index] is Dictionary<string, object> accessor)) continue;
                 if (!(accessor.TryGetValue("bufferView", out var rawView) && Index(rawView) is int view) || view >= views.Count) continue;
                 if (!AllZero(accessor, (Dictionary<string, object>)views[view], glb.Binary)) continue;
-                accessor.Remove("bufferView");
-                accessor.Remove("byteOffset");
                 replaced.Add(view);
+                zeros.Add((index, accessor));
+            }
+            if (zeros.Count == 0) return replaced;
+            var run = new byte[checked(zeros.Max(zero => (int)Index(zero.Accessor["count"])) * 12)];
+            // glTF asks for a byteStride where accessors share a bufferView.
+            views.Add(new Dictionary<string, object>
+            {
+                { "buffer", 0L }, { "byteOffset", (long)glb.AppendBinaryBatch(new[] { run })[0] }, { "byteLength", (long)run.Length }, { "byteStride", 12L }
+            });
+            var first = new Dictionary<string, int>(StringComparer.Ordinal);
+            var shared = new Dictionary<int, int>();
+            foreach (var (index, accessor) in zeros)
+            {
+                accessor["bufferView"] = (long)(views.Count - 1);
+                accessor.Remove("byteOffset");
                 var alike = JsonDom.Serialize(accessor);
                 if (!first.TryGetValue(alike, out var kept)) { first.Add(alike, index); continue; }
                 shared[index] = kept;
