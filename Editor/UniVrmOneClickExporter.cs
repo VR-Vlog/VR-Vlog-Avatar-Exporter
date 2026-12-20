@@ -960,7 +960,10 @@ namespace VRVlog.LilToonExporter
                         objectRegistry: transformed.ObjectRegistry, neutral: neutral, preservePreparedNeutral: true,
                         menuMorphs: expressions.SelectMany(expression => expression.Direct.Select(direct => (direct.Renderer, direct.Shape))
                             .Concat(expression.DirectPoints.Values)),
-                        keptMorphs: capturedVisemes?.Morphs(clone), optimizes: optimizes, animatorMorphs: animatorMorphs));
+                        keptMorphs: capturedVisemes?.Morphs(clone), optimizes: optimizes, animatorMorphs: animatorMorphs,
+                        movedObjects: expressions.Concat(presetExpressions).SelectMany(expression => expression.Transforms)
+                            .Select(track => track.Target as GameObject)
+                            .Concat(objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>())));
                     if (mergeMeshes && optimizes && optimizerBindings != null)
                     {
                         merged = guard.Step(ExportStage.MeshMerge, () => ExportMeshMerge.Apply(clone, optimizerBindings.RoutedRenderers), () => false);

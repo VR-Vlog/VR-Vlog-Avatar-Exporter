@@ -1087,7 +1087,9 @@ INTEGRATION_CASES = {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
         'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
         'TraceAndOptimizeRemovesOnlyWhatNothingUses': 1,
-        'AFailureAfterTraceAndOptimizeLeavesOutOnlyIt': 1,
+        'AFaceOutsideTheFxKeepsTheBonesItMoves': 1,
+        'TheAvatarsOwnTraceAndOptimizeKeepsTheHumanoid': 2,
+        'EachFailureAfterTraceAndOptimizeLeavesOutOneMoreStep': 3,
         'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
     },
     'NdmfAnimationModeSamplingTests': {

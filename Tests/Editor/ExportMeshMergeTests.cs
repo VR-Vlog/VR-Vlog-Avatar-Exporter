@@ -208,15 +208,32 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(switches[name], Is.False, name);
             Assert.That(data.FindProperty("debugOptions.noActivenessAnimation").boolValue, Is.True);
             Assert.That(data.FindProperty("debugOptions.skipRemoveMaterialUnusedProperties").boolValue, Is.True);
-            var textures = data.FindProperty("debugOptions.skipRemoveMaterialUnusedTextures");
-            if (textures != null) Assert.That(textures.boolValue, Is.True);
+            // Two skips only some versions have.
+            var optional = new[] { "skipRemoveMaterialUnusedTextures", "skipRemoveUnusedSubMesh" }.Where(name => data.FindProperty("debugOptions." + name) != null);
             var skips = new List<string>();
+            var known = new List<string>();
             var options = data.FindProperty("debugOptions");
             var end = options.GetEndProperty();
             for (var enter = true; options.Next(enter) && !SerializedProperty.EqualContents(options, end); enter = false)
-                if (options.propertyType == SerializedPropertyType.Boolean && options.boolValue) skips.Add(options.name);
+                if (options.propertyType == SerializedPropertyType.Boolean)
+                {
+                    known.Add(options.name);
+                    if (options.boolValue) skips.Add(options.name);
+                }
             Assert.That(skips, Is.EquivalentTo(new[] { "noActivenessAnimation", "skipRemoveMaterialUnusedProperties" }
-                .Concat(textures != null ? new[] { "skipRemoveMaterialUnusedTextures" } : new string[0])));
+                .Concat(optional)));
+            // A skip not seen before is a pass not seen before, which may run
+            // with every other switch off: read it before adding it here.
+            Assert.That(known, Is.SubsetOf(new[]
+            {
+                "noSweepComponents", "noConfigureLeafMergeBone", "noConfigureMiddleMergeBone", "noActivenessAnimation", "skipFreezingNonAnimatedBlendShape",
+                "skipFreezingMeaninglessBlendShape", "skipIsAnimatedOptimization", "skipMergePhysBoneCollider", "skipEntryExitToBlendTree",
+                "skipRemoveUnusedAnimatingProperties", "skipMergeBlendTreeLayer", "skipRemoveMeaninglessAnimatorLayer", "skipMergeStaticSkinnedMesh",
+                "skipMergeAnimatingSkinnedMesh", "skipMergeMaterialAnimatingSkinnedMesh", "skipMergeMaterials", "skipRemoveEmptySubMesh",
+                "skipAnyStateToEntryExit", "skipRemoveMaterialUnusedProperties", "skipRemoveMaterialUnusedTextures", "skipAutoMergeBlendShape",
+                "skipRemoveUnusedSubMesh", "skipMergePhysBones", "skipCompleteGraphToEntryExit", "skipReplaceEndBoneWithEndpointPosition",
+                "skipOptimizationWarnings", "skipMirrorIgnoreOtherPhysBonesToIgnoreTransform",
+            }));
         }
 
         [Test]

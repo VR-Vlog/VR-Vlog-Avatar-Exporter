@@ -67,13 +67,13 @@ namespace VRVlog.LilToonExporter
             UnifiedExpressionPreparation preparation = null, object objectRegistry = null, NeutralShapeSnapshot neutral = null,
             bool preservePreparedNeutral = false, IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> menuMorphs = null,
             IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> keptMorphs = null, bool optimizes = true,
-            IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> animatorMorphs = null)
+            IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> animatorMorphs = null, IEnumerable<GameObject> movedObjects = null)
         {
             if (clone == null) throw new ArgumentNullException(nameof(clone));
             ExportRendererSelection.RequireActiveRoot(clone);
             if (EditorUtility.IsPersistent(clone)) throw new ArgumentException("An independent export copy is required.", nameof(clone));
             return new ExportOptimizationBindings(clone, trackingProfile, preparation, objectRegistry, neutral, preservePreparedNeutral, menuMorphs, keptMorphs, optimizes,
-                animatorMorphs);
+                animatorMorphs, movedObjects);
         }
 
         // optimizes is false when the build passes are skipped: AAO components
@@ -82,7 +82,7 @@ namespace VRVlog.LilToonExporter
             object objectRegistry, NeutralShapeSnapshot neutral, bool preservePreparedNeutral,
             IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> menuMorphs,
             IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> keptMorphs, bool optimizes,
-            IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> animatorMorphs)
+            IEnumerable<(SkinnedMeshRenderer Renderer, string Shape)> animatorMorphs, IEnumerable<GameObject> movedObjects)
         {
             avatar = clone;
             this.objectRegistry = objectRegistry;
@@ -164,21 +164,31 @@ namespace VRVlog.LilToonExporter
                 marker.Materials = materials.Values.ToArray();
                 if (neutral != null) ProtectRebasedNeutral(neutral, preservePreparedNeutral);
                 marker.Dependencies = marker.Dependencies.Concat(marker.PropertyMutations
-                    .Select(mutation => (Component)mutation.Renderer)).Concat(HumanoidBones(clone)).Distinct().ToArray();
+                    .Select(mutation => (Component)mutation.Renderer)).Concat(HumanoidBones(clone)).Concat(WithParents(clone, movedObjects)).Distinct().ToArray();
             }
             catch { Dispose(); throw; }
         }
 
-        // Every humanoid bone of the root Animator: the VRM needs each one.
-        // AAO's removal of unused objects takes a humanoid bone no mesh is
-        // weighted to (AAO 1.9.25 on a VRChat avatar), and the export would
-        // then be written again without the optimizer.
+        // Every humanoid bone of the root Animator: the VRM needs each one, also
+        // one that no mesh is weighted to, and without it the export would be
+        // written again without the optimizer.
         static IEnumerable<Component> HumanoidBones(GameObject clone)
         {
             var animator = clone.GetComponent<Animator>();
             if (animator == null || !animator.isHuman) return Enumerable.Empty<Component>();
             return Enumerable.Range(0, (int)HumanBodyBones.LastBone)
                 .Select(bone => (Component)animator.GetBoneTransform((HumanBodyBones)bone)).Where(bone => bone != null);
+        }
+
+        // The objects the faces and the toggles move, show or hide, up to the
+        // root. A face the FX does not play is unknown to AAO, which would join
+        // its bone into the parent; and the written values are local to the
+        // parent, so the parents stay as they were sampled.
+        static IEnumerable<Component> WithParents(GameObject clone, IEnumerable<GameObject> objects)
+        {
+            foreach (var item in objects ?? Enumerable.Empty<GameObject>())
+                for (var bone = item != null ? item.transform : null; bone != null && bone != clone.transform; bone = bone.parent)
+                    yield return bone;
         }
 
         // Renderers whose shapes or material slots this export binds after

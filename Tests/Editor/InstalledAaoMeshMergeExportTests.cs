@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using VRVlog.AvatarAnimator;
+using VRVlog.Expressions;
 using VRVlog.LilToonExporter.Vendor.UniGLTF;
 using VRVlog.LilToonExporter.Vendor.UniVRM10;
 using UnityEditor;
@@ -27,7 +28,8 @@ namespace VRVlog.LilToonExporter.Tests
 
             // traceAndOptimize: false leaves the avatar without any AAO
             // component, as most avatars are; the merge still applies.
-            internal Fixture(bool traceAndOptimize = true)
+            // removesUnused: that Trace and Optimize also removes what is unused.
+            internal Fixture(bool traceAndOptimize = true, bool removesUnused = false)
             {
                 var descriptorType = OptionalTools.Find("VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
                 var traceType = OptionalTools.Find("Anatawa12.AvatarOptimizer.TraceAndOptimize");
@@ -53,13 +55,11 @@ namespace VRVlog.LilToonExporter.Tests
                 if (!traceAndOptimize) return;
                 // Trace and Optimize marks the avatar as an AAO avatar. Its own
                 // automatic merge is off so that only the exporter's merge counts.
-                // Its cleanup is off too: no mesh here is weighted to the arms or
-                // legs, so it would remove those humanoid bones and every
-                // optimized export would fall back to the unoptimized one.
+                // Its cleanup is off too unless a test is about it.
                 using (var trace = new SerializedObject(Avatar.Source.AddComponent(traceType)))
                 {
                     trace.FindProperty("mergeSkinnedMesh").boolValue = false;
-                    trace.FindProperty("removeUnusedObjects").boolValue = false;
+                    trace.FindProperty("removeUnusedObjects").boolValue = removesUnused;
                     trace.ApplyModifiedPropertiesWithoutUndo();
                 }
             }
@@ -106,14 +106,16 @@ namespace VRVlog.LilToonExporter.Tests
             return (imported, report);
         }
 
-        static async Task<(Vrm10Instance Imported, ExportRecoveryReport Report, byte[] Bytes)> ExportBytes(Fixture fixture, bool merge)
+        static async Task<(Vrm10Instance Imported, ExportRecoveryReport Report, byte[] Bytes)> ExportBytes(Fixture fixture, bool merge,
+            params AnimationClip[] faces)
         {
             var report = new ExportRecoveryReport { ContinueOnStageFailure = true };
             var blink = new BlinkExportOptions { Mode = BlinkExportMode.Manual };
             blink.Both.Add(new BlinkShapeBinding { Renderer = fixture.Face, Shape = "Blink" });
             var bytes = UniVrmOneClickExporter.Export(fixture.Avatar.Source, "AAO mesh merge", "Tests", warnings: new List<string>(),
                 exporterVersion: "0.11.8", lilToonVersion: "2.3.4",
-                blinkOptions: blink, recoveryReport: report, mergeMeshes: merge);
+                blinkOptions: blink, recoveryReport: report, mergeMeshes: merge,
+                listFaces: faces.Length == 0 ? null : faces.Select(face => (face.name, face, 0f)).ToList());
             var imported = await Vrm10.LoadBytesAsync(bytes, canLoadVrm0X: false, awaitCaller: new ImmediateCaller());
             imported.Runtime.Process();
             return (imported, report, bytes);
@@ -327,10 +329,105 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
-        // A failure after Trace and Optimize was added leaves it out first and
-        // keeps the merge and the rest of the optimizer.
+        // A face the FX does not play moves bones AAO sees no use for. They
+        // and their parents stay, so the face writes the same motion as in the
+        // export without Trace and Optimize.
         [Test]
-        public async Task AFailureAfterTraceAndOptimizeLeavesOutOnlyIt()
+        public async Task AFaceOutsideTheFxKeepsTheBonesItMoves()
+        {
+            RequireInstalledTools();
+            NoGraphicsDevice.AllowErrorLogs();
+            using var transforms = new ExpressionTransformsSwitch(true);
+            using var fixture = new Fixture(traceAndOptimize: false);
+            var root = fixture.Avatar.Source.transform;
+            var head = fixture.Avatar.Source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            Transform Bone(string name, Transform parent, Vector3 position)
+            {
+                var bone = new GameObject(name).transform;
+                bone.SetParent(parent, false); bone.localPosition = position;
+                return bone;
+            }
+            // Two parents: one that only moves what is below it, one that does nothing.
+            var holder = Bone("Ear holder", head, Vector3.up * .05f);
+            holder.localRotation = Quaternion.Euler(0, 30, 0);
+            var group = Bone("Ear group", holder, Vector3.zero);
+            var ear = Bone("Ear", group, Vector3.right * .02f);
+            fixture.Skin("Ear mesh", ear, Vector3.right * .05f);
+            fixture.Skin("Pin", Bone("Unmoved bone", head, Vector3.up * .08f), Vector3.right * .1f);
+            var bow = new AnimationClip { name = "Bow" };
+            var path = AnimationUtility.CalculateTransformPath(ear, root);
+            AnimationUtility.SetEditorCurve(bow, EditorCurveBinding.FloatCurve(path, typeof(Transform), "localEulerAnglesRaw.z"), AnimationCurve.Linear(0, 0, 1, 30));
+            AnimationUtility.SetEditorCurve(bow, EditorCurveBinding.FloatCurve(path, typeof(Transform), "m_LocalPosition.y"), AnimationCurve.Constant(0, 1, .03f));
+            AssetDatabase.CreateAsset(bow, fixture.Folder + "/Bow.anim");
+            Vrm10Instance plain = null, traced = null;
+            try
+            {
+                ExportRecoveryReport plainReport, tracedReport;
+                byte[] plainBytes, tracedBytes;
+                ExportTestHooks.FaultInjection = stage =>
+                {
+                    if (stage == ExportStage.TraceAndOptimize) throw new InvalidOperationException("Injected Trace and Optimize failure");
+                };
+                try { (plain, plainReport, plainBytes) = await ExportBytes(fixture, true, bow); }
+                finally { ExportTestHooks.FaultInjection = null; }
+                (traced, tracedReport, tracedBytes) = await ExportBytes(fixture, true, bow);
+                IgnoreWithoutGraphics((plain, plainReport), (traced, tracedReport));
+                Assert.That(Stages(tracedReport), Is.Empty, Reasons(tracedReport));
+                Assert.That(Nodes(traced), Is.SupersetOf(new[] { "Ear holder", "Ear group", "Ear" }).And.Not.Contain("Unmoved bone"));
+                var moved = Motion(tracedBytes);
+                Assert.That(moved.Select(track => track.Split(' ')[0]).Distinct(), Is.EqualTo(new[] { "Ear" }));
+                Assert.That(moved, Is.EqualTo(Motion(plainBytes)));
+            }
+            finally
+            {
+                if (plain != null) Object.DestroyImmediate(plain.gameObject);
+                if (traced != null) Object.DestroyImmediate(traced.gameObject);
+            }
+        }
+
+        // Every bone a face moves, with the property and its values over time.
+        static string[] Motion(byte[] bytes)
+        {
+            var json = GlbDocument.Read(bytes).Json;
+            var extension = (Dictionary<string, object>)((Dictionary<string, object>)json["extensions"])[ExpressionAnimationData.Extension];
+            var nodes = (List<object>)json["nodes"];
+            return ExpressionAnimationData.ReadTransforms(extension, ExpressionAnimationData.ReadDocument(extension)).SelectMany(face => face.Tracks)
+                .Select(track => ((Dictionary<string, object>)nodes[track.Node])["name"] + " " + track.Property + " " +
+                                 string.Join(" ", new[] { 0, .25, .5, 1 }.SelectMany(time => track.Curves.Select(curve => curve.Evaluate(time).ToString("F5")))))
+                .OrderBy(track => track, StringComparer.Ordinal).ToArray();
+        }
+
+        // An avatar's own Trace and Optimize may remove what is unused too. The
+        // humanoid bones no mesh is weighted to stay, so the optimizer is not
+        // left out, with and without the exporter's merge.
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task TheAvatarsOwnTraceAndOptimizeKeepsTheHumanoid(bool merge)
+        {
+            RequireInstalledTools();
+            NoGraphicsDevice.AllowErrorLogs();
+            using var fixture = new Fixture(removesUnused: true);
+            Vrm10Instance imported = null;
+            try
+            {
+                ExportRecoveryReport report;
+                (imported, report) = await Export(fixture, merge);
+                IgnoreWithoutGraphics((imported, report));
+                Assert.That(Stages(report), Is.Empty, Reasons(report));
+                var animator = imported.GetComponent<Animator>();
+                var source = fixture.Avatar.Source.GetComponent<Animator>();
+                foreach (var bone in Enumerable.Range(0, (int)HumanBodyBones.LastBone).Select(index => (HumanBodyBones)index))
+                    Assert.That(animator.GetBoneTransform(bone) != null, Is.EqualTo(source.GetBoneTransform(bone) != null), bone.ToString());
+            }
+            finally { if (imported != null) Object.DestroyImmediate(imported.gameObject); }
+        }
+
+        // Each failure leaves out one more step: first the added Trace and
+        // Optimize, then the merge, then the rest of the optimizer.
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public async Task EachFailureAfterTraceAndOptimizeLeavesOutOneMoreStep(int times)
         {
             RequireInstalledTools();
             NoGraphicsDevice.AllowErrorLogs();
@@ -339,7 +436,7 @@ namespace VRVlog.LilToonExporter.Tests
             var failures = 0;
             ExportTestHooks.ConversionFaultInjection = copy =>
             {
-                if (failures++ == 0) throw new InvalidOperationException("Injected conversion failure");
+                if (failures++ < times) throw new InvalidOperationException("Injected conversion failure");
             };
             try
             {
@@ -347,8 +444,8 @@ namespace VRVlog.LilToonExporter.Tests
                 (imported, report) = await Export(fixture, true);
                 IgnoreWithoutGraphics((imported, report));
                 Assert.That(report.Succeeded, Is.True);
-                Assert.That(Stages(report), Is.EqualTo(new ExportStage?[] { ExportStage.TraceAndOptimize }));
-                Assert.That(Renderers(imported), Is.EqualTo(new[] { "Face", "Hat", ExportMeshMerge.MergedName }));
+                Assert.That(Stages(report), Is.EqualTo(new ExportStage?[] { ExportStage.TraceAndOptimize, ExportStage.MeshMerge, ExportStage.Optimizing }.Take(times)));
+                Assert.That(Renderers(imported), Is.EqualTo(times == 1 ? new[] { "Face", "Hat", ExportMeshMerge.MergedName } : new[] { "Back", "Face", "Front", "Hat" }));
             }
             finally
             {

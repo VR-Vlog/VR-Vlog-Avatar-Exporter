@@ -36,9 +36,10 @@ namespace VRVlog.LilToonExporter
         // lilToon extension after Optimizing). End bones stay so spring tips
         // keep their length, and the MMD world compatibility stays on as it is
         // for AAO without Trace and Optimize, so the merge reads the FX as
-        // before. The activeness animations AAO would add to the FX and its
-        // removal of material properties and textures are turned off with its
-        // own skip switches of the removal. The removal also joins material
+        // before. The activeness animations AAO would add to the FX, its removal
+        // of material properties and textures, and the removal of submeshes
+        // without a material that runs whatever the switches say are turned
+        // off with AAO's own skip switches. The removal also joins material
         // slots of one renderer that hold the same material, in their order and
         // only where no animation or export route changes the slot.
         static readonly string[] TraceOn = { "removeUnusedObjects", "preserveEndBone", "mmdWorldCompatibility" };
@@ -46,8 +47,12 @@ namespace VRVlog.LilToonExporter
         {
             "debugOptions.noActivenessAnimation", "debugOptions.skipRemoveMaterialUnusedProperties",
         };
-        // Only in the versions whose removal also clears unused textures (1.9).
-        const string TraceTextureSkip = "debugOptions.skipRemoveMaterialUnusedTextures";
+        // Only in some versions: the removal of unused textures and of
+        // submeshes without a material.
+        static readonly string[] TraceSkipsOfSomeVersions =
+        {
+            "debugOptions.skipRemoveMaterialUnusedTextures", "debugOptions.skipRemoveUnusedSubMesh",
+        };
 
         static bool AddTrace(GameObject avatar)
         {
@@ -64,8 +69,11 @@ namespace VRVlog.LilToonExporter
                 if (value == null || value.propertyType != SerializedPropertyType.Boolean) { found = false; break; }
                 value.boolValue = true;
             }
-            var textures = data.FindProperty(TraceTextureSkip);
-            if (textures != null) textures.boolValue = true;
+            foreach (var name in TraceSkipsOfSomeVersions)
+            {
+                var value = data.FindProperty(name);
+                if (value != null) value.boolValue = true;
+            }
             if (!found)
             {
                 UnityEngine.Object.DestroyImmediate(trace);
