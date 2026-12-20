@@ -159,17 +159,18 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         [Test]
-        public void AnAvatarWithNothingSavedStartsAtStandard()
+        public void AnAvatarWithNothingSavedStartsAtMax()
         {
             using var fixture = new SavedAvatar();
-            Assert.That(new ExportSettings().Lightweight, Is.EqualTo(LightweightLevel.Standard));
-            Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Standard));
+            Assert.That(LightweightLevels.Default, Is.EqualTo(LightweightLevel.Max));
+            Assert.That(new ExportSettings().Lightweight, Is.EqualTo(LightweightLevel.Max));
+            Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Max));
         }
 
         // A level other than the default is written with the two switches older versions read,
         // so going back to an older version keeps the same choice.
         [TestCase((int)LightweightLevel.None, false, false)]
-        [TestCase((int)LightweightLevel.Max, true, true)]
+        [TestCase((int)LightweightLevel.Standard, true, false)]
         // The level is an int: the enum is internal and NUnit runs public methods.
         public void AnotherLevelIsWrittenAndComesBack(int value, bool lighten, bool merge)
         {
@@ -186,22 +187,27 @@ namespace VRVlog.LilToonExporter.Tests
             ExportSettingsStore.SaveTransferName(fixture.Avatar, "Avatar");
             Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(level), "Saving the name keeps the choice.");
             ExportSettingsStore.Save(fixture.Avatar, new ExportSettings());
-            Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Standard), "Going back to 標準 applies.");
+            Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Max), "Going back to the default applies.");
         }
 
         // Files written by earlier versions hold the two switches and no level:
         // the level is read from them once, and a later save writes the level.
         // A level the version does not know is read from the switches too.
         // A missing switch is read as nobody chose: 1.15 and earlier saved
-        // only 自動で軽量化する, and those avatars start at 標準, the default.
+        // only 自動で軽量化する. 標準 was the default until it became 最大, and
+        // an entry saved before that held 標準 whenever anything else was
+        // saved, so 標準 without LightweightDefaultMax is read as the default.
         [TestCase(",\"AutoLightweight\":false", (int)LightweightLevel.None)]
         [TestCase(",\"AutoLightweight\":false,\"MergeMeshes\":true", (int)LightweightLevel.None)]
-        [TestCase(",\"AutoLightweight\":true,\"MergeMeshes\":false", (int)LightweightLevel.Standard)]
-        [TestCase(",\"MergeMeshes\":false", (int)LightweightLevel.Standard)]
-        [TestCase(",\"AutoLightweight\":true", (int)LightweightLevel.Standard)]
+        [TestCase(",\"AutoLightweight\":true,\"MergeMeshes\":false", (int)LightweightLevel.Max)]
+        [TestCase(",\"MergeMeshes\":false", (int)LightweightLevel.Max)]
+        [TestCase(",\"AutoLightweight\":true", (int)LightweightLevel.Max)]
         [TestCase(",\"AutoLightweight\":true,\"MergeMeshes\":true", (int)LightweightLevel.Max)]
-        [TestCase("", (int)LightweightLevel.Standard)]
-        [TestCase(",\"Lightweight\":1,\"AutoLightweight\":true,\"MergeMeshes\":true", (int)LightweightLevel.Standard)]
+        [TestCase("", (int)LightweightLevel.Max)]
+        [TestCase(",\"Lightweight\":1,\"AutoLightweight\":true,\"MergeMeshes\":true", (int)LightweightLevel.Max)]
+        [TestCase(",\"Lightweight\":1,\"AutoLightweight\":true,\"MergeMeshes\":false", (int)LightweightLevel.Max)]
+        [TestCase(",\"Lightweight\":1,\"LightweightDefaultMax\":1,\"AutoLightweight\":true,\"MergeMeshes\":false", (int)LightweightLevel.Standard)]
+        [TestCase(",\"Lightweight\":0,\"AutoLightweight\":false,\"MergeMeshes\":false", (int)LightweightLevel.None)]
         [TestCase(",\"Lightweight\":7,\"AutoLightweight\":false", (int)LightweightLevel.None)]
         public void AnEntryFromAnEarlierVersionIsRead(string field, int value)
         {
@@ -212,6 +218,12 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(expected));
             ExportSettingsStore.SaveTransferName(fixture.Avatar, "Renamed");
             Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(expected), "Saving again does not change it.");
+            // 標準 chosen from now on stays, whatever else is saved after it.
+            var settings = ExportSettingsStore.Load(fixture.Avatar);
+            settings.Lightweight = LightweightLevel.Standard;
+            ExportSettingsStore.Save(fixture.Avatar, settings);
+            ExportSettingsStore.SaveTransferName(fixture.Avatar, "Again");
+            Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Standard));
         }
 
         [Test]
