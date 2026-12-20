@@ -8,8 +8,10 @@ namespace VRVlog.LilToonExporter
 {
     // 自動で軽量化する, on the finished VRM: leaves out the vertex colours
     // (COLOR_0) of a mesh none of whose materials reads them, writes float
-    // bone weights (WEIGHTS_0) as normalized unsigned shorts, and writes
-    // 32-bit draw and morph (sparse) indices that fit as unsigned shorts. What the app
+    // bone weights (WEIGHTS_0) as normalized unsigned shorts, joint numbers
+    // (JOINTS_0) that fit as bytes, and 32-bit draw and morph (sparse) indices
+    // that fit as unsigned shorts, and leaves out the bytes of a morph target
+    // attribute that moves nothing. What the app
     // draws does not change. The accessors and bufferViews nothing uses any
     // more go with UnusedMorphTargets.RemoveAccessors. A file this class
     // cannot fully account for is returned unchanged.
@@ -20,7 +22,7 @@ namespace VRVlog.LilToonExporter
         internal const string UnknownExtensionWarning = "Kept the vertex data because the file has extensions this step has not checked: {0}";
         internal const string StorageWarning = "Kept the vertex data because the file's binary data is not one GLB chunk this step can pack again";
 
-        const long Float = 5126, UnsignedShort = 5123, UnsignedInt = 5125;
+        const long Float = 5126, UnsignedByte = 5121, UnsignedShort = 5123, UnsignedInt = 5125;
 
         // The extensions UnusedMorphTargets checked, and the lilToon ones: the
         // full one points to bufferViews (moved like any other) and to meshes
@@ -60,7 +62,9 @@ namespace VRVlog.LilToonExporter
                 return bytes;
             }
             var removed = RemoveColors(json, meshes, menuMaterials, menuValues);
-            var replacedViews = PackWeights(glb);
+            var replacedViews = PackAttribute(glb, "WEIGHTS_0", Quantize, UnsignedShort, normalized: true);
+            replacedViews.UnionWith(PackAttribute(glb, "JOINTS_0", NarrowJoints, UnsignedByte, normalized: false));
+            replacedViews.UnionWith(ShareZeroMorphs(glb, removed));
             replacedViews.UnionWith(PackIndices(glb));
             replacedViews.UnionWith(PackSparseIndices(glb));
             if (removed.Count == 0 && replacedViews.Count == 0) return bytes;
@@ -218,37 +222,39 @@ namespace VRVlog.LilToonExporter
             return components != null && components.Count > 0 && Number(components[0]) is double number ? number : double.NaN;
         }
 
-        // Rewrites each float VEC4 accessor that only WEIGHTS_0 uses, and
-        // whose bufferView only it uses, into a new bufferView of normalized
-        // unsigned shorts. Returns the bufferViews it no longer uses.
-        static HashSet<int> PackWeights(GlbDocument glb)
+        // Rewrites each accessor that only the named vertex attribute uses,
+        // and whose bufferView only it uses, into a new bufferView of
+        // componentType with the bytes convert returns (null: left as is).
+        // Returns the bufferViews it no longer uses.
+        static HashSet<int> PackAttribute(GlbDocument glb, string name, Func<Dictionary<string, object>, Dictionary<string, object>, byte[], byte[]> convert,
+            long componentType, bool normalized)
         {
             var json = glb.Json;
             var accessors = List(json, "accessors");
             var views = List(json, "bufferViews");
             var replaced = new HashSet<int>();
             if (accessors == null || views == null) return replaced;
-            // An accessor counts only when every reference to it is a WEIGHTS_0.
-            var weightUses = new Dictionary<int, int>();
+            // An accessor counts only when every reference to it is this attribute.
+            var attributeUses = new Dictionary<int, int>();
             foreach (var mesh in Objects(List(json, "meshes")))
                 foreach (var primitive in Objects(List(mesh, "primitives")))
-                    if (Object(primitive, "attributes") is Dictionary<string, object> attributes && attributes.TryGetValue("WEIGHTS_0", out var raw))
-                        Count(weightUses, (int)Index(raw));
+                    if (Object(primitive, "attributes") is Dictionary<string, object> attributes && attributes.TryGetValue(name, out var raw))
+                        Count(attributeUses, (int)Index(raw));
             var uses = new Dictionary<int, int>();
             UnusedMorphTargets.ForEachAccessorReference(json, (owner, key) => Count(uses, (int)Index(owner[key])));
             var viewUses = new Dictionary<int, int>();
             UnusedMorphTargets.ForEachViewReference(json, (owner, key) => Count(viewUses, (int)Index(owner[key])));
             var payloads = new List<(Dictionary<string, object> Accessor, int View, int Data)>();
-            // Weights the export already shares between meshes keep sharing
+            // Values the export already shares between meshes keep sharing
             // their bytes, so the file never grows.
             var unique = new List<byte[]>();
             var seen = new Dictionary<byte[], int>(new SameBytes());
-            foreach (var pair in weightUses.OrderBy(pair => pair.Key))
+            foreach (var pair in attributeUses.OrderBy(pair => pair.Key))
             {
                 var index = pair.Key;
                 if (index >= accessors.Count || uses[index] != pair.Value || !(accessors[index] is Dictionary<string, object> accessor)) continue;
                 if (!(accessor.TryGetValue("bufferView", out var rawView) && Index(rawView) is int view) || view >= views.Count || viewUses[view] != 1) continue;
-                var data = Quantize(accessor, (Dictionary<string, object>)views[view], glb.Binary);
+                var data = convert(accessor, (Dictionary<string, object>)views[view], glb.Binary);
                 if (data == null) continue;
                 if (!seen.TryGetValue(data, out var at))
                 {
@@ -269,8 +275,8 @@ namespace VRVlog.LilToonExporter
                 views.Add(added);
                 accessor["bufferView"] = (long)(views.Count - 1);
                 if (accessor.ContainsKey("byteOffset")) accessor["byteOffset"] = 0L;
-                accessor["componentType"] = UnsignedShort;
-                accessor["normalized"] = true;
+                accessor["componentType"] = componentType;
+                if (normalized) accessor["normalized"] = true;
                 replaced.Add(view);
             }
             return replaced;
@@ -441,6 +447,103 @@ namespace VRVlog.LilToonExporter
                 }
             }
             return result;
+        }
+
+        // The joint numbers as bytes, or null when the accessor is not a plain
+        // unsigned short VEC4 one or a number is above 255.
+        internal static byte[] NarrowJoints(Dictionary<string, object> accessor, Dictionary<string, object> view, byte[] binary)
+        {
+            if (!(accessor.TryGetValue("componentType", out var type) && Number(type) == UnsignedShort) ||
+                !(accessor.TryGetValue("type", out var shape) && shape as string == "VEC4")) return null;
+            if (accessor.ContainsKey("sparse") || accessor.ContainsKey("min") || accessor.ContainsKey("max")) return null;
+            if (accessor.TryGetValue("normalized", out var normalized) && !(normalized is bool flag && !flag)) return null;
+            if (!(accessor.TryGetValue("count", out var rawCount) && Index(rawCount) is int count) || count == 0) return null;
+            var stride = view.TryGetValue("byteStride", out var rawStride) ? Index(rawStride) ?? 0 : 8;
+            var offset = accessor.TryGetValue("byteOffset", out var rawOffset) ? Index(rawOffset) ?? -1 : 0;
+            if (stride < 8 || offset < 0 || offset + (long)stride * (count - 1) + 8 > Index(view["byteLength"])) return null;
+            var start = Offset(view) + offset;
+            var result = new byte[checked(count * 4)];
+            for (var v = 0; v < count; v++)
+                for (var c = 0; c < 4; c++)
+                {
+                    var at = start + v * stride + c * 2;
+                    if (binary[at + 1] != 0) return null;
+                    result[v * 4 + c] = binary[at];
+                }
+            return result;
+        }
+
+        // The morph target attributes that are zero at every vertex (a shape
+        // that moves no vertex of its mesh, or does not turn its normals) all
+        // read one run of zeros, as long as the longest of them. The ones that
+        // are alike share one accessor; the others go to removed. The targets,
+        // their order, names and counts stay. An accessor without a bufferView
+        // reads as zeros too, but some readers refuse the whole file for it.
+        // Returns the bufferViews they no longer use.
+        static HashSet<int> ShareZeroMorphs(GlbDocument glb, HashSet<int> removed)
+        {
+            var json = glb.Json;
+            var accessors = List(json, "accessors");
+            var views = List(json, "bufferViews");
+            var replaced = new HashSet<int>();
+            if (accessors == null || views == null) return replaced;
+            var targets = Objects(List(json, "meshes")).SelectMany(mesh => Objects(List(mesh, "primitives")))
+                .SelectMany(primitive => Objects(List(primitive, "targets"))).ToList();
+            var morphUses = new Dictionary<int, int>();
+            foreach (var target in targets)
+                foreach (var raw in target.Values) Count(morphUses, (int)Index(raw));
+            var uses = new Dictionary<int, int>();
+            UnusedMorphTargets.ForEachAccessorReference(json, (owner, key) => Count(uses, (int)Index(owner[key])));
+            var zeros = new List<(int Index, Dictionary<string, object> Accessor)>();
+            foreach (var pair in morphUses.OrderBy(pair => pair.Key))
+            {
+                var index = pair.Key;
+                if (index >= accessors.Count || uses[index] != pair.Value || !(accessors[index] is Dictionary<string, object> accessor)) continue;
+                if (!(accessor.TryGetValue("bufferView", out var rawView) && Index(rawView) is int view) || view >= views.Count) continue;
+                if (!AllZero(accessor, (Dictionary<string, object>)views[view], glb.Binary)) continue;
+                replaced.Add(view);
+                zeros.Add((index, accessor));
+            }
+            if (zeros.Count == 0) return replaced;
+            var run = new byte[checked(zeros.Max(zero => (int)Index(zero.Accessor["count"])) * 12)];
+            // glTF asks for a byteStride where accessors share a bufferView.
+            views.Add(new Dictionary<string, object>
+            {
+                { "buffer", 0L }, { "byteOffset", (long)glb.AppendBinaryBatch(new[] { run })[0] }, { "byteLength", (long)run.Length }, { "byteStride", 12L }
+            });
+            var first = new Dictionary<string, int>(StringComparer.Ordinal);
+            var shared = new Dictionary<int, int>();
+            foreach (var (index, accessor) in zeros)
+            {
+                accessor["bufferView"] = (long)(views.Count - 1);
+                accessor.Remove("byteOffset");
+                var alike = JsonDom.Serialize(accessor);
+                if (!first.TryGetValue(alike, out var kept)) { first.Add(alike, index); continue; }
+                shared[index] = kept;
+                removed.Add(index);
+            }
+            foreach (var target in targets)
+                foreach (var key in target.Keys.ToList())
+                    if (shared.TryGetValue((int)Index(target[key]), out var kept)) target[key] = (long)kept;
+            return replaced;
+        }
+
+        // Whether a plain float VEC3 accessor holds nothing but zeros. Minus
+        // zero counts: the axis the export turns around writes it, and adding
+        // it to a vertex moves nothing either.
+        static bool AllZero(Dictionary<string, object> accessor, Dictionary<string, object> view, byte[] binary)
+        {
+            if (!(accessor.TryGetValue("componentType", out var type) && Number(type) == Float) ||
+                !(accessor.TryGetValue("type", out var shape) && shape as string == "VEC3") || accessor.ContainsKey("sparse")) return false;
+            if (!(accessor.TryGetValue("count", out var rawCount) && Index(rawCount) is int count) || count == 0) return false;
+            var stride = view.TryGetValue("byteStride", out var rawStride) ? Index(rawStride) ?? 0 : 12;
+            var offset = accessor.TryGetValue("byteOffset", out var rawOffset) ? Index(rawOffset) ?? -1 : 0;
+            if (stride < 12 || offset < 0 || offset + (long)stride * (count - 1) + 12 > Index(view["byteLength"])) return false;
+            var start = Offset(view) + offset;
+            for (var v = 0; v < count; v++)
+                for (var c = 0; c < 3; c++)
+                    if (BitConverter.ToSingle(binary, start + v * stride + c * 4) != 0) return false;
+            return true;
         }
 
         sealed class SameBytes : IEqualityComparer<byte[]>
