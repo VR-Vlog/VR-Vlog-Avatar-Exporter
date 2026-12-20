@@ -35,7 +35,7 @@ namespace VRVlog.LilToonExporter.Tests
             NoGraphicsDevice.AllowErrorLogs();
             using var fixture = new AppTransferQuickExportTests.SavedFixture();
             ExportSettingsStore.Save(fixture.Source, new ExportSettings { Gaze = new GazeRangeOptions { Up = 25 } });
-            Assert.That(LightweightChoice.Saved(fixture.Source), Is.EqualTo(LightweightLevel.Standard));
+            Assert.That(LightweightChoice.Saved(fixture.Source), Is.EqualTo(LightweightLevel.Max));
             foreach (var level in new[] { LightweightLevel.None, LightweightLevel.Max, LightweightLevel.Standard })
             {
                 LightweightChoice.Choose(fixture.Source, level);
@@ -58,7 +58,7 @@ namespace VRVlog.LilToonExporter.Tests
             LightweightChoice.Choose(null, LightweightLevel.Max);
             Assert.That(ExportSettingsStore.Revision, Is.EqualTo(revision));
             Assert.That(LightweightChoice.Saved(fixture.Source), Is.EqualTo(LightweightLevel.None));
-            Assert.That(LightweightChoice.Saved(null), Is.EqualTo(LightweightLevel.Standard));
+            Assert.That(LightweightChoice.Saved(null), Is.EqualTo(LightweightLevel.Max));
         }
 
         // The quick transfer reads the level again after a save from either screen.
@@ -73,7 +73,7 @@ namespace VRVlog.LilToonExporter.Tests
             foreach (var level in new[] { LightweightLevel.Standard, LightweightLevel.None, LightweightLevel.Max })
             {
                 ExportSettingsStore.Save(fixture.Source, new ExportSettings { Lightweight = level });
-                Assert.That(transfer.LightweightNote(fixture.Source), Is.EqualTo(ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, false))));
+                Assert.That(transfer.LightweightNote(fixture.Source), Is.EqualTo(ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, ExportMeshMerge.Available))));
             }
         }
 

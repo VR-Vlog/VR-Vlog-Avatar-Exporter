@@ -122,9 +122,12 @@ namespace VRVlog.LilToonExporter.Tests
             nameof(ExportStage.AvatarAnimator), nameof(ExportStage.AvatarConstraints), nameof(ExportStage.AvatarPhysBones),
             nameof(ExportStage.AvatarEffects), nameof(ExportStage.AvatarContacts),
         };
-        static IEnumerable<string> StagesThatStopAStrictExport => Stages.Where(name => !OptionalStages.Contains(name));
+        // The mesh merge of 最大, the default, is not asked for by the avatar
+        // either: without it the file is the one 標準 writes.
+        static readonly string[] StagesAStrictExportLeavesOut = OptionalStages.Append(nameof(ExportStage.MeshMerge)).ToArray();
+        static IEnumerable<string> StagesThatStopAStrictExport => Stages.Where(name => !StagesAStrictExportLeavesOut.Contains(name));
 
-        [TestCaseSource(nameof(OptionalStages))]
+        [TestCaseSource(nameof(StagesAStrictExportLeavesOut))]
         public void AStrictExportLeavesOutAStageThatOnlyAddsData(string stageName)
         {
             NoGraphicsDevice.AllowErrorLogs();

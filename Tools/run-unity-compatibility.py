@@ -932,7 +932,7 @@ BEHAVIOR_CASES = {
         'AFailingStageMatches': 1,
         'ABoardReusedForAnotherAvatarStartsFromTheSameDefaults': 1,
         'TheSavedLightweightChoiceMatches': 1,
-        'LightweightStartsAtStandardUnlessSavedOtherwise': 2,
+        'LightweightStartsAtMaxUnlessSavedOtherwise': 2,
         'ALevelChosenInTheQuickTransferIsWhatTheOpenBoardExports': 2,
         'PosesOverTheAppLimitMatch': 1,
         'APrefabAssetMatchesTheSameAvatarInTheSceneAndStaysUnchanged': 1,
@@ -1084,7 +1084,7 @@ INTEGRATION_CASES = {
     'InstalledAaoMeshMergeExportTests': {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
         'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
-        'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
+        'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 2,
     },
     'NdmfAnimationModeSamplingTests': {
         'ExportSurvivesAnOptimizingPassThatSamplesTheRootThroughAnimationMode': 1,

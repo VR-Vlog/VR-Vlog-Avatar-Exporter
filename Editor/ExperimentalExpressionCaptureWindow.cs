@@ -43,10 +43,10 @@ namespace VRVlog.LilToonExporter
         Vector2 pageScroll;
         Vector3 center;
         float distance = 1, yaw, zoom = 1;
-        // 軽量化: Standard for a new board and for another avatar; the avatar's saved choice applies on preparing.
+        // 軽量化: LightweightLevels.Default for a new board and for another avatar; the avatar's saved choice applies on preparing.
         // 軽量化 is the avatar's saved level, so a choice made in the quick
         // transfer while the board is open is what the board shows and exports.
-        LightweightLevel Lightweight => source != null ? SavedSettings().Lightweight : LightweightLevel.Standard;
+        LightweightLevel Lightweight => source != null ? SavedSettings().Lightweight : LightweightLevels.Default;
         // 視線の動く範囲 the export writes; the section edits it and saves it for the avatar.
         GazeRangeOptions gazeRange = new GazeRangeOptions();
         readonly GazeRangeSection gazeSection = new GazeRangeSection();

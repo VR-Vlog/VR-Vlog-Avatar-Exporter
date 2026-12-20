@@ -88,7 +88,7 @@ namespace VRVlog.LilToonExporter
         private static T SeparateOptimizing<T>(ExportStageGuard guard, Func<bool> merged, Func<T> prepare)
         {
             try { return prepare(); }
-            catch (Exception error) when (guard.ContinueOnFailure && !guard.IsOmitted(ExportStage.Optimizing) &&
+            catch (Exception error) when (guard.MayLeaveOut(merged() ? ExportStage.MeshMerge : ExportStage.Optimizing) && !guard.IsOmitted(ExportStage.Optimizing) &&
                                           !ExportStageGuard.IsCancellation(error) && ExportStageFailure.Find(error) == null &&
                                           NdmfExportPreparation.FailedInOptimizing(error))
             {
@@ -1458,10 +1458,11 @@ namespace VRVlog.LilToonExporter
             }
             // The steps after the build passes, UniVRM's conversion among them,
             // have no stage of their own. What the optimizer or another build
-            // tool made can still make one of them fail, so a lenient export is
+            // tool made can still make one of them fail, so a lenient export (and
+            // a strict one whose meshes the export merged) is
             // written again without Optimizing, then without the build passes,
             // as when a check above fails. A failure without them is thrown.
-            catch (Exception error) when (builtStage is ExportStage failedStage && guard.ContinueOnFailure && !(error is MatcapApproximation.OverLimit) &&
+            catch (Exception error) when (builtStage is ExportStage failedStage && guard.MayLeaveOut(failedStage) && !(error is MatcapApproximation.OverLimit) &&
                                           !ExportStageGuard.IsCancellation(error) && ExportStageFailure.Find(error) == null)
             {
                 try { recoveryReport.Fail(source, error); } catch { }
