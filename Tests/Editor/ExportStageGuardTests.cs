@@ -81,10 +81,12 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // Something for the table of a stage to write: a constraint left in its
-        // pose, a PhysBone, a realtime light, a Receiver.
+        // pose, a PhysBone, a realtime light, a Receiver. Trace and Optimize is
+        // added only to a VRChat avatar, so its stage gets the descriptor.
         static void AddTableEntry(GameObject avatar, ExportStage stage)
         {
             var animator = avatar.GetComponent<Animator>();
+            if (stage == ExportStage.TraceAndOptimize) VrcAvatar.AddDescriptor(avatar);
             if (stage == ExportStage.AvatarConstraints)
             {
                 // Scale has no VRM constraint, so ConstraintExport keeps it in its pose.
@@ -122,9 +124,11 @@ namespace VRVlog.LilToonExporter.Tests
             nameof(ExportStage.AvatarAnimator), nameof(ExportStage.AvatarConstraints), nameof(ExportStage.AvatarPhysBones),
             nameof(ExportStage.AvatarEffects), nameof(ExportStage.AvatarContacts),
         };
-        // The mesh merge of 最大, the default, is not asked for by the avatar
-        // either: without it the file is the one 標準 writes.
-        static readonly string[] StagesAStrictExportLeavesOut = OptionalStages.Append(nameof(ExportStage.MeshMerge)).ToArray();
+        // The mesh merge and the Trace and Optimize of 最大, the default, are
+        // not asked for by the avatar either: without them the file is the one
+        // 標準 writes.
+        static readonly string[] StagesAStrictExportLeavesOut = OptionalStages.Append(nameof(ExportStage.MeshMerge))
+            .Append(nameof(ExportStage.TraceAndOptimize)).ToArray();
         static IEnumerable<string> StagesThatStopAStrictExport => Stages.Where(name => !StagesAStrictExportLeavesOut.Contains(name));
 
         [TestCaseSource(nameof(StagesAStrictExportLeavesOut))]
@@ -218,6 +222,7 @@ namespace VRVlog.LilToonExporter.Tests
             try
             {
                 foreach (var skin in fixture.Source.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.sharedMaterial = material;
+                AddTableEntry(fixture.Source, stage);
                 ExportTestHooks.FaultInjection = current =>
                 {
                     if (current == stage) throw new InvalidOperationException("injected " + current);

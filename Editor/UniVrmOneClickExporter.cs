@@ -85,14 +85,16 @@ namespace VRVlog.LilToonExporter
         // succeeded, leaves out only that phase: the retry keeps the outfit and
         // mesh edits. A pass that NDMF records as failed earlier is left out alone
         // by the preparation; any other build failure leaves out every build pass.
-        private static T SeparateOptimizing<T>(ExportStageGuard guard, Func<bool> merged, Func<T> prepare)
+        // stage names what the failure leaves out first: the Trace and
+        // Optimize or the merge the export added, or else Optimizing.
+        private static T SeparateOptimizing<T>(ExportStageGuard guard, Func<ExportStage> stage, Func<T> prepare)
         {
             try { return prepare(); }
-            catch (Exception error) when (guard.MayLeaveOut(merged() ? ExportStage.MeshMerge : ExportStage.Optimizing) && !guard.IsOmitted(ExportStage.Optimizing) &&
+            catch (Exception error) when (guard.MayLeaveOut(stage()) && !guard.IsOmitted(ExportStage.Optimizing) &&
                                           !ExportStageGuard.IsCancellation(error) && ExportStageFailure.Find(error) == null &&
                                           NdmfExportPreparation.FailedInOptimizing(error))
             {
-                throw new ExportStageFailure(merged() ? ExportStage.MeshMerge : ExportStage.Optimizing, error);
+                throw new ExportStageFailure(stage(), error);
             }
         }
 
@@ -693,11 +695,13 @@ namespace VRVlog.LilToonExporter
                 guard.Watch(ExportStage.GimmickDetection, () => gimmicks.Apply(null, menu, warnings));
                 // All actual baking waits for the final appearance.
                 if (exporterVersion == null) LilToonMainTextureBaker.ValidateAvatar(clone);
-                // The automatic mesh merge is an AAO component, so it needs the
-                // NDMF build even on an avatar that authored nothing for it.
-                var mergePossible = mergeMeshes && !guard.IsOmitted(ExportStage.BuildProcess) && !guard.IsOmitted(ExportStage.Optimizing)
-                    && !guard.IsOmitted(ExportStage.MeshMerge) && ExportMeshMerge.MayApply(clone);
-                var requiresPreparation = mergePossible || NdmfExportPreparation.NeedsProcessing(clone) || NdmfExportPreparation.HasVrcFuryComponent(clone);
+                // The automatic mesh merge and Trace and Optimize are AAO
+                // components, so they need the NDMF build even on an avatar
+                // that authored nothing for it.
+                var buildsOptimizer = mergeMeshes && !guard.IsOmitted(ExportStage.BuildProcess) && !guard.IsOmitted(ExportStage.Optimizing);
+                var mergePossible = buildsOptimizer && !guard.IsOmitted(ExportStage.MeshMerge) && ExportMeshMerge.MayApply(clone);
+                var tracePossible = buildsOptimizer && !guard.IsOmitted(ExportStage.TraceAndOptimize) && ExportTraceAndOptimize.MayApply(clone);
+                var requiresPreparation = mergePossible || tracePossible || NdmfExportPreparation.NeedsProcessing(clone) || NdmfExportPreparation.HasVrcFuryComponent(clone);
                 if (requiresPreparation)
                     SkinnedMeshFallbackWeights.Preserve(clone, temporaryMeshes, warnings, fixedRootJoints, guard.ContinueOnFailure);
                 var unifiedPreparation = trackingProfile == null ? new UnifiedExpressionPreparation(clone,
@@ -723,11 +727,14 @@ namespace VRVlog.LilToonExporter
                 // optimizer would have broken leaves out the build passes.
                 var optimizes = !guard.IsOmitted(ExportStage.BuildProcess) && !guard.IsOmitted(ExportStage.Optimizing);
                 var optimizerStage = optimizes ? ExportStage.Optimizing : ExportStage.BuildProcess;
-                // Set when the automatic mesh merge was added for AAO. A failure
-                // of the optimizer or of a later check then leaves out the merge
-                // first and Optimizing only if the export fails again.
+                // Set when the automatic mesh merge or Trace and Optimize was
+                // added for AAO. A failure of the optimizer or of a later check
+                // then leaves out Trace and Optimize first, the merge next and
+                // Optimizing only if the export still fails.
                 var merged = false;
-                using var preparation = guard.Watch(ExportStage.BuildProcess, () => SeparateOptimizing(guard, () => merged, () => NdmfExportPreparation.Prepare(source, clone, warnings, (copy, original) =>
+                var traced = false;
+                ExportStage AddedStage() => traced ? ExportStage.TraceAndOptimize : merged ? ExportStage.MeshMerge : ExportStage.Optimizing;
+                using var preparation = guard.Watch(ExportStage.BuildProcess, () => SeparateOptimizing(guard, AddedStage, () => NdmfExportPreparation.Prepare(source, clone, warnings, (copy, original) =>
                 {
                     recoveryReport.Track(copy, original);
                     recovery?.Track(copy, original);
@@ -953,13 +960,19 @@ namespace VRVlog.LilToonExporter
                         objectRegistry: transformed.ObjectRegistry, neutral: neutral, preservePreparedNeutral: true,
                         menuMorphs: expressions.SelectMany(expression => expression.Direct.Select(direct => (direct.Renderer, direct.Shape))
                             .Concat(expression.DirectPoints.Values)),
-                        keptMorphs: capturedVisemes?.Morphs(clone), optimizes: optimizes, animatorMorphs: animatorMorphs));
+                        keptMorphs: capturedVisemes?.Morphs(clone), optimizes: optimizes, animatorMorphs: animatorMorphs,
+                        movedObjects: expressions.Concat(presetExpressions).SelectMany(expression => expression.Transforms)
+                            .Select(track => track.Target as GameObject)
+                            .Concat(objectToggles?.MovedTargets ?? Enumerable.Empty<GameObject>())));
                     if (mergeMeshes && optimizes && optimizerBindings != null)
+                    {
                         merged = guard.Step(ExportStage.MeshMerge, () => ExportMeshMerge.Apply(clone, optimizerBindings.RoutedRenderers), () => false);
+                        traced = guard.Step(ExportStage.TraceAndOptimize, () => ExportTraceAndOptimize.Apply(clone), () => false);
+                    }
                 }, skipProcessing: guard.IsOmitted(ExportStage.BuildProcess), tolerateLostMorphs: guard.ContinueOnFailure,
                     stopBeforeOptimizing: guard.IsOmitted(ExportStage.Optimizing), tolerateFailedPasses: guard.ContinueOnFailure,
-                    processAnyway: mergePossible)));
-                if (merged) optimizerStage = ExportStage.MeshMerge;
+                    processAnyway: mergePossible || tracePossible)));
+                if (merged || traced) optimizerStage = AddedStage();
                 if (requiresPreparation && !guard.IsOmitted(ExportStage.BuildProcess)) builtStage = optimizerStage;
                 // AAO can remove the root Animator (generic platform) or
                 // required humanoid bones; UniVRM would then save silently.
