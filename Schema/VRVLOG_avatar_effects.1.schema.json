@@ -363,12 +363,12 @@
       ],
       "properties": {
         "texture": {
-          "description": "Index into the extension's images: the material's main texture (_MainTex or _BaseMap). Absent when it has none, or when it could not be read (counted as effectTexture).",
+          "description": "Index into the extension's images: the material's main texture (the property its shader marks as main, else _MainTex, _BaseMap or another common main texture name). Absent when it has none, or when it could not be read (counted as effectTexture). A material whose shader is missing from the project is read from its saved values.",
           "type": "integer",
           "minimum": 0
         },
         "color": {
-          "description": "Tint [r, g, b, a] as the material stores it: _TintColor doubled for the legacy Particles shaders, else _Color or _BaseColor, else white.",
+          "description": "Tint [r, g, b, a] as the material stores it: _TintColor doubled for the legacy Particles shaders, else _Color, _BaseColor or the color its shader marks as main, else white.",
           "type": "array",
           "minItems": 4,
           "maxItems": 4,
@@ -377,6 +377,7 @@
           }
         },
         "blend": {
+          "description": "additive when the material adds to what is behind it, alpha when it blends or clips by its alpha (a cutout is drawn blended by the same alpha; a multiplying material is approximated as alpha), else opaque.",
           "enum": [
             "alpha",
             "additive",
