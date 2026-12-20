@@ -216,7 +216,7 @@ namespace VRVlog.LilToonExporter
             // lilToon 2.3.4 RenderingMode: 0 Opaque, 1 Cutout, 2 Transparent,
             // 3 Refraction, 4 RefractionBlur, 5 Fur, 6 FurCutout, 7 FurTwoPass, 8 Gem.
             var declared = values.Float("_TransparentMode", 0);
-            var mode = declared == 1 || declared == 6 ? Mode.Cutout : declared == 0 ? Mode.Opaque : Mode.Transparent;
+            var mode = LilToonMode(declared);
             var coerced = declared != 0 && declared != 1 && declared != 2;
             var outline = source.shader != null && source.shader.name.IndexOf("Outline", StringComparison.OrdinalIgnoreCase) >= 0;
             var material = New(source, mode, outline);
@@ -255,8 +255,8 @@ namespace VRVlog.LilToonExporter
             name.IndexOf("ZWrite", StringComparison.Ordinal) >= 0 || name.IndexOf("ZTest", StringComparison.Ordinal) >= 0 ||
             name.IndexOf("AlphaToMask", StringComparison.Ordinal) >= 0;
 
-        static readonly string[] MainTextures = { "_MainTex", "_BaseMap", "_BaseColorMap", "_MainTexture", "_Albedo", "_AlbedoMap", "_Diffuse", "_DiffuseMap", "_BaseTex", "_BaseTexture" };
-        static readonly string[] MainColors = { "_BaseColor", "_Color", "_MainColor", "_TintColor" };
+        internal static readonly string[] MainTextures = { "_MainTex", "_BaseMap", "_BaseColorMap", "_MainTexture", "_Albedo", "_AlbedoMap", "_Diffuse", "_DiffuseMap", "_BaseTex", "_BaseTexture" };
+        internal static readonly string[] MainColors = { "_BaseColor", "_Color", "_MainColor", "_TintColor" };
         // _Clipping_Level is not a cutoff: UTS adds it to the mask (see UtsAlpha).
         static readonly string[] Cutoffs = { "_Cutoff", "_AlphaCutoff", "_AlphaClipThreshold", "_Cutout", "_CutoutCutoutAdjust", "_CutoutThreshold", "_MaskClipValue" };
         static readonly string[] NormalTextures = { "_BumpMap", "_NormalMap", "_NormalTex" };
@@ -330,6 +330,17 @@ namespace VRVlog.LilToonExporter
             if (source.shader != null && source.shader.name.IndexOf("Unlit", StringComparison.OrdinalIgnoreCase) >= 0) Set(material, "_AsUnlit", 1);
             if (Multiplies(source, values)) ApplyMultiply(material);
             return material;
+        }
+
+        static Mode LilToonMode(float declared) => declared == 1 || declared == 6 ? Mode.Cutout : declared == 0 ? Mode.Opaque : Mode.Transparent;
+
+        // How a material treats its alpha, as the substitute reads it: lilToon
+        // and its derived builds by their rendering mode, the others by
+        // GenericMode. A missing shader is read from its saved values.
+        internal static Mode RenderMode(Material source, SourceValues values)
+        {
+            if (values.TryFloat("_lilToonVersion", out _) && values.TryFloat("_TransparentMode", out var declared)) return LilToonMode(declared);
+            return GenericMode(source, values);
         }
 
         static Mode GenericMode(Material source, SourceValues values)

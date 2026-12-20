@@ -475,6 +475,40 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(AvatarEffectsExport.Blend(unlit), Is.EqualTo("alpha"));
         }
 
+        [TestCase("Standard")]
+        [TestCase("Particles/Standard Unlit")]
+        public void ACutoutBlendsByItsAlpha(string shader)
+        {
+            // A cutout does not blend (_DstBlend Zero) but draws only where its
+            // alpha passes; written as opaque, each particle became a square.
+            var cutout = Material(shader, Color.white);
+            cutout.SetFloat("_Mode", 1);
+            cutout.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            Assert.That(AvatarEffectsExport.Blend(cutout), Is.EqualTo("alpha"));
+            cutout.SetFloat("_Mode", 0);
+            Assert.That(AvatarEffectsExport.Blend(cutout), Is.EqualTo("opaque"));
+        }
+
+        [Test]
+        public void AMaterialWhoseShaderIsMissingIsReadFromItsSavedValues()
+        {
+            var root = Root();
+            var source = Material("Particles/Standard Unlit", new Color(1, .5f, 0, 1));
+            source.SetFloat("_Mode", 2);
+            source.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            source.mainTexture = Texture();
+            source.shader = Shader.Find("Hidden/InternalErrorShader");
+            Assume.That(source.shader, Is.Not.Null);
+            Assume.That(source.HasProperty("_Color"), Is.False);
+            Renderer(System(root.transform, "Missing", 10)).sharedMaterial = source;
+
+            var extension = Resolve(root, _ => 0);
+            var material = ((List<object>)extension["materials"]).Cast<Dictionary<string, object>>().Single();
+            AssertNumbers(material["color"], 1, .5, 0, 1);
+            Assert.That(material["blend"], Is.EqualTo("alpha"));
+            Assert.That(material["texture"], Is.EqualTo(0));
+        }
+
         [Test]
         public void InjectChecksTheIndicesAndPlacesTheExtension()
         {
