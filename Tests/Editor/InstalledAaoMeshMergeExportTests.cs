@@ -423,18 +423,20 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // Each failure leaves out one more step: first the added Trace and
-        // Optimize, then the merge, then the rest of the optimizer. A
-        // strict export (保存) leaves out the two the export added.
-        [TestCase(1, true)]
-        [TestCase(2, true)]
-        [TestCase(3, true)]
-        [TestCase(1, false)]
-        [TestCase(2, false)]
-        public async Task EachFailureAfterTraceAndOptimizeLeavesOutOneMoreStep(int times, bool lenient)
+        // Optimize, then the merge. After that nothing of AAO runs on an avatar
+        // that authored nothing for it; on one with its own Trace and Optimize
+        // the rest of the optimizer goes next. A strict export (保存) leaves out
+        // the two the export added.
+        [TestCase(false, 1, true)]
+        [TestCase(false, 2, true)]
+        [TestCase(true, 2, true)]
+        [TestCase(false, 1, false)]
+        [TestCase(false, 2, false)]
+        public async Task EachFailureLeavesOutOneMoreStep(bool own, int times, bool lenient)
         {
             RequireInstalledTools();
             NoGraphicsDevice.AllowErrorLogs();
-            using var fixture = new Fixture(traceAndOptimize: false);
+            using var fixture = new Fixture(traceAndOptimize: own);
             // A strict export converts only lilToon materials.
             foreach (var skin in fixture.Avatar.Source.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.sharedMaterial.shader = Shader.Find("lilToon");
             Vrm10Instance imported = null;
@@ -449,7 +451,8 @@ namespace VRVlog.LilToonExporter.Tests
                 (imported, report) = await Export(fixture, true, lenient);
                 IgnoreWithoutGraphics((imported, report));
                 Assert.That(report.Succeeded, Is.True);
-                Assert.That(Stages(report), Is.EqualTo(new ExportStage?[] { ExportStage.TraceAndOptimize, ExportStage.MeshMerge, ExportStage.Optimizing }.Take(times)));
+                var steps = own ? new ExportStage?[] { ExportStage.MeshMerge, ExportStage.Optimizing } : new ExportStage?[] { ExportStage.TraceAndOptimize, ExportStage.MeshMerge };
+                Assert.That(Stages(report), Is.EqualTo(steps.Take(times)));
                 Assert.That(Renderers(imported), Is.EqualTo(times == 1 ? new[] { "Face", "Hat", ExportMeshMerge.MergedName } : new[] { "Back", "Face", "Front", "Hat" }));
             }
             finally

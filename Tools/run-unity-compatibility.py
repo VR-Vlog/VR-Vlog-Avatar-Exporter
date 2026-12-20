@@ -1089,7 +1089,7 @@ INTEGRATION_CASES = {
         'TraceAndOptimizeRemovesOnlyWhatNothingUses': 1,
         'AFaceOutsideTheFxKeepsTheBonesItMoves': 1,
         'TheAvatarsOwnTraceAndOptimizeKeepsTheHumanoid': 2,
-        'EachFailureAfterTraceAndOptimizeLeavesOutOneMoreStep': 5,
+        'EachFailureLeavesOutOneMoreStep': 5,
         'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 2,
     },
     'NdmfAnimationModeSamplingTests': {

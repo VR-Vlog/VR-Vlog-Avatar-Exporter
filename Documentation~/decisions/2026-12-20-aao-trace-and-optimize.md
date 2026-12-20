@@ -76,6 +76,8 @@ VR Vlog の表情ボードには、FX に入っていないクリップも表情
 - Descriptor の無いアバターにも足し、ルートの Animator も守る: 汎用プラットフォームで AAO が消す物を Exporter が決めることになり、AAO の版ごとの違いを追うことになる。今は書き出しを止めて知らせる動き（`PhysBoneSpringExportTests`）を変えない。
 - AAO の依存を 1.9 以上に上げて、Descriptor の無いアバターでも結合する: 依存の範囲は `2026-12-02-aao-dependency.md` で決めたもので、この変更の範囲を越える。
 
+- AAO のメッシュの自動結合（`mergeSkinnedMesh`）も足す: 検証用のアバター 11 体で、Exporter の結合より描画の単位が減ったのは 1 体の 1 つだけだった（28→27）。増える危険に見合わない。
+
 ## 確認
 
 Unity 2022.3.22f1・AAO 1.9.25・NDMF 1.15.1・Modular Avatar 1.19.5・VRChat SDK 3.10.6・lilToon 2.3.4 の検証用のプロジェクトで確かめた。
@@ -83,10 +85,12 @@ Unity 2022.3.22f1・AAO 1.9.25・NDMF 1.15.1・Modular Avatar 1.19.5・VRChat SD
 - `InstalledAaoMeshMergeExportTests.TraceAndOptimizeRemovesOnlyWhatNothingUses`: Trace and Optimize の無い VRChat アバター（腕と脚にはウェイトが無い）を最大で書き出し、Trace and Optimize だけを外した書き出しと比べる。動かないボーンだけが親にまとめられてファイルから消え（ウェイトの無い空のボーンは、以前から Exporter が自分で消している）、ヒューマノイドのボーン・レンダラー・頂点・シェイプの名前・マテリアル・テクスチャ・瞬きの動き・FX の対象の数は同じ。元のアバターには何も足されない。
 - `InstalledAaoMeshMergeExportTests.AFaceOutsideTheFxKeepsTheBonesItMoves`: FX に無いクリップの表情が動かす耳のボーンとその親が残り、動きの値が Trace and Optimize を外した書き出しと同じ。
 - `InstalledAaoMeshMergeExportTests.TheAvatarsOwnTraceAndOptimizeKeepsTheHumanoid`: 使われない物の削除をオンにした Trace and Optimize を自分で持つアバターで、結合の有無に関わらず、ヒューマノイドのボーンが残り AAO の処理が外れない。
-- `InstalledAaoMeshMergeExportTests.EachFailureAfterTraceAndOptimizeLeavesOutOneMoreStep`: 変換で 1・2・3 回失敗させると、Trace and Optimize、結合、Optimizing の順に 1 つずつ外れる。
+- `InstalledAaoMeshMergeExportTests.EachFailureLeavesOutOneMoreStep`: 変換で 1・2 回失敗させると、Trace and Optimize、結合の順に 1 つずつ外れる（保存と同じ厳しい設定でも）。自分で Trace and Optimize を持つアバターでは、結合、Optimizing の順に外れる。
 - `InstalledAaoMeshMergeExportTests.AnAvatarWithoutAaoComponentsIsMergedToo`: 以前の結合の確認に、Trace and Optimize が足されても何も外れないことが加わった（変更前のコードでは、腕と脚のボーンが消えて Trace and Optimize が外れる）。
 - `ExportMeshMergeTests.TraceAndOptimizeIsAddedOnlyToAVrchatAvatarWithoutItsOwn`・`TheAddedTraceAndOptimizeOnlyRemovesUnusedObjectsAndBones`: 足す条件と、オンのスイッチが上の 3 つとスキップ 4 つだけであり、知らないスキップが無いこと。
 - `ExportStageGuardTests` の段階ごとのテストに `TraceAndOptimize` が加わる。Trace and Optimize は Descriptor のあるアバターにだけ足すので、このテストのアバターにはこの段階でだけ Descriptor を付ける。
+
+- 検証用のアバター 11 体を、軽量化「最大」の変更前と変更後で書き出して比べた。ジョイントは合計 5,788 から 2,029 に減り（1 体は、これまで AAO が走っておらず 4,125 から 501）、ノードも 10 体で減った。頂点・三角形・マテリアル・シェイプの数は同じ。アプリと同じ読み込み・シェーダー・ライトで描いた画の、標準との差は、変更前と同じ範囲（髪の輪郭線の一部の濃さだけ）だった。
 
 ## 影響
 

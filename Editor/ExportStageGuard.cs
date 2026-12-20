@@ -103,8 +103,8 @@ namespace VRVlog.LilToonExporter
 
         // The Trace and Optimize and the mesh merge of 最大, the default:
         // nothing on the avatar asks for them, and without them the file is the
-        // one 標準 writes. A failure there
-        // must not stop a strict export (保存) that succeeds without it.
+        // one 標準 writes. A failure there must not stop a strict export (保存)
+        // that succeeds without them.
         static bool AddedByTheExport(ExportStage stage) => stage == ExportStage.MeshMerge || stage == ExportStage.TraceAndOptimize;
 
         internal bool MayLeaveOut(ExportStage stage) => ContinueOnFailure || AddedByTheExport(stage);
