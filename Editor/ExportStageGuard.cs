@@ -80,7 +80,8 @@ namespace VRVlog.LilToonExporter
     // One guard per export call. In strict mode a stage behaves as before:
     // the first failure stops the export. Otherwise a failing stage is left out,
     // recorded in the fallback report, and the export continues. A stage run
-    // through Optional is left out in strict mode too.
+    // through Optional, and one the export adds by itself (AddedByTheExport),
+    // is left out in strict mode too.
     internal sealed class ExportStageGuard
     {
         // The user-facing exports (window, app transfer) continue past failing
@@ -99,6 +100,14 @@ namespace VRVlog.LilToonExporter
         internal ExportStageGuard(bool continueOnFailure) { ContinueOnFailure = continueOnFailure; }
 
         internal bool IsOmitted(ExportStage stage) => omitted.Contains(stage);
+
+        // The Trace and Optimize and the mesh merge of 最大, the default:
+        // nothing on the avatar asks for them, and without them the file is the
+        // one 標準 writes. A failure there
+        // must not stop a strict export (保存) that succeeds without it.
+        static bool AddedByTheExport(ExportStage stage) => stage == ExportStage.MeshMerge || stage == ExportStage.TraceAndOptimize;
+
+        internal bool MayLeaveOut(ExportStage stage) => ContinueOnFailure || AddedByTheExport(stage);
         internal IReadOnlyList<(ExportStage Stage, Exception Error)> Omissions => omissions;
 
         // Stages that only read the source or transform the finished bytes: on
@@ -112,7 +121,7 @@ namespace VRVlog.LilToonExporter
                 ExportTestHooks.FaultInjection?.Invoke(stage);
                 return body();
             }
-            catch (Exception error) when (CanOmit(error) && ExportStageFailure.Find(error) == null)
+            catch (Exception error) when (CanOmit(stage, error) && ExportStageFailure.Find(error) == null)
             {
                 Omit(stage, error);
                 return fallback();
@@ -154,7 +163,7 @@ namespace VRVlog.LilToonExporter
                 ExportTestHooks.FaultInjection?.Invoke(stage);
                 return body();
             }
-            catch (Exception error) when (CanOmit(error) && ExportStageFailure.Find(error) == null)
+            catch (Exception error) when (CanOmit(stage, error) && ExportStageFailure.Find(error) == null)
             {
                 throw new ExportStageFailure(stage, error);
             }
@@ -170,7 +179,7 @@ namespace VRVlog.LilToonExporter
 
         internal void Watch(ExportStage stage, Action body) => Watch(stage, () => { body(); return true; });
 
-        bool CanOmit(Exception error) => ContinueOnFailure && !IsCancellation(error);
+        bool CanOmit(ExportStage stage, Exception error) => MayLeaveOut(stage) && !IsCancellation(error);
 
         // A cancellation wrapped by a build tool still cancels the export.
         internal static bool IsCancellation(Exception error) => ExceptionChain.Any(error, value => value is OperationCanceledException);
@@ -194,7 +203,7 @@ namespace VRVlog.LilToonExporter
 
         // Runs attempt until it succeeds. Each failure that names a stage which
         // was not yet left out restarts the export without that stage. Anything
-        // else (strict mode, cancellation, a stage that cannot be left out, or a
+        // else (strict mode unless the export added the stage, cancellation, a stage that cannot be left out, or a
         // stage whose fallback failed too) is thrown unchanged. Every stage can
         // be left out once, so the number of attempts is bounded.
         internal T Retry<T>(Func<T> attempt, Action<ExportStageFailure> beforeRetry)
@@ -202,7 +211,7 @@ namespace VRVlog.LilToonExporter
             while (true)
             {
                 try { return attempt(); }
-                catch (Exception error) when (ContinueOnFailure && !IsCancellation(error) && ExportStageFailure.Find(error) is ExportStageFailure failure &&
+                catch (Exception error) when (ExportStageFailure.Find(error) is ExportStageFailure failure && CanOmit(failure.Stage, error) &&
                                               !omitted.Contains(failure.Stage))
                 {
                     Omit(failure.Stage, failure.InnerException ?? failure);
