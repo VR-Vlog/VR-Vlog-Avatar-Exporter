@@ -21,6 +21,10 @@ namespace VRVlog.LilToonExporter
         public const string VertexDataLightened = "メッシュの頂点データを詰めてVRMを{0}MB小さくしました";
         // {0} the number of images only other VRM apps show that 自動で軽量化する made smaller, {1} the megabytes the VRM file lost.
         public const string FallbackImagesLightened = "他のVRMアプリ向けの画像{0}枚を小さくしてVRMを{1}MB小さくしました";
+        // {0} the number of textures the light tier of モデルの品質 keeps at the 最大 size, since their halving shows.
+        public const string LightTierKept = "小さくすると見た目が変わるテクスチャ{0}枚はそのままの大きさにしました";
+        // {0} the megabytes of the VRM without the high quality textures of モデルの品質, {1} with them.
+        public const string QualityTierSizes = "高品質の画像を入れてVRMが{0}MBから{1}MBになりました";
         // {0} the number of textures 自動で軽量化する left out because only switched-off lilToon features use them, {1} their megabytes of texture memory.
         public const string InactiveTexturesOmitted = "オフの機能だけが使うテクスチャ{0}枚を書き出さずメモリ使用量を{1}MB減らしました";
         public const string AlphaMaskResized = "{0}: アルファマスクを含む画像を {1}×{2} へ縮小しました。";
