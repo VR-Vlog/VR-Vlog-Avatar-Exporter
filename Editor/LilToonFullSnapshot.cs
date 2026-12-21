@@ -128,7 +128,7 @@ namespace VRVlog.LilToonExporter
             => deleteMeshMask ? LilToonMobileProfile.MaximumTextureSize : LilToonMobileProfile.DefaultMaximumTextureSize;
 
         // Only shaders whose 2.3.4 record carries the mask export it.
-        static (Texture mask, float deleteMesh) OutlineMaskReference(Material material)
+        internal static (Texture mask, float deleteMesh) OutlineMaskReference(Material material)
             => material != null && LilToon234Catalogue.RequiredProperties.TryGetValue(material.shader.name, out var required) &&
                Array.IndexOf(required, "_OutlineWidthMask") >= 0 && material.HasProperty("_OutlineWidthMask") && material.HasProperty("_OutlineDeleteMesh")
                 ? (material.GetTexture("_OutlineWidthMask"), material.GetFloat("_OutlineDeleteMesh")) : (null, 0f);
@@ -167,7 +167,9 @@ namespace VRVlog.LilToonExporter
 
         int MaximumSize(Texture source, bool normal) => Lightened(source, ExistingMaximumSize(source, normal));
         int ExistingMaximumSize(Texture source, bool normal) => MaximumSize(!normal && deleteMeshMasks.Contains(source));
-        int Lightened(Texture source, int maximum) => lightweight == null || deleteMeshMasks.Contains(source) ? maximum : lightweight.Lightened(source, maximum, LightMaximum(source));
+        // A texture whose halving shows (LightTierCheck) keeps the size 最大 gives it.
+        int Lightened(Texture source, int maximum) => lightweight == null || deleteMeshMasks.Contains(source) ? maximum :
+            lightweight.Lightened(source, maximum, lightweight.KeepsFromHalving(source) ? maximum : LightMaximum(source, lightweight));
 
         // モデルの品質 (Documentation~/decisions/2026-12-21-liltoon-quality-tier.md).
         // The high tier writes a texture at most this long, then as small as
@@ -177,19 +179,39 @@ namespace VRVlog.LilToonExporter
         internal const int HalvingMinimumSize = 64;
 
         // The long side the light tier starts from before the texel density:
-        // the texture at the high tier's maximum, halved when it is a 2D one
+        // the high tier's size (the texture at HighMaximumTextureSize, made as
+        // small as plan's texel density allows), halved when it is a 2D one
         // whose shorter side is at least HalvingMinimumSize and whose long side
-        // is over the default maximum, or at most that and neither compressed
-        // nor point-filtered (pixel art, dither patterns). Never over the
-        // default maximum, so no texture is larger than without the tiers.
-        internal static int LightMaximum(Texture source)
+        // is over the default maximum, or at most that, written with 8 bits a
+        // component (rgba32: not an HDR or a >8-bit source; a block-compressed
+        // source is written as rgba32 too) and not point-filtered (pixel art,
+        // dither patterns). Never over the default maximum, so no texture is
+        // larger than without the tiers. This is the light tier evaluated in
+        // VR-Vlog/VR-Vlog#5785: half the high tier, then the texel density.
+        internal static int LightMaximum(Texture source, TexelDensity.Plan plan = null)
         {
-            var size = TextureResizePolicy.Size(source.width, source.height, HighMaximumTextureSize);
+            var size = TextureResizePolicy.Size(source.width, source.height, plan?.Reduced(source, HighMaximumTextureSize) ?? HighMaximumTextureSize);
             var longSide = Math.Max(size.Item1, size.Item2);
             var halves = source is Texture2D && Math.Min(size.Item1, size.Item2) >= HalvingMinimumSize &&
                 (longSide > LilToonMobileProfile.DefaultMaximumTextureSize ||
-                 !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(source.graphicsFormat) && source.filterMode != FilterMode.Point);
+                 StorageFormat(source.graphicsFormat, false) == "rgba32" && source.filterMode != FilterMode.Point);
             return Math.Min(LilToonMobileProfile.DefaultMaximumTextureSize, halves ? longSide / 2 : longSide);
+        }
+
+        // The line of the result list: the size of the file without the high
+        // tier's textures and with them; null without them.
+        internal static string QualityResultLine(byte[] glb)
+        {
+            var document = GlbDocument.Read(glb);
+            var quality = LilToonQualityContract.Root(document.Json);
+            if (quality == null) return null;
+            var views = LilToonFullContract.List(document.Json, "bufferViews");
+            long high = 0;
+            foreach (var entry in LilToonFullContract.List(quality, "high"))
+                foreach (var chunk in LilToonFullContract.List(LilToonFullContract.Object(entry), "chunks"))
+                    high += LilToonFullContract.Int(LilToonFullContract.Object(LilToonFullContract.At(views, LilToonFullContract.Int(LilToonFullContract.Object(chunk), "bufferView"))), "byteLength");
+            return high <= 0 ? null : string.Format(CultureInfo.InvariantCulture, ExporterLocalization.T(ExportNoteText.QualityTierSizes),
+                TexelDensity.Plan.Megabytes(glb.Length - high), TexelDensity.Plan.Megabytes(glb.Length));
         }
 
         // The maximum of the high tier's copy of source; 0 when it has none.

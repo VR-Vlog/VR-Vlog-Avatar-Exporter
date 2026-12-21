@@ -449,6 +449,9 @@ namespace VRVlog.LilToonExporter.Tests
         public void TheExportShrinksOnlyWhenTheOptionIsOn(bool on, int source)
         {
             NoGraphicsDevice.AllowErrorLogs();
+            // The texel density alone: the light tier of モデルの品質 keeps 最大's
+            // size (LilToonQualityTierTests and LightTierCheckTests cover it).
+            using var keep = new LightTierCheckTests.KeepEveryCandidate();
             using var fixture = new AttachmentConnectionTests.Fixture();
             var material = new Material(Shader.Find("lilToon")) { name = "Lightweight material" };
             var main = new Texture2D(source, source, TextureFormat.RGBA32, true) { name = "Lightweight main" };
