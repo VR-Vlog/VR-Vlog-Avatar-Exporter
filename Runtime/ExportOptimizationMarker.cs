@@ -18,6 +18,11 @@ namespace VRVlog.LilToonExporter
         // Set by the same adapter on AAO 1.9 or later, which also runs on NDMF's
         // generic platform (avatars without a VRChat avatar descriptor).
         internal static bool AvatarOptimizerRunsOnGenericPlatform;
+        // Set by the same adapter on the AAO versions whose Trace and Optimize
+        // settings it knows: adds one to the avatar root with only the removal
+        // of unused objects and bones on (see the editor's ExportTraceAndOptimize).
+        // Returns false when it could not set every switch.
+        internal static Func<GameObject, bool> AddTraceAndOptimizeComponent;
         [NonSerialized] internal OptimizationMorphRoute[] Morphs = Array.Empty<OptimizationMorphRoute>();
         [NonSerialized] internal OptimizationMaterialRoute[] Materials = Array.Empty<OptimizationMaterialRoute>();
         [NonSerialized] internal Component[] Dependencies = Array.Empty<Component>();

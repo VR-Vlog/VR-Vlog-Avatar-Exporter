@@ -932,7 +932,7 @@ BEHAVIOR_CASES = {
         'AFailingStageMatches': 1,
         'ABoardReusedForAnotherAvatarStartsFromTheSameDefaults': 1,
         'TheSavedLightweightChoiceMatches': 1,
-        'LightweightStartsAtStandardUnlessSavedOtherwise': 2,
+        'LightweightStartsAtMaxUnlessSavedOtherwise': 2,
         'ALevelChosenInTheQuickTransferIsWhatTheOpenBoardExports': 2,
         'PosesOverTheAppLimitMatch': 1,
         'APrefabAssetMatchesTheSameAvatarInTheSceneAndStaysUnchanged': 1,
@@ -983,6 +983,8 @@ BEHAVIOR_CASES = {
         'DrawIndicesBecomeUnsignedShortsOnlyUpTo65534': 4,
         'SparseMorphIndicesBecomeUnsignedShortsUpTo65535': 2,
         'IndicesInAViewAnotherAccessorReadsStay': 1,
+        'JointNumbersBecomeBytesOnlyUpTo255': 2,
+        'MorphsThatMoveNothingShareOneRunOfZeros': 1,
         'TheExportPacksVertexDataOnlyWhenTheOptionIsOn': 3,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },
@@ -1025,7 +1027,7 @@ BEHAVIOR_CASES = {
         'AnImporterMipFilterOtherThanTheBoxFilterKeepsTheMips': 5,
         'ATextureWithoutAnImporterKeepsItsMips': 1,
     },
-    # 軽量化 最大: which renderers the AAO merge takes.
+    # 軽量化 最大: which renderers the AAO merge takes, and the Trace and Optimize it adds.
     'ExportMeshMergeTests': {
         'TheFaceAndEveryRendererAnAnimationSwitchesStaySeparate': 1,
         'ShapesTheExporterGeneratedAndRoutedRenderersStaySeparate': 1,
@@ -1034,6 +1036,8 @@ BEHAVIOR_CASES = {
         'AnAvatarWithoutAaoComponentsIsMergedWhenAaoIsInstalled': 1,
         'OneRendererLeftMayNotBeMerged': 1,
         'OlderAaoDoesNotMergeAnAvatarWithoutADescriptor': 1,
+        'TraceAndOptimizeIsAddedOnlyToAVrchatAvatarWithoutItsOwn': 1,
+        'TheAddedTraceAndOptimizeOnlyRemovesUnusedObjectsAndBones': 1,
         'TheMaxNoteSaysWhatAnAvatarWithoutOptimizerGets': 1,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
     },
@@ -1084,7 +1088,11 @@ INTEGRATION_CASES = {
     'InstalledAaoMeshMergeExportTests': {
         'TheFaceAndTheToggledHatStaySeparateAndTheRestBecomesOne': 1,
         'AnAvatarWithoutAaoComponentsIsMergedToo': 1,
-        'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 1,
+        'TraceAndOptimizeRemovesOnlyWhatNothingUses': 1,
+        'AFaceOutsideTheFxKeepsTheBonesItMoves': 1,
+        'TheAvatarsOwnTraceAndOptimizeKeepsTheHumanoid': 2,
+        'EachFailureLeavesOutOneMoreStep': 5,
+        'AFailureAfterTheMergeLeavesOutOnlyTheMerge': 2,
     },
     'NdmfAnimationModeSamplingTests': {
         'ExportSurvivesAnOptimizingPassThatSamplesTheRootThroughAnimationMode': 1,
