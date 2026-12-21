@@ -15,7 +15,7 @@ namespace VRVlog.LilToonExporter
         static readonly Dictionary<(string, GUIStyle, int), string> fitted = new Dictionary<(string, GUIStyle, int), string>();
 
         internal static LightweightLevel Saved(GameObject avatar) =>
-            avatar == null ? LightweightLevel.Standard : ExportSettingsStore.Load(avatar).Lightweight;
+            avatar == null ? LightweightLevels.Default : ExportSettingsStore.Load(avatar).Lightweight;
 
         // Saves the level for the avatar; a press on the chosen level saves nothing.
         internal static void Choose(GameObject avatar, LightweightLevel level)
@@ -24,6 +24,17 @@ namespace VRVlog.LilToonExporter
             var settings = ExportSettingsStore.Load(avatar);
             if (settings.Lightweight == level) return;
             settings.Lightweight = level;
+            ExportSettingsStore.Save(avatar, settings);
+        }
+
+        // モデルの品質: whether the file also carries the high quality tier,
+        // saved for the avatar like the level.
+        internal static void ChooseHighQuality(GameObject avatar, bool on)
+        {
+            if (avatar == null) return;
+            var settings = ExportSettingsStore.Load(avatar);
+            if (settings.HighQualityTier == on) return;
+            settings.HighQualityTier = on;
             ExportSettingsStore.Save(avatar, settings);
         }
 

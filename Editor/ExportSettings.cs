@@ -17,8 +17,9 @@ namespace VRVlog.LilToonExporter
     // detailed than the screen shows, drops unused mips, vertex colors and
     // textures, and packs the bone weights (TexelDensity and the vertex data
     // lightening): the file and the memory get smaller. Max adds the mesh merge
-    // of an avatar that uses Avatar Optimizer (ExportMeshMerge), which draws
-    // faster; without Avatar Optimizer it writes what Standard writes.
+    // by Avatar Optimizer (ExportMeshMerge), which draws faster, and on a VRChat avatar without its own Trace and Optimize the
+    // removal of unused bones and objects (ExportTraceAndOptimize); without
+    // Avatar Optimizer it writes what Standard writes.
     internal enum LightweightLevel
     {
         None = 0,
@@ -28,6 +29,11 @@ namespace VRVlog.LilToonExporter
 
     internal static class LightweightLevels
     {
+        // The level of an avatar with nothing saved, of a new board and of the
+        // quick transfer. Max: the merge falls back to Standard by itself when
+        // Avatar Optimizer is missing or the merged export fails.
+        internal const LightweightLevel Default = LightweightLevel.Max;
+
         internal static bool Lightens(this LightweightLevel level) => level != LightweightLevel.None;
         internal static bool MergesMeshes(this LightweightLevel level) => level == LightweightLevel.Max;
 
@@ -50,8 +56,12 @@ namespace VRVlog.LilToonExporter
         internal readonly List<Component> IncludedGimmickComponents = new List<Component>();
         internal BlinkExportOptions Blink = new BlinkExportOptions();
         internal PoseExportOptions Poses = new PoseExportOptions();
-        // 軽量化. Standard unless the avatar saved another level.
-        internal LightweightLevel Lightweight = LightweightLevel.Standard;
+        // 軽量化. LightweightLevels.Default unless the avatar saved another level.
+        internal LightweightLevel Lightweight = LightweightLevels.Default;
+        // モデルの品質: with a Lightweight level that lightens, the file also
+        // carries the high quality tier of its textures. On unless the avatar
+        // saved it off; the level is read as before.
+        internal bool HighQualityTier = true;
         // 視線の動く範囲. Its default keeps the avatar's own range.
         internal GazeRangeOptions Gaze = new GazeRangeOptions();
         internal AvatarLicenseOptions License = new AvatarLicenseOptions();
@@ -73,6 +83,7 @@ namespace VRVlog.LilToonExporter
                 Blink = (Blink ?? new BlinkExportOptions()).Copy(),
                 Poses = (Poses ?? new PoseExportOptions()).Copy(),
                 Lightweight = Lightweight,
+                HighQualityTier = HighQualityTier,
                 Gaze = (Gaze ?? new GazeRangeOptions()).Copy(),
                 License = (License ?? new AvatarLicenseOptions()).Copy()
             };
@@ -97,6 +108,7 @@ namespace VRVlog.LilToonExporter
             Poses.Excluded.Clear(); Poses.Excluded.UnionWith(other.Poses.Excluded);
             Poses.Names.Clear(); foreach (var item in other.Poses.Names) Poses.Names[item.Key] = item.Value;
             Lightweight = other.Lightweight;
+            HighQualityTier = other.HighQualityTier;
             Gaze = other.Gaze;
             License = other.License;
         }
@@ -132,7 +144,7 @@ namespace VRVlog.LilToonExporter
             }
             text.Append('|').Append(string.Join("\u001f", poses.Excluded.OrderBy(item => item, StringComparer.Ordinal)));
             text.Append('|').Append(string.Join("\u001f", poses.Names.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Key + "\u001e" + item.Value)));
-            text.Append('|').Append((int)Lightweight);
+            text.Append('|').Append((int)Lightweight).Append(HighQualityTier ? "" : "-");
             text.Append('|').Append((Gaze ?? new GazeRangeOptions()).Key());
             text.Append('|').Append(JsonUtility.ToJson(License ?? new AvatarLicenseOptions()));
             return text.ToString();

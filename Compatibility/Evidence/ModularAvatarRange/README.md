@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.19.5 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.20.1 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -126,8 +126,8 @@ Reactive Components changed, to MA's new `MA/RC Base` and `MA/RC Apply` layers,
 and the exporter's comparison of that controller against Unity found no
 mismatch on either set. A later run with 1.19.1 (below) found 3 mismatches on
 one of the two avatars, from the evaluator; why this run did not find them was
-not looked into. `results.json` holds only the focused test counts; the
-export comparison was run with `Tools/compare-exports.py` and is not recorded
+not looked into. `results.json` holds the test counts (focused runs, and
+`"run": "all"` for every EditMode test); the export comparison was run with `Tools/compare-exports.py` and is not recorded
 there, because the avatars cannot be published.
 
 ## 1.19.2-beta.0
@@ -288,6 +288,63 @@ VRChat SDK 3.11 (smaller Int menu parameters, the removal of Sync Parameter
 Sequence), and NDMF 1.15.3's fix for `AnimatorOverrideController`, because
 none of the twelve uses one.
 
+## NDMF 1.15.4
+
+T1 (Modular Avatar 1.19.5 with NDMF 1.15.3) and T2 (1.19.5 with 1.15.4), each
+with VRChat SDK 3.10.5, lilToon 2.3.4, no project UniVRM and no AAO, ran on
+commit 8204723b on a Windows PC (PC 7), in batch mode. Each zip was checked
+against the SHA-256 of the VPM listing. The only code change in NDMF 1.15.4 is
+in the scene view preview (`TargetSet` drops empty render groups before
+sorting them); the build API the exporter calls, the preview type the export reads
+(`ComputeContext`) and the preview types the tests read (`NDMFPreview`,
+`NDMFPreviewPrefs`, `PreviewPrefs`) are unchanged.
+
+Every EditMode test of the exporter (5313 cases) ran on both sets:
+
+| Set | Modular Avatar | NDMF | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| T1 | 1.19.5 | 1.15.3 | 5128 | 2 | 183 |
+| T2 | 1.19.5 | 1.15.4 | 5129 | 1 | 183 |
+
+The skips are the same cases on both sets. The failures are in
+`CloudTransferTests` and change between runs; see the failures below. The
+twelve test avatars were not exported for this release, because the PC that
+holds them was not available.
+
+## 1.20.1
+
+T3 (Modular Avatar 1.20.1 with NDMF 1.15.3, VRChat SDK 3.10.5, lilToon 2.3.4,
+no project UniVRM and no AAO) ran every EditMode test of the exporter on commit
+8204723b on PC 7, the PC of T1, in batch mode. Each zip was checked against the
+SHA-256 of the VPM listing. 1.20.1 includes 1.20.0. The types and members the
+freeze reads (`ReactiveObjectAnalyzer`, `ROSimulator`,
+`ParameterAssignerPass.AssignMenuItemParameter` with the same five parameters,
+`RemoveVerticesFromMesh`, `AvatarObjectReference.Get` and `Set`,
+`ModularAvatarMenuItem.GetGameObjectStateProperty`, the typed targets and
+actions) are present with the same signatures. 1.20.0 rewrites how the default
+value of a menu item with an automatic value is chosen
+(`MenuItemParameterAllocator`) and adds features that need VRChat SDK 3.11.
+
+| Set | Modular Avatar | NDMF | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| T1 | 1.19.5 | 1.15.3 | 5128 | 2 | 183 |
+| T3 | 1.20.1 | 1.15.3 | 5130 | 0 | 183 |
+
+The skips are the same cases on both sets. The two failures of T1 are the
+`CloudTransferTests` cases that change between runs.
+
+The twelve test avatars were exported twice with 1.19.5 and twice with 1.20.1,
+with the exporter of commit 8204723b, on PC 7, in one copy of the test avatar
+project (VRChat SDK 3.10.1, NDMF 1.15.3, AAO installed) with only the MA package
+swapped. All 48 exports succeeded. 1.20.1 against 1.19.5: apart from the GUIDs
+in names that change between launches, the whole glTF JSON (including every VRM
+extension), the BIN chunk and the warnings were the same for all 24 pairs. The
+exported files were also drawn with the app's loader, shaders and lights; the
+images of 1.20.1 and 1.19.5 differ no more than two draws of the same file.
+Not covered by these avatars: the features of 1.20.0 that need VRChat SDK 3.11
+(smaller Int menu parameters, the removal of Sync Parameter Sequence) and
+`MA Native Facial Tracking`.
+
 ## Failures outside the range
 
 | Cases | Sets | Cause |
@@ -299,6 +356,7 @@ none of the twelve uses one.
 | `LeavingTheObjectsPageAppliesItsEditsFirst` ×1 | L5 | Failed once; passes on every other run in the tables above, including the other sets on PC 2. |
 | `SavedExcludedObjectsThatLeaveNoPreviewWaitInTheList` ×1 | L6 | Failed once (the list was empty); passes on every other run in the tables above. |
 | 15 cases of `ExperimentalExpressionCaptureTests` (rebuilding the copy after an edit of the source, the two simulated IMGUI drags, and others) | S1 to S4 on PC 6 | Fail on every set on PC 6, also when the fixture runs alone (S1 and S4). Apart from version strings, the exporter code is the same as on 60b8ab5, where Q1 and R1 pass them on PC 5. The cause on PC 6 was not looked into. |
+| `PublishedQrKeepsOnlyTheKeyAndReleasesItsUploadedCiphertextFile`, `CancellationDuringEncryptionClosesInputAndDeletesPartialCiphertext` (`CloudTransferTests`) | T1 and T2 on PC 7 | Timing: the first failed on both sets and the second on T1 in the full run. Run again as a fixture, T2 passed all 251 cases and T1 failed only the first. `Tools/run-compatibility-tests.ps1` passed (437 assertions, 97 lilToon structure checks). Not related to NDMF. |
 
 ## Earlier runs
 

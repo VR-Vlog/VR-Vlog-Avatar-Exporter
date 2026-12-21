@@ -298,21 +298,24 @@ namespace VRVlog.LilToonExporter
         }
 
         // The approximation of an effect material: its tint, how it blends
-        // and its main texture. Shared materials share one record.
+        // and its main texture. Shared materials share one record. The values
+        // are read as the shader substitution reads them, so a material whose
+        // shader is missing from the project is read from its saved values.
         int AddMaterial(Material material)
         {
             if (material == null) return -1;
             if (materialIndex.TryGetValue(material, out var index)) return index;
-            var color = Tint(material);
+            var values = Values(material);
+            var color = Tint(material, values);
             var record = new Dictionary<string, object>
             {
                 { "color", new List<object> { (double)color.r, (double)color.g, (double)color.b, (double)color.a } },
-                { "blend", Blend(material) },
+                { "blend", Blend(material, values) },
                 { "softParticles", false }
             };
             index = materials.Count;
             materials.Add(record);
-            materialImages.Add(MainTexture(material) is Texture texture ? AddImage(texture) : -1);
+            materialImages.Add(MainTexture(material, values) is Texture texture ? AddImage(texture) : -1);
             materialIndex.Add(material, index);
             return index;
         }
@@ -358,40 +361,76 @@ namespace VRVlog.LilToonExporter
             finally { UnityEngine.Object.DestroyImmediate(baked); }
         }
 
-        internal static Color Tint(Material material)
+        static Color Tint(Material material, UnsupportedShaderSubstitution.SourceValues values)
         {
-            // Legacy Particles/* shaders double _TintColor; the others take _Color or _BaseColor as it is.
-            if (material.HasProperty("_TintColor"))
-            {
-                var tint = material.GetColor("_TintColor");
-                return new Color(Mathf.Clamp01(tint.r * 2), Mathf.Clamp01(tint.g * 2), Mathf.Clamp01(tint.b * 2), Mathf.Clamp01(tint.a * 2));
-            }
-            if (material.HasProperty("_Color")) return material.GetColor("_Color");
-            if (material.HasProperty("_BaseColor")) return material.GetColor("_BaseColor");
-            return Color.white;
+            // Legacy Particles/* shaders double _TintColor; the others take
+            // _Color, _BaseColor or the color the shader marks as main as it
+            // is. The saved values of a missing shader also keep colors of
+            // shaders the material had before, so there _TintColor, which only
+            // the legacy shaders use, comes last.
+            var live = material.shader != null && material.shader.name != MissingShader;
+            if (live && Doubled(values, out var doubled)) return doubled;
+            foreach (var name in new[] { "_Color", "_BaseColor", values.MainColorName, "_MainColor" })
+                if (name != null && values.TryVector(name, out var color)) return color;
+            return !live && Doubled(values, out doubled) ? doubled : Color.white;
         }
+
+        static bool Doubled(UnsupportedShaderSubstitution.SourceValues values, out Color color)
+        {
+            color = Color.white;
+            if (!values.TryVector("_TintColor", out var tint)) return false;
+            color = new Color(Mathf.Clamp01(tint.x * 2), Mathf.Clamp01(tint.y * 2), Mathf.Clamp01(tint.z * 2), Mathf.Clamp01(tint.w * 2));
+            return true;
+        }
+
+        const string MissingShader = UnsupportedShaderSubstitution.MissingShader;
+
+        // Named as Create names it, so approximations that read the shader's
+        // name take the same route.
+        static UnsupportedShaderSubstitution.SourceValues Values(Material material) =>
+            new UnsupportedShaderSubstitution.SourceValues(material, material.shader == null ? null : material.shader.name);
+
+        internal static string Blend(Material material) => Blend(material, Values(material));
 
         // alpha, additive or opaque, from the blend factors the shader uses
         // (lilToon, Standard Particles and URP particles set _SrcBlend and
-        // _DstBlend), else from the shader name and render queue.
-        internal static string Blend(Material material)
+        // _DstBlend), else from the shader name and render queue. A material
+        // that does not blend is opaque only when it also keeps its alpha out:
+        // a cutout (lilToon Cutout, the Cutout mode of Standard and its
+        // particle shaders) draws only where its alpha passes, and the app
+        // draws it blended by that alpha instead of as a square.
+        static string Blend(Material material, UnsupportedShaderSubstitution.SourceValues values)
         {
-            if (material.HasProperty("_DstBlend"))
+            if (values.TryFloat("_DstBlend", out var factor))
             {
-                var destination = (UnityEngine.Rendering.BlendMode)Mathf.RoundToInt(material.GetFloat("_DstBlend"));
+                var destination = (UnityEngine.Rendering.BlendMode)Mathf.RoundToInt(factor);
                 if (destination == UnityEngine.Rendering.BlendMode.One) return "additive";
                 if (destination == UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha || destination == UnityEngine.Rendering.BlendMode.OneMinusSrcColor) return "alpha";
-                if (destination == UnityEngine.Rendering.BlendMode.Zero) return "opaque";
+                if (destination == UnityEngine.Rendering.BlendMode.Zero) return OpaqueOrAlpha(material, values);
             }
             var name = material.shader != null ? material.shader.name : "";
             if (name.IndexOf("Additive", StringComparison.OrdinalIgnoreCase) >= 0) return "additive";
-            return material.renderQueue >= (int)UnityEngine.Rendering.RenderQueue.Transparent ? "alpha" : "opaque";
+            if (values.Queue >= (int)UnityEngine.Rendering.RenderQueue.Transparent) return "alpha";
+            return OpaqueOrAlpha(material, values);
         }
 
-        static Texture MainTexture(Material material)
+        // A multiplying material is not one of the three either; blending by
+        // its alpha is nearer to it than a square.
+        static string OpaqueOrAlpha(Material material, UnsupportedShaderSubstitution.SourceValues values) =>
+            UnsupportedShaderSubstitution.RenderMode(material, values) == UnsupportedShaderSubstitution.Mode.Opaque ? "opaque" : "alpha";
+
+        // The first main texture among the names the shader substitution
+        // knows, the one the shader marks as main first. A live shader's
+        // render texture is kept too; Png reads it back on the GPU or it is
+        // counted as effectTexture.
+        static Texture MainTexture(Material material, UnsupportedShaderSubstitution.SourceValues values)
         {
-            foreach (var name in new[] { "_MainTex", "_BaseMap" })
-                if (material.HasProperty(name) && material.GetTexture(name) is Texture texture && texture != null) return texture;
+            foreach (var name in UnsupportedShaderSubstitution.SourceValues.Main(UnsupportedShaderSubstitution.MainTextures, values.MainTextureName))
+            {
+                if (values.Texture(name, out var texture, out _, out _) && texture is Texture2D) return texture;
+                if (material.shader != null && material.shader.name != MissingShader && material.HasTexture(name) &&
+                    material.GetTexture(name) is Texture other && other != null && other.dimension == UnityEngine.Rendering.TextureDimension.Tex2D) return other;
+            }
             return null;
         }
 

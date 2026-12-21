@@ -1335,7 +1335,7 @@ namespace VRVlog.LilToonExporter
         }
 
         // The phase-limited entry point and Finish are internal in the official
-        // 1.6.0, 1.7.10, 1.8.3, 1.13.0, 1.14.8, 1.15.1 and 1.15.3 sources. Validate the whole
+        // 1.6.0, 1.7.10, 1.8.3, 1.13.0, 1.14.8, 1.15.1, 1.15.3 and 1.15.4 sources. Validate the whole
         // bridge before any processing. The same context must span every range
         // so plugins run once and the final extension cleanup can publish their
         // mappings. Before 1.8.0 NDMF has no platforms: the context takes no

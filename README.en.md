@@ -1,4 +1,4 @@
-> Stable **2.1.3** is the current release. Open the expression board or send an avatar to the app with **VR Vlog → アプリに転送（かんたん）｜Send to App (Quick)...** / **アプリに転送（通常）｜Send to App...**; the QR is scanned with the phone's camera. Select it in ALCOM without enabling **Show pre-release packages**. Uploads start only when you press the button. Previously published ZIPs remain unchanged.
+> Stable **2.3.0** is the current release. Open the expression board or send an avatar to the app with **VR Vlog → アプリに転送（かんたん）｜Send to App (Quick)...** / **アプリに転送（通常）｜Send to App...**; the QR is scanned with the phone's camera. Select it in ALCOM without enabling **Show pre-release packages**. Uploads start only when you press the button. Previously published ZIPs remain unchanged.
 
 # VR Vlog lilToon VRM Exporter
 
@@ -14,6 +14,7 @@ Export your lilToon avatar to **VRM 1.0** for VR Vlog on iPhone. This Unity pack
 ## Features
 
 - Export lilToon material settings and textures for VR Vlog's dedicated renderer, with a standard MToon fallback for other VRM viewers.
+- Export lilToon's AudioLink settings. Only an app version that supports them plays the lights and movement; an earlier one shows the material with AudioLink off. Materials that use Audio Link As Local and lilToon Lite export with AudioLink off.
 - Preserve supported expressions, blinking, tracking morphs and appearance prepared by Modular Avatar / NDMF.
 - Export one-eye blinks. When only the both-eyes blink is known by name, the exporter looks on the same face mesh for two shapes that each close only the left or the right eye and together match the both-eyes blink, and uses them as the left and right blinks. When the two sides together match the both-eyes blink, the blink closes both of them at 100%; otherwise it keeps the both-eyes shape.
 - Save the face and body shapes that the FX layer holds constant in its normal state, such as a mouth or eyes kept open by the idle FX, as the VRM's neutral. Shapes that change over time keep the export copy's values.
@@ -69,7 +70,7 @@ Before each export the exporter compares the lilToon shaders the avatar uses wit
 
 1. Open the [installation page](https://vrvlog.fun/exporter/) and select **VCC / ALCOMに追加** (add to VCC / ALCOM).
 2. Open your Unity project's package manager in VCC / ALCOM.
-3. Install **VR Vlog lilToon VRM Exporter 2.1.3** from the stable versions. **Show pre-release packages** is not needed.
+3. Install **VR Vlog lilToon VRM Exporter 2.3.0** from the stable versions. **Show pre-release packages** is not needed.
 
 If the button does not open your package manager, add this repository URL manually:
 
@@ -119,7 +120,7 @@ To update with the button from then on, delete the ZIP folder and install again 
 
 ## Quick start
 
-The steps below describe stable 2.1.3. Previously published ZIPs are unchanged. The UI follows the editor locale; the labels below match the Japanese guide.
+The steps below describe stable 2.3.0. Previously published ZIPs are unchanged. The UI follows the editor locale; the labels below match the Japanese guide.
 
 1. Open your avatar in Unity. Enable the avatar, its parents and the outfit you want to export.
 2. Select the avatar's root object in the Hierarchy and choose **VR Vlog → アプリに転送（通常）｜Send to App...** (also in the Hierarchy right-click menu, and for a prefab in the Project right-click menu). To only save a VRM file, press **VRMを保存** on the board's third page.

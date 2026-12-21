@@ -49,6 +49,12 @@ namespace VRVlog.LilToonExporter
         readonly Dictionary<int, Dictionary<string, object>> unboundRecords = new Dictionary<int, Dictionary<string, object>>();
         internal const string UnboundExtensionName = LilToonFullContract.UnboundExtensionName;
         internal const int UnboundSchemaVersion = LilToonFullContract.UnboundSchemaVersion;
+        // The AudioLink settings of the materials above (AddAudioLink), which
+        // their records hold switched off.
+        readonly Dictionary<Material, Dictionary<string, object>> audioLink = new Dictionary<Material, Dictionary<string, object>>();
+        readonly Dictionary<int, Dictionary<string, object>> audioLinkRecords = new Dictionary<int, Dictionary<string, object>>();
+        // The linear copies of sRGB images that AudioLink masks read.
+        readonly Dictionary<Texture, int> linearIds = new Dictionary<Texture, int>();
         readonly HashSet<Texture> resizedWarnings = new HashSet<Texture>();
         // Outline width masks of Delete Mesh materials (DeleteMeshMasks).
         HashSet<Texture> deleteMeshMasks = new HashSet<Texture>();
@@ -57,6 +63,12 @@ namespace VRVlog.LilToonExporter
         LilToonInactiveTextureProof inactiveTextures;
         // 自動で軽量化する: smaller maximums for textures with detail to spare. Null when off.
         TexelDensity.Plan lightweight;
+        // モデルの品質: with 自動で軽量化する, the larger copy of each texture
+        // the light tier made smaller, by texture index, for
+        // VRVLOG_materials_liltoon_quality. False writes the light tier alone.
+        bool highTier;
+        readonly Dictionary<int, (int Width, int Height, int Mips, List<DeflatePayload> Chunks)> highTextures =
+            new Dictionary<int, (int, int, int, List<DeflatePayload>)>();
         // 自動で軽量化する: textures a non-opaque material reads. Their alpha
         // draws an edge, so their mips stay as the Editor made them.
         HashSet<Texture> keepMips = new HashSet<Texture>();
@@ -68,27 +80,20 @@ namespace VRVlog.LilToonExporter
         readonly string sourceColorSpace = QualitySettings.activeColorSpace == ColorSpace.Linear ? "linear" : "gamma";
 
         internal static LilToonFullSnapshot Capture(GameObject avatar, bool suppressSharedTextureEmission=false, bool suppressHdrTextureEmission=false, ICollection<string> warnings=null, GameObject animationSource=null,
-            TexelDensity.Plan lightweight=null, bool omitInactiveSlots=false, ICollection<string> movedFloats=null)
+            TexelDensity.Plan lightweight=null, bool omitInactiveSlots=false, ICollection<string> movedFloats=null, bool highTier=false)
         {
             var result = new LilToonFullSnapshot {suppressSharedTextureEmission=suppressSharedTextureEmission, suppressHdrTextureEmission=suppressHdrTextureEmission, warnings=warnings,
-                inactiveTextures=new LilToonInactiveTextureProof(avatar, animationSource), lightweight=lightweight, omitInactiveSlots=omitInactiveSlots, movedFloats=movedFloats};
+                inactiveTextures=new LilToonInactiveTextureProof(avatar, animationSource), lightweight=lightweight, omitInactiveSlots=omitInactiveSlots, movedFloats=movedFloats,
+                highTier=highTier && lightweight != null};
             var selected = new List<(Renderer renderer, Material[] materials)>();
             // Materials of renderers UniVRM does not write as meshes must not
             // create bindings to absent glTF meshes. Their transforms and bones
             // stay intact.
             foreach (var renderer in ExportRendererSelection.ExportedMeshRenderers(avatar))
             {
-                // An empty slot exports a primitive without a material, which no
-                // binding can name. That renderer keeps its standard VRM materials;
-                // the rest of the avatar keeps lilToon.
-                var slots = renderer.sharedMaterials;
-                if (slots.Any(material => material == null))
-                {
-                    if (slots.Any(material => material != null && material.shader != null && LilToon234Catalogue.Shaders.ContainsKey(material.shader.name)))
-                        warnings?.Add(renderer.name + ": マテリアルが空のスロットがあるため、この表示物のlilToonは標準VRMのマテリアルで書き出しました。");
-                    continue;
-                }
-                selected.Add((renderer, slots));
+                // No slot is empty here: UniVrmOneClickExporter.ResolveEmptyMaterialSlots
+                // ran, so every primitive has a material a binding can name.
+                selected.Add((renderer, renderer.sharedMaterials));
             }
             // Before any material registers a shared texture, so its size does
             // not depend on which material reads it first.
@@ -162,7 +167,54 @@ namespace VRVlog.LilToonExporter
 
         int MaximumSize(Texture source, bool normal) => Lightened(source, ExistingMaximumSize(source, normal));
         int ExistingMaximumSize(Texture source, bool normal) => MaximumSize(!normal && deleteMeshMasks.Contains(source));
-        int Lightened(Texture source, int maximum) => lightweight == null || deleteMeshMasks.Contains(source) ? maximum : lightweight.Maximum(source, maximum);
+        int Lightened(Texture source, int maximum) => lightweight == null || deleteMeshMasks.Contains(source) ? maximum : lightweight.Lightened(source, maximum, LightMaximum(source));
+
+        // モデルの品質 (Documentation~/decisions/2026-12-21-liltoon-quality-tier.md).
+        // The high tier writes a texture at most this long, then as small as
+        // the texel density allows; the light tier starts from the same size.
+        internal const int HighMaximumTextureSize = LilToonMobileProfile.MaximumTextureSize;
+        // A 2D texture with a shorter side below this is never halved.
+        internal const int HalvingMinimumSize = 64;
+
+        // The long side the light tier starts from before the texel density:
+        // the texture at the high tier's maximum, halved when it is a 2D one
+        // whose shorter side is at least HalvingMinimumSize and whose long side
+        // is over the default maximum, or at most that and neither compressed
+        // nor point-filtered (pixel art, dither patterns). Never over the
+        // default maximum, so no texture is larger than without the tiers.
+        internal static int LightMaximum(Texture source)
+        {
+            var size = TextureResizePolicy.Size(source.width, source.height, HighMaximumTextureSize);
+            var longSide = Math.Max(size.Item1, size.Item2);
+            var halves = source is Texture2D && Math.Min(size.Item1, size.Item2) >= HalvingMinimumSize &&
+                (longSide > LilToonMobileProfile.DefaultMaximumTextureSize ||
+                 !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(source.graphicsFormat) && source.filterMode != FilterMode.Point);
+            return Math.Min(LilToonMobileProfile.DefaultMaximumTextureSize, halves ? longSide / 2 : longSide);
+        }
+
+        // The maximum of the high tier's copy of source; 0 when it has none.
+        int HighMaximum(Texture source) =>
+            highTier && source is Texture2D && !deleteMeshMasks.Contains(source) ? lightweight.Reduced(source, HighMaximumTextureSize) : 0;
+
+        // Keeps the high tier's copy of the texture at index when it is larger
+        // than the light one, in the format its record holds now; drops it
+        // otherwise. half pixels of an 8-bit normal whose record holds rgba32
+        // are quantized as the light ones were.
+        void AddHigh(int index, Texture source, bool normal, bool srgb, bool hdr, bool half, bool mip0Only)
+        {
+            highTextures.Remove(index);
+            var maximum = HighMaximum(source);
+            if (maximum <= 0) return;
+            var record = (Dictionary<string, object>)textures[index];
+            var (width, height, mips, faces) = Layout(source, maximum, mip0Only);
+            int lightWidth = (int)record["width"], lightHeight = (int)record["height"];
+            if (faces != 1 || width < lightWidth || height < lightHeight || width == lightWidth && height == lightHeight) return;
+            var quantize = half && (string)record["format"] == "rgba32";
+            var chunks = new List<DeflatePayload>();
+            foreach (var bytes in Pixels(source, maximum, normal, srgb, hdr, half, mip0Only))
+                chunks.Add(new DeflatePayload(quantize ? NormalToRgba32(bytes) : bytes));
+            highTextures.Add(index, (width, height, mips, chunks));
+        }
 
         // Null when the installed shader cannot give every 2.3.4 runtime
         // property of this shader.
@@ -313,6 +365,7 @@ namespace VRVlog.LilToonExporter
                         var stored = (List<object>)record["chunks"];
                         record["format"] = StoreNormal(Pixels(source, MaximumSize(source, true), true, false, true, true).ToList(), normalScale,
                             (chunk, bytes) => payloads[(int)stored[chunk]] = new DeflatePayload(bytes));
+                        if (highTextures.ContainsKey(existing)) AddHigh(existing, source, true, false, true, true, false);
                     }
                 }
                 return existing;
@@ -343,7 +396,7 @@ namespace VRVlog.LilToonExporter
                 FitsHalf(Pixels(source, maximum, normal, srgb, true, false)))
                 half = true;
             var format = half ? "rgbaHalf" : hdr ? "rgbaFloat" : "rgba32";
-            void Add(byte[] bytes) { chunks.Add(payloads.Count); payloads.Add(new DeflatePayload(bytes)); }
+            void Add(byte[] bytes) => AddChunk(chunks, bytes);
             // StorageFormat chose Half for an 8-bit or block-compressed normal
             // only because of its decode; the source itself is not Half.
             var quantizable = normal && half && StorageFormat(source.graphicsFormat, false) != "rgbaHalf";
@@ -351,15 +404,41 @@ namespace VRVlog.LilToonExporter
             else foreach (var bytes in Pixels(source, maximum, normal, srgb, hdr, half, mip0Only)) Add(bytes);
             if (resized && resizedWarnings.Add(source))
                 warnings?.Add(ExporterLocalization.Format(ExportNoteText.LilToonTextureResized, source.name, source.width, source.height, unlightened.width, unlightened.height));
-            var index = textures.Count;
+            var index = AddTexture(source, width, height, count, faces, format, srgb, normal, chunks);
+            textureIds.Add((source, normal), index);
+            if (quantizable) normalScales.Add(index, normalScale);
+            AddHigh(index, source, normal, srgb, hdr, half, mip0Only);
+            return index;
+        }
+
+        void AddChunk(List<object> chunks, byte[] bytes) { chunks.Add(payloads.Count); payloads.Add(new DeflatePayload(bytes)); }
+
+        int AddTexture(Texture source, int width, int height, int mips, int faces, string format, bool srgb, bool normal, List<object> chunks)
+        {
             textures.Add(new Dictionary<string, object> {
-                {"name", source.name}, {"width", width}, {"height", height}, {"mips", count}, {"faces", faces},
+                {"name", source.name}, {"width", width}, {"height", height}, {"mips", mips}, {"faces", faces},
                 {"format", format}, {"srgb", srgb}, {"normal", normal},
                 {"filter", (int)source.filterMode}, {"wrapU", (int)source.wrapModeU}, {"wrapV", (int)source.wrapModeV}, {"wrapW", (int)source.wrapModeW},
                 {"aniso", source.anisoLevel}, {"mipBias", source.mipMapBias}, {"chunks", chunks}
             });
-            textureIds.Add((source, normal), index);
-            if (quantizable) normalScales.Add(index, normalScale);
+            return textures.Count - 1;
+        }
+
+        // An AudioLink mask is written as linear data, since its channels are
+        // a delay, a band and a strength. An image imported as sRGB holds the
+        // values the shader reads in this project, next to any colour entry.
+        int LinearTexture(Texture source)
+        {
+            if (!(source is Texture2D) || !source.isDataSRGB) return Texture(source, false, float.PositiveInfinity);
+            if (linearIds.TryGetValue(source, out var existing)) return existing;
+            var maximum = MaximumSize(source, false);
+            var mip0Only = Mip0Only(source, false);
+            var (width, height, count, faces) = Layout(source, maximum, mip0Only);
+            var chunks = new List<object>();
+            foreach (var bytes in Pixels(source, maximum, false, false, false, false, mip0Only)) AddChunk(chunks, bytes);
+            var index = AddTexture(source, width, height, count, faces, "rgba32", false, false, chunks);
+            linearIds.Add(source, index);
+            AddHigh(index, source, false, false, false, false, mip0Only);
             return index;
         }
 
@@ -518,7 +597,9 @@ namespace VRVlog.LilToonExporter
         // Gives back the materials the export may add: one whose record could
         // not be read (AudioLink, a value the app cannot take) is left out
         // alone, and its curves are counted as material.
-        internal IReadOnlyList<Material> AddUnbound(IEnumerable<Material> materials)
+        // With disableAudioLink a record is read with AudioLink off, as the
+        // materials Capture read already have it.
+        internal IReadOnlyList<Material> AddUnbound(IEnumerable<Material> materials, bool disableAudioLink = false)
         {
             var added = new List<Material>();
             foreach (var material in materials ?? Array.Empty<Material>())
@@ -527,13 +608,44 @@ namespace VRVlog.LilToonExporter
                 if (!records.ContainsKey(material) && !approximated.Contains(material) && !unbound.Any(each => each.Source == material))
                 {
                     Dictionary<string, object> record;
-                    try { record = ReadMaterial(material); }
+                    var silent = disableAudioLink && LilToonAudioLink.IsOn(material) ? LilToonAudioLink.SilentCopy(material) : null;
+                    try { record = ReadMaterial(silent != null ? silent : material); }
                     catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); continue; }
+                    finally { if (silent != null) UnityEngine.Object.DestroyImmediate(silent); }
                     if (record != null) unbound.Add((material, record));
                 }
                 added.Add(material);
             }
             return added;
+        }
+
+        // Reads the AudioLink settings of the materials Capture and AddUnbound
+        // read. originals gives, for a material DisableAudioLinkOnCopy made,
+        // the one it copied; an unbound material is its own original. Called
+        // after both, so the masks follow the textures of the records. Settings
+        // that cannot be read are left out alone.
+        internal void AddAudioLink(IReadOnlyDictionary<Material, Material> originals)
+        {
+            foreach (var (material, original) in records.Keys.Where(originals.ContainsKey).Select(material => (material, originals[material]))
+                .Concat(unbound.Select(each => (each.Source, each.Source))))
+            {
+                if (!LilToonAudioLink.Carries(original)) continue;
+                try
+                {
+                    var values = LilToonAudioLink.Values(original);
+                    var scale = original.GetTextureScale(LilToonAudioLink.Mask); var offset = original.GetTextureOffset(LilToonAudioLink.Mask);
+                    if (!Finite(new Vector4(scale.x, scale.y, offset.x, offset.y))) throw new InvalidDataException(original.name + ": 非有限の値: " + LilToonAudioLink.Mask);
+                    var mask = LilToonAudioLink.UsesMask(original) ? original.GetTexture(LilToonAudioLink.Mask) : null;
+                    audioLink.Add(material, new Dictionary<string, object> { {"values", values},
+                        {"mask", new Dictionary<string, object> { {"texture", mask == null ? -1 : LinearTexture(mask)}, {"st", new List<object> {scale.x, scale.y, offset.x, offset.y}} }} });
+                }
+                catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogWarning(original.name + ": the AudioLink settings were not written. " + error.Message); }
+            }
+        }
+
+        void BindAudioLink(Material source, int index)
+        {
+            if (audioLink.TryGetValue(source, out var record)) audioLinkRecords[index] = new Dictionary<string, object>(record) { ["materialIndex"] = index };
         }
 
         // Called while UniVRM's exact Unity-object/node/mesh mapping is alive.
@@ -555,6 +667,7 @@ namespace VRVlog.LilToonExporter
                     var indexed = new Dictionary<string, object>(record);
                     indexed["materialIndex"] = index;
                     unboundRecords.Add(index, indexed);
+                    BindAudioLink(source, index);
                 }
             foreach (var entry in sources)
             {
@@ -583,6 +696,7 @@ namespace VRVlog.LilToonExporter
                             var indexed = new Dictionary<string, object>(record);
                             indexed["materialIndex"] = index;
                             indexedRecords.Add(index, indexed);
+                            BindAudioLink(entry.Value[slot], index);
                         }
                     }
                     var used = new SortedSet<int>(mesh.GetIndices(slot));
@@ -662,16 +776,44 @@ namespace VRVlog.LilToonExporter
             var unboundList = unboundRecords.Where(p => !bound.Contains(p.Key) && !indexedRecords.ContainsKey(p.Key)).OrderBy(p => p.Key).Select(p => (object)p.Value).ToList();
             if (unboundList.Count > 0)
                 ((Dictionary<string, object>)raw)[UnboundExtensionName] = new Dictionary<string, object> { {"schemaVersion", UnboundSchemaVersion}, {"materials", unboundList} };
+            var audioLinkList = audioLinkRecords.Where(p => indexedRecords.ContainsKey(p.Key) || !bound.Contains(p.Key)).OrderBy(p => p.Key).Select(p => (object)p.Value).ToList();
+            if (audioLinkList.Count > 0)
+                ((Dictionary<string, object>)raw)[LilToonFullContract.AudioLinkExtensionName] = new Dictionary<string, object> { {"schemaVersion", LilToonFullContract.AudioLinkSchemaVersion}, {"materials", audioLinkList} };
             var asset = LilToonFullContract.Object(glb.Json["asset"]);
             if (!asset.TryGetValue("extras", out var extras)) asset["extras"] = extras = new Dictionary<string, object>();
             LilToonFullContract.Object(extras)[LilToonFullContract.SourceColorSpaceKey] = sourceColorSpace;
             LilToonFullContract.Object(extras)[InstalledLilToonVersionKey] = installedLilToonVersion;
             var used = List(glb.Json, "extensionsUsed"); if (!used.Contains(LilToonMobileProfile.ExtensionName)) used.Add(LilToonMobileProfile.ExtensionName);
             if (unboundList.Count > 0 && !used.Contains(UnboundExtensionName)) used.Add(UnboundExtensionName);
+            if (audioLinkList.Count > 0 && !used.Contains(LilToonFullContract.AudioLinkExtensionName)) used.Add(LilToonFullContract.AudioLinkExtensionName);
+            // モデルの品質: the high tier's chunks go after the ones above, in
+            // views of their own, so VRVLOG_materials_liltoon is the same
+            // as in a file without the tier.
+            if (highTextures.Count > 0)
+            {
+                var high = highTextures.OrderBy(p => p.Key).ToList();
+                var highOffsets = glb.AppendBinaryBatch(high.SelectMany(p => p.Value.Chunks).Select(p => p.Encoded).ToArray());
+                var next = 0;
+                var entries = new List<object>();
+                foreach (var (index, tier) in high)
+                {
+                    var tierChunks = new List<object>();
+                    foreach (var payload in tier.Chunks)
+                    {
+                        tierChunks.Add(new Dictionary<string, object> { {"bufferView", views.Count}, {"decodedBytes", payload.DecodedBytes}, {"codec", "deflate"} });
+                        views.Add(new Dictionary<string, object> { {"buffer", 0}, {"byteOffset", highOffsets[next++]}, {"byteLength", payload.Encoded.Length} });
+                    }
+                    entries.Add(new Dictionary<string, object> { {"texture", index}, {"width", tier.Width}, {"height", tier.Height}, {"mips", tier.Mips}, {"chunks", tierChunks} });
+                }
+                ((Dictionary<string, object>)raw)[LilToonQualityContract.ExtensionName] = new Dictionary<string, object> {
+                    {"schemaMajor", LilToonQualityContract.SchemaMajor}, {"schemaMinor", LilToonQualityContract.SchemaMinor}, {"high", entries} };
+                if (!used.Contains(LilToonQualityContract.ExtensionName)) used.Add(LilToonQualityContract.ExtensionName);
+            }
             GlbBinaryOptimizer.Compact(glb);
             if (System.Text.Encoding.UTF8.GetByteCount(JsonDom.Serialize(glb.Json)) > 8 * 1024 * 1024) throw new InvalidDataException("JSONが8MB上限を超えています。");
             var output = glb.Write();
             LilToonFullContract.Validate(glb.Json, output.LongLength, glb.Binary.Length);
+            if (highTextures.Count > 0) LilToonQualityContract.Validate(glb.Json, glb.Binary.Length);
             return output;
         }
 

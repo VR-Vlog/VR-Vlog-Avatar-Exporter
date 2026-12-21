@@ -59,6 +59,12 @@ namespace VRVlog.LilToonExporter
             // before the levels existed: the level is read once from the two
             // switches below, so an avatar keeps what it had chosen.
             public int Lightweight = -1;
+            // 1 in entries saved once the default became Max. Before that,
+            // Standard was the default and an entry held it whenever anything
+            // else was saved (a transfer name, another setting), so a Standard
+            // without this mark is read as the default, now Max. A Standard
+            // saved with the mark was chosen and stays.
+            public int LightweightDefaultMax;
             // The two switches older versions saved (自動で軽量化する and
             // メッシュをまとめて表示を速くする). Missing in still older
             // entries, where nobody chose: 自動で軽量化する on and no merge, so
@@ -67,6 +73,8 @@ namespace VRVlog.LilToonExporter
             // so an older version reads the same choice.
             public bool AutoLightweight = true;
             public bool MergeMeshes;
+            // モデルの品質. Missing in older entries: on, the default.
+            public bool HighQualityTier = true;
             // 視線の動く範囲. Missing in older entries: all 0, the avatar's own range.
             public GazeRangeOptions Gaze = new GazeRangeOptions();
             // The name of the last successful "アプリに転送". It is not part of
@@ -268,8 +276,10 @@ namespace VRVlog.LilToonExporter
                 PoseNames = poses.Names.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => new PoseName { Key = item.Key, Value = item.Value }).ToList(),
                 License = (settings.License ?? new AvatarLicenseOptions()).Copy(),
                 Lightweight = (int)settings.Lightweight,
+                LightweightDefaultMax = 1,
                 AutoLightweight = settings.Lightweight.Lightens(),
                 MergeMeshes = settings.Lightweight.MergesMeshes(),
+                HighQualityTier = settings.HighQualityTier,
                 Gaze = (settings.Gaze ?? new GazeRangeOptions()).Validated()
             };
         }
@@ -309,11 +319,14 @@ namespace VRVlog.LilToonExporter
                 return bindings;
             }
 
+            var lightweight = LightweightLevels.IsDefined(entry.Lightweight) ? (LightweightLevel)entry.Lightweight
+                : LightweightLevels.FromSwitches(entry.AutoLightweight, entry.MergeMeshes);
+            if (lightweight == LightweightLevel.Standard && entry.LightweightDefaultMax == 0) lightweight = LightweightLevels.Default;
             var settings = new ExportSettings
             {
                 AutoExcludeGimmicks = entry.AutoExcludeGimmicks,
-                Lightweight = LightweightLevels.IsDefined(entry.Lightweight) ? (LightweightLevel)entry.Lightweight
-                    : LightweightLevels.FromSwitches(entry.AutoLightweight, entry.MergeMeshes),
+                Lightweight = lightweight,
+                HighQualityTier = entry.HighQualityTier,
                 Gaze = (entry.Gaze ?? new GazeRangeOptions()).Validated()
             };
             settings.ExcludedObjects.AddRange((entry.Excluded ?? new List<string>()).Select(Inside<GameObject>).Where(item => item != null && item != avatar).Distinct());

@@ -42,8 +42,9 @@ namespace VRVlog.LilToonExporter
 
         // Removes the extension and its name in extensionsUsed, and the
         // bufferView of a packed one with its bytes; whether anything went.
-        // AvatarAnimatorSemantics goes with it, so that no file has the mark
-        // without the animator it is about.
+        // AvatarAnimatorSemantics and the requirement
+        // AvatarRequirements.FxReference go with it, so that no file has the
+        // mark or the requirement without the animator they are about.
         internal static bool Remove(GlbDocument document)
         {
             object value = null;
@@ -55,8 +56,42 @@ namespace VRVlog.LilToonExporter
                 removed |= names.Remove(AvatarAnimatorData.Extension);
                 removed |= names.Remove(AvatarAnimatorSemantics.Extension);
             }
+            removed |= Unrequire(document, AvatarRequirements.FxReference);
             if (value != null && AvatarAnimatorData.IsPacked(value)) DropView(document, AvatarAnimatorData.PackedView(value));
             return removed;
+        }
+
+        // Adds a feature to VRVLOG_requirements, placing the extension when
+        // the file has none and keeping the features already listed.
+        internal static void Require(GlbDocument document, string feature)
+        {
+            var extensions = document.Find("extensions");
+            var features = extensions != null && extensions.TryGetValue(AvatarRequirements.Extension, out var existing)
+                ? AvatarRequirements.Read(existing) : new List<string>();
+            if (!features.Contains(feature)) features.Add(feature);
+            document.PlaceExtension(AvatarRequirements.Extension, AvatarRequirements.Write(features));
+        }
+
+        // Takes a feature out of VRVLOG_requirements, rewriting the others;
+        // the extension and its name in extensionsUsed go when no feature is
+        // left, or when it is not what AvatarRequirements.Read takes (this
+        // exporter writes none such). Whether anything went.
+        static bool Unrequire(GlbDocument document, string feature)
+        {
+            var extensions = document.Find("extensions");
+            if (extensions == null || !extensions.TryGetValue(AvatarRequirements.Extension, out var existing)) return false;
+            List<string> features;
+            try { features = AvatarRequirements.Read(existing); }
+            catch (InvalidOperationException) { features = new List<string>(); }
+            var had = features.Remove(feature);
+            if (features.Count > 0)
+            {
+                if (had) extensions[AvatarRequirements.Extension] = AvatarRequirements.Write(features);
+                return had;
+            }
+            extensions.Remove(AvatarRequirements.Extension);
+            if (document.Json.TryGetValue("extensionsUsed", out var used) && used is List<object> names) names.Remove(AvatarRequirements.Extension);
+            return true;
         }
 
         // Drops a bufferView nothing else names: the later ones move down one
