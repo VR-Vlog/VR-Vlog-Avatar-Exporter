@@ -48,6 +48,15 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(json.TryGetValue("extensionsRequired", out var requiredMark) && ((List<object>)requiredMark).Contains(AvatarAnimatorSemantics.Extension), Is.False);
             Assert.That(AvatarAnimatorSemantics.Read(((Dictionary<string, object>)json["extensions"])[AvatarAnimatorSemantics.Extension]), Is.EqualTo(new[] { AvatarAnimatorSemantics.Reference }));
             Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey])[AvatarAnimatorSemantics.Extension], Is.EqualTo("1.2.9"));
+            // And the feature a reader needs to show the FX so, for an app
+            // that does not know it to tell the user to update.
+            Assert.That((List<object>)json["extensionsUsed"], Has.Member(AvatarRequirements.Extension));
+            Assert.That(json.TryGetValue("extensionsRequired", out var requiredFeatures) && ((List<object>)requiredFeatures).Contains(AvatarRequirements.Extension), Is.False,
+                "Apps that do not know the requirements still open the file.");
+            Assert.That(JsonDom.Serialize(((Dictionary<string, object>)json["extensions"])[AvatarRequirements.Extension]),
+                Is.EqualTo("{\"schemaVersion\":1,\"features\":[\"avatar_fx_reference\"]}"));
+            Assert.That(AvatarRequirements.Read(((Dictionary<string, object>)json["extensions"])[AvatarRequirements.Extension]), Is.EqualTo(new[] { AvatarRequirements.FxReference }));
+            Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey])[AvatarRequirements.Extension], Is.EqualTo("1.4.1"));
 
             var data = Read(json);
             var nodes = Nodes(json);
@@ -2419,6 +2428,8 @@ namespace VRVlog.LilToonExporter.Tests
             var without = GlbDocument.Read(faulted);
             Assert.That(((List<object>)without.Json["extensionsUsed"]).Contains(AvatarAnimatorData.Extension), Is.False);
             Assert.That(((List<object>)without.Json["extensionsUsed"]).Contains(AvatarAnimatorSemantics.Extension), Is.False, "No mark without the animator.");
+            Assert.That(((List<object>)without.Json["extensionsUsed"]).Contains(AvatarRequirements.Extension), Is.False, "No requirement without the animator.");
+            Assert.That(without.Find("extensions")?.ContainsKey(AvatarRequirements.Extension) ?? false, Is.False);
 
             var stripped = Strip(withExtension);
             Assert.That(JsonDom.Serialize(stripped.Json), Is.EqualTo(JsonDom.Serialize(without.Json)));
@@ -2436,9 +2447,11 @@ namespace VRVlog.LilToonExporter.Tests
 
             Assert.That(((List<object>)json["extensionsUsed"]).Contains(AvatarAnimatorData.Extension), Is.False);
             Assert.That(((List<object>)json["extensionsUsed"]).Contains(AvatarAnimatorSemantics.Extension), Is.False, "No mark without the animator.");
+            Assert.That(((List<object>)json["extensionsUsed"]).Contains(AvatarRequirements.Extension), Is.False, "No requirement without the animator.");
             var extras = (Dictionary<string, object>)((Dictionary<string, object>)json["asset"])["extras"];
             Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).ContainsKey(AvatarAnimatorData.Extension), Is.False);
             Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).ContainsKey(AvatarAnimatorSemantics.Extension), Is.False);
+            Assert.That(((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).ContainsKey(AvatarRequirements.Extension), Is.False);
             var entry = report.Fallbacks.Results.Single(result => result.Stage != null);
             Assert.That(entry.Stage, Is.EqualTo(ExportStage.AvatarAnimator));
             Assert.That(entry.Reason, Is.EqualTo(AvatarAnimatorCapture.TooLarge));
@@ -2461,6 +2474,8 @@ namespace VRVlog.LilToonExporter.Tests
             var written = Read(injected);
             Assert.That(written.Motions.Count, Is.EqualTo(data.Motions.Count));
             Assert.That(((Dictionary<string, object>)injected["extensions"]).ContainsKey(AvatarAnimatorSemantics.Extension), Is.True, "The mark is not counted in the limit.");
+            Assert.That(AvatarRequirements.Read(((Dictionary<string, object>)injected["extensions"])[AvatarRequirements.Extension]), Is.EqualTo(new[] { AvatarRequirements.FxReference }),
+                "Nor the requirement, which is listed once when the file had it already.");
             AvatarAnimatorCapture.MaximumBytes = size - 1;
             Assert.That(() => AvatarAnimatorCapture.Inject(exported, data),
                 Throws.InvalidOperationException.With.Message.EqualTo(AvatarAnimatorCapture.TooLarge));
@@ -3087,14 +3102,15 @@ namespace VRVlog.LilToonExporter.Tests
             ((List<object>)json["nodes"]).Cast<Dictionary<string, object>>().Select(node => node.TryGetValue("name", out var name) ? (string)name : null).ToList();
 
         // The file without the extension, its packed document's bufferView
-        // and bytes and the mark of AvatarAnimatorSemantics gone as well,
-        // written and read again.
+        // and bytes, the mark of AvatarAnimatorSemantics and the requirement
+        // of AvatarRequirements gone as well, written and read again.
         static GlbDocument Strip(GlbDocument glb)
         {
             Assert.That(AvatarAnimatorPacking.Remove(glb), Is.True);
             var extras = (Dictionary<string, object>)((Dictionary<string, object>)glb.Json["asset"])["extras"];
             ((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).Remove(AvatarAnimatorData.Extension);
             ((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).Remove(AvatarAnimatorSemantics.Extension);
+            ((Dictionary<string, object>)extras[AvatarFormatVersions.RequiredAppVersionsKey]).Remove(AvatarRequirements.Extension);
             return GlbDocument.Read(glb.Write());
         }
 

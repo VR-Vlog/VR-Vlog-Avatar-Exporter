@@ -1452,6 +1452,12 @@ namespace VRVlog.LilToonExporter
             // because the readers of the animator reject keys they do not know.
             // Remove takes the two together.
             document.PlaceExtension(AvatarAnimatorSemantics.Extension, AvatarAnimatorSemantics.Write(new[] { AvatarAnimatorSemantics.Reference }));
+            // And the feature a reader needs to show the FX so, in
+            // VRVLOG_requirements: an app that does not know the feature tells
+            // the user to update. It is not the mark: the mark says how to read
+            // the FX, the requirement which features a reader needs, by name
+            // and not by app or exporter version. Remove takes it too.
+            AvatarAnimatorPacking.Require(document, VRVlog.AvatarFormats.AvatarRequirements.FxReference);
             return document.Write();
         }
 
@@ -1467,7 +1473,8 @@ namespace VRVlog.LilToonExporter
 
         // The file as written without the extension: its entry in extensions
         // and in extensionsUsed go, and the bufferView of the packed document
-        // with its bytes, and the mark of AvatarAnimatorSemantics with it
+        // with its bytes, and the mark of AvatarAnimatorSemantics and the
+        // requirement AvatarRequirements.FxReference with it
         // (AvatarAnimatorPacking.Remove); the rest stays as it is.
         internal static byte[] Remove(byte[] bytes)
         {
