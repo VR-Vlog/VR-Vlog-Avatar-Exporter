@@ -140,10 +140,14 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(overlapped.Binary, Is.SameAs(binary));
         }
 
-        // The mark of AvatarAnimatorSemantics, as AvatarAnimatorCapture.Inject
-        // places it right after the animator.
-        static void Mark(GlbDocument glb) =>
+        // The mark of AvatarAnimatorSemantics and the requirement
+        // AvatarRequirements.FxReference, as AvatarAnimatorCapture.Inject
+        // places them right after the animator.
+        static void Mark(GlbDocument glb)
+        {
             glb.PlaceExtension(AvatarAnimatorSemantics.Extension, AvatarAnimatorSemantics.Write(new[] { AvatarAnimatorSemantics.Reference }));
+            AvatarAnimatorPacking.Require(glb, AvatarRequirements.FxReference);
+        }
 
         // Remove takes the mark with the animator, so that no file keeps the
         // mark without the animator it is about.
@@ -156,7 +160,9 @@ namespace VRVlog.LilToonExporter.Tests
             Mark(with);
             var read = GlbDocument.Read(with.Write());
             Assert.That((List<object>)read.Json["extensionsUsed"], Has.Member(AvatarAnimatorSemantics.Extension));
-            Assert.That(read.Json.ContainsKey("extensionsRequired"), Is.False, "Apps that do not know the mark still open the file.");
+            Assert.That((List<object>)read.Json["extensionsUsed"], Has.Member(AvatarRequirements.Extension));
+            Assert.That(read.Json.ContainsKey("extensionsRequired"), Is.False, "Apps that do not know the mark or the requirements still open the file.");
+            Assert.That(JsonDom.Serialize(read.Find("extensions")[AvatarRequirements.Extension]), Is.EqualTo("{\"schemaVersion\":1,\"features\":[\"avatar_fx_reference\"]}"));
 
             Assert.That(AvatarAnimatorPacking.Remove(read), Is.True);
             Assert.That(JsonDom.Serialize(read.Json), Is.EqualTo(JsonDom.Serialize(without.Json)));
@@ -184,6 +190,39 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(required[AvatarAnimatorData.Extension], Is.EqualTo("1.2.9"));
             Assert.That(AvatarFormatVersions.RequiredAppVersion(AvatarAnimatorSemantics.Extension, AvatarAnimatorSemantics.SchemaVersion), Is.EqualTo("1.2.9"));
             Assert.That(AvatarAnimatorSemantics.Read(written.Find("extensions")[AvatarAnimatorSemantics.Extension]), Is.EqualTo(new[] { AvatarAnimatorSemantics.Reference }));
+            Assert.That(required[AvatarRequirements.Extension], Is.EqualTo("1.4.1"));
+            Assert.That(AvatarFormatVersions.RequiredAppVersion(AvatarRequirements.Extension, AvatarRequirements.SchemaVersion), Is.EqualTo("1.4.1"));
+        }
+
+        // Require adds a feature to those listed, once; Remove takes out only
+        // the animator's feature and keeps the others, and the extension goes
+        // when nothing is left.
+        [Test]
+        public void RequirementsKeepOtherFeaturesAndGoWhenEmpty()
+        {
+            var glb = Glb();
+            glb.PlaceExtension(AvatarRequirements.Extension, AvatarRequirements.Write(new[] { "later.feature" }));
+            AvatarAnimatorPacking.Place(glb, Document());
+            Mark(glb);
+            AvatarAnimatorPacking.Require(glb, AvatarRequirements.FxReference);
+            Assert.That(AvatarRequirements.Read(glb.Find("extensions")[AvatarRequirements.Extension]), Is.EqualTo(new[] { "later.feature", AvatarRequirements.FxReference }));
+
+            Assert.That(AvatarAnimatorPacking.Remove(glb), Is.True);
+            Assert.That(AvatarRequirements.Read(glb.Find("extensions")[AvatarRequirements.Extension]), Is.EqualTo(new[] { "later.feature" }));
+            Assert.That((List<object>)glb.Json["extensionsUsed"], Has.Member(AvatarRequirements.Extension));
+            Assert.That(AvatarAnimatorPacking.Remove(glb), Is.False, "Nothing of the animator is left.");
+
+            // Only the animator's feature: the extension goes with it.
+            var only = Glb();
+            Mark(only);
+            Assert.That(AvatarAnimatorPacking.Remove(only), Is.True);
+            Assert.That(JsonDom.Serialize(only.Json), Is.EqualTo(JsonDom.Serialize(Glb().Json)));
+
+            // A shape the reader refuses goes whole.
+            var bad = Glb();
+            bad.PlaceExtension(AvatarRequirements.Extension, new Dictionary<string, object> { ["schemaVersion"] = 2L, ["features"] = new List<object> { "x" } });
+            Assert.That(AvatarAnimatorPacking.Remove(bad), Is.True);
+            Assert.That(JsonDom.Serialize(bad.Json), Is.EqualTo(JsonDom.Serialize(Glb().Json)));
         }
     }
 }
