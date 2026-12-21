@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using VRVlog.LilToonExporter.Vendor.UniGLTF.SpringBoneJobs;
@@ -90,7 +91,8 @@ namespace VRVlog.LilToonExporter
                 var root = roots[component];
                 RequireLocal(copy, root);
                 if (!root.gameObject.activeInHierarchy) { Skip(result, warnings, component, "Root Transformが非表示"); continue; }
-                plans.Add(Plan(component, root, roots, children, body, warnings));
+                try { plans.Add(Plan(component, root, roots, children, body, warnings)); }
+                catch (NonFiniteException error) { SkipNonFinite(result, warnings, fallbacks, copy, component, error); }
             }
             // A more local root owns an overlapping moving joint. For the same
             // root, prefer its attached component, then stable hierarchy/component
@@ -110,7 +112,22 @@ namespace VRVlog.LilToonExporter
             foreach (var plan in plans)
             {
                 var component = plan.Source;
-                var normalized = Normalize(plan, owners, existing, used, warnings);
+                // Read every value first, so a PhysBone that has to be left out has
+                // written nothing yet. Its bones stay its own and simply do not swing.
+                List<List<PlannedJoint>> normalized;
+                var settings = new Dictionary<Transform, JointSettings>();
+                try
+                {
+                    normalized = Normalize(plan, owners, existing, used, warnings);
+                    foreach (var chain in normalized)
+                        for (var i = 0; i < chain.Count - 1; i++)
+                        {
+                            // Curve coordinates always use the unsplit source PB.
+                            var t = plan.MaximumDepth > 0 ? (float)plan.Depths[chain[i].Node] / plan.MaximumDepth : 0;
+                            settings.Add(chain[i].Node, ReadSettings(component, t));
+                        }
+                }
+                catch (NonFiniteException error) { SkipNonFinite(result, warnings, fallbacks, copy, component, error); continue; }
                 if (normalized.Count == 0)
                 { Skip(result, warnings, component, "有効な連鎖なし（除外・既存VRM・優先するPhysBone・長さを確認）"); continue; }
                 var group = ConvertColliders(component, copy, colliders, instance, warnings, fallbacks);
@@ -132,11 +149,9 @@ namespace VRVlog.LilToonExporter
                         var joint = node.GetComponent<VRM10SpringBoneJoint>() ?? node.gameObject.AddComponent<VRM10SpringBoneJoint>();
                         if (i < chain.Count - 1)
                         {
-                            // Curve coordinates always use the unsplit source PB.
-                            var t = plan.MaximumDepth > 0 ? (float)plan.Depths[node] / plan.MaximumDepth : 0;
                             var bone = chain[i + 1].Position - node.position;
                             if (chain[i + 1].Follows) ApplyFollow(joint, bone);
-                            else ApplyForces(component, joint, t, bone, ref settled);
+                            else ApplyForces(joint, settings[node], bone, ref settled);
                             result.Joints++;
                         }
                         spring.Joints.Add(joint);
@@ -247,11 +262,13 @@ namespace VRVlog.LilToonExporter
             if (leftHumanoid) warnings?.Add(source.name + ": Humanoidのボーンはアニメーションに従うよう揺れものから外しました。");
             foreach (var point in plan.Chains.SelectMany(c => c))
                 if (!Finite(point.Position.x) || !Finite(point.Position.y) || !Finite(point.Position.z))
-                    throw Unsupported(source, "ボーン位置が非有限値");
+                    throw new NonFiniteException("ボーンの位置", point.Position);
             foreach (var chain in plan.Chains)
                 for (var i = 0; i < chain.Count - 1; i++)
-                    if (!Finite(Vector3.Distance(chain[i].Position, chain[i + 1].Position)))
-                        throw Unsupported(source, "ボーンの長さが非有限値");
+                {
+                    var length = Vector3.Distance(chain[i].Position, chain[i + 1].Position);
+                    if (!Finite(length)) throw new NonFiniteException("ボーンの長さ", length);
+                }
             return plan;
         }
 
@@ -292,7 +309,7 @@ namespace VRVlog.LilToonExporter
                         var parent = chain[i].Node;
                         var offset = parent.InverseTransformPoint(terminal.Position);
                         if (!Finite(offset.x) || !Finite(offset.y) || !Finite(offset.z))
-                            throw Unsupported(plan.Source, "境界末端の位置が非有限値");
+                            throw new NonFiniteException("ボーンの位置", offset);
                         terminal = new PlannedJoint { Parent = parent, Offset = offset }; boundary = true;
                     }
                     else if (terminal.Node != null) used.Add(terminal.Node);
@@ -341,7 +358,52 @@ namespace VRVlog.LilToonExporter
             joint.m_anglelimitType = AnglelimitTypes.None;
         }
 
-        static void ApplyForces(Component source, VRM10SpringBoneJoint joint, float depth, Vector3 bone, ref Quaternion settled)
+        // One joint's values of the PhysBone, at the joint's place on the curves.
+        struct JointSettings
+        {
+            internal PhysBoneMotionMapping.Settings Motion;
+            internal float Radius, Pitch, Yaw;
+            internal AnglelimitTypes Limit;
+            internal Quaternion LimitSpace;
+        }
+
+        static JointSettings ReadSettings(Component source, float depth)
+        {
+            var settings = new JointSettings
+            {
+                Motion = new PhysBoneMotionMapping.Settings
+                {
+                    Pull = Mathf.Clamp01(Curve(source, "pull", depth, .2f)),
+                    Spring = Mathf.Clamp01(Curve(source, "spring", depth, .2f)),
+                    Stiffness = Mathf.Clamp01(Curve(source, "stiffness", depth, 0)),
+                    Gravity = Mathf.Clamp(Curve(source, "gravity", depth, 0), -1, 1),
+                    Falloff = Mathf.Clamp01(Curve(source, "gravityFalloff", depth, 0)),
+                    Immobile = EnumNumber(source, "immobileType", 0) == 0 ? Mathf.Clamp01(Curve(source, "immobile", depth, 0)) : 0,
+                    Advanced = EnumNumber(source, "integrationType", 0) == 1,
+                    GravityTurnsRest = EnumNumber(source, "version", 1) >= 1
+                },
+                Radius = Mathf.Max(0, Curve(source, "radius", depth, 0))
+            };
+            var limit = EnumNumber(source, "limitType", 0);
+            if (limit < 0 || limit > 3) throw Unsupported(source, "Limit Type");
+            settings.Limit = limit == 0 ? AnglelimitTypes.None : limit == 1 ? AnglelimitTypes.Cone :
+                limit == 2 ? AnglelimitTypes.Hinge : AnglelimitTypes.Spherical;
+            // Without a limit the file holds no angle, so none of these can stop the swing.
+            settings.LimitSpace = Quaternion.identity;
+            if (limit == 0) return settings;
+            var rotation = Vector(source, "limitRotation", Vector3.zero);
+            rotation.x *= CurveMultiplier(source, "limitRotationXCurve", depth);
+            rotation.y *= CurveMultiplier(source, "limitRotationYCurve", depth);
+            rotation.z *= CurveMultiplier(source, "limitRotationZCurve", depth);
+            if (!Finite(rotation.x) || !Finite(rotation.y) || !Finite(rotation.z)) throw new NonFiniteException(Label("limitRotation"), rotation);
+            settings.LimitSpace = Quaternion.Euler(rotation);
+            settings.Pitch = Mathf.Clamp(Curve(source, "maxAngleX", depth, 45), 0, 180) * Mathf.Deg2Rad;
+            // Only Polar has a second angle.
+            if (limit == 3) settings.Yaw = Mathf.Clamp(Curve(source, "maxAngleZ", depth, 45), 0, 90) * Mathf.Deg2Rad;
+            return settings;
+        }
+
+        static void ApplyForces(VRM10SpringBoneJoint joint, in JointSettings settings, Vector3 bone, ref Quaternion settled)
         {
             // A documented approximation, not SDK solver equivalence.
             // The solver multiplies the force by this bone's world scale, so
@@ -350,34 +412,17 @@ namespace VRVlog.LilToonExporter
             var largest = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z));
             var length = largest > 0 ? bone.magnitude / largest : 0;
             var rest = settled * bone.normalized;
-            var forces = PhysBoneMotionMapping.Map(new PhysBoneMotionMapping.Settings
-            {
-                Pull = Mathf.Clamp01(Curve(source, "pull", depth, .2f)),
-                Spring = Mathf.Clamp01(Curve(source, "spring", depth, .2f)),
-                Stiffness = Mathf.Clamp01(Curve(source, "stiffness", depth, 0)),
-                Gravity = Mathf.Clamp(Curve(source, "gravity", depth, 0), -1, 1),
-                Falloff = Mathf.Clamp01(Curve(source, "gravityFalloff", depth, 0)),
-                Immobile = EnumNumber(source, "immobileType", 0) == 0 ? Mathf.Clamp01(Curve(source, "immobile", depth, 0)) : 0,
-                Advanced = EnumNumber(source, "integrationType", 0) == 1,
-                GravityTurnsRest = EnumNumber(source, "version", 1) >= 1
-            }, length, rest);
+            var forces = PhysBoneMotionMapping.Map(settings.Motion, length, rest);
             joint.m_stiffnessForce = forces.Stiffness;
             joint.m_dragForce = forces.Drag;
             joint.m_gravityPower = forces.GravityPower;
             joint.m_gravityDir = forces.GravityDirection;
             settled = Quaternion.FromToRotation(rest, forces.Settled) * settled;
-            joint.m_jointRadius = Mathf.Max(0, Curve(source, "radius", depth, 0));
-            var limit = EnumNumber(source, "limitType", 0);
-            if (limit < 0 || limit > 3) throw Unsupported(source, "Limit Type");
-            joint.m_anglelimitType = limit == 0 ? AnglelimitTypes.None : limit == 1 ? AnglelimitTypes.Cone :
-                limit == 2 ? AnglelimitTypes.Hinge : AnglelimitTypes.Spherical;
-            var rotation = Vector(source, "limitRotation", Vector3.zero);
-            rotation.x *= CurveMultiplier(source, "limitRotationXCurve", depth);
-            rotation.y *= CurveMultiplier(source, "limitRotationYCurve", depth);
-            rotation.z *= CurveMultiplier(source, "limitRotationZCurve", depth);
-            joint.m_limitSpaceOffset = Quaternion.Euler(rotation);
-            joint.m_pitch = Mathf.Clamp(Curve(source, "maxAngleX", depth, 45), 0, 180) * Mathf.Deg2Rad;
-            joint.m_yaw = Mathf.Clamp(Curve(source, "maxAngleZ", depth, 45), 0, 90) * Mathf.Deg2Rad;
+            joint.m_jointRadius = settings.Radius;
+            joint.m_anglelimitType = settings.Limit;
+            joint.m_limitSpaceOffset = settings.LimitSpace;
+            joint.m_pitch = settings.Pitch;
+            joint.m_yaw = settings.Yaw;
         }
 
         static VRM10SpringBoneColliderGroup ConvertColliders(Component source, GameObject copy,
@@ -416,16 +461,29 @@ namespace VRVlog.LilToonExporter
                         fallbacks?.Add(ExportFallbackKind.ColliderSkipped, collider.name, copy.transform, collider.transform);
                         continue;
                     }
+                    // Only the values this shape uses.
+                    var rotation = Quaternion.identity; Vector3 position; float radius = 0, height = 0;
+                    try
+                    {
+                        position = Vector(collider, "position", Vector3.zero);
+                        if (shape != 0) rotation = Rotation(collider, "rotation");
+                        if (shape != 2) radius = Mathf.Max(0, Number(collider, "radius", 0));
+                        if (shape == 1) height = Number(collider, "height", 0);
+                    }
+                    catch (NonFiniteException error)
+                    {
+                        WarnOnce(warnings, source.name + ": " + error.Message + "のコライダーを当たり判定から外しました（" + collider.name + "）");
+                        fallbacks?.Add(ExportFallbackKind.ColliderSkipped, collider.name, copy.transform, collider.transform);
+                        continue;
+                    }
                     converted = root.gameObject.AddComponent<VRM10SpringBoneCollider>();
                     converted.ColliderType = shape == 0 ? (inside ? VRM10SpringBoneColliderTypes.SphereInside : VRM10SpringBoneColliderTypes.Sphere) :
                         shape == 1 ? (inside ? VRM10SpringBoneColliderTypes.CapsuleInside : VRM10SpringBoneColliderTypes.Capsule) : VRM10SpringBoneColliderTypes.Plane;
-                    var rotation = Read(collider, "rotation", Quaternion.identity);
-                    if (!Finite(rotation.x) || !Finite(rotation.y) || !Finite(rotation.z) || !Finite(rotation.w)) throw Unsupported(collider, "非有限の回転");
-                    converted.Offset = Vector(collider, "position", Vector3.zero);
-                    converted.Radius = Mathf.Max(0, Number(collider, "radius", 0));
+                    converted.Offset = position;
+                    converted.Radius = radius;
                     if (shape == 1)
                     {
-                        var offset = rotation * Vector3.up * Mathf.Max(0, Number(collider, "height", 0) * .5f - converted.Radius);
+                        var offset = rotation * Vector3.up * Mathf.Max(0, height * .5f - converted.Radius);
                         converted.Tail = converted.Offset + offset; converted.Offset -= offset;
                         // A capsule no longer than its diameter has no length. The solver's
                         // inside capsule divides by that length, gets NaN and never collides,
@@ -454,12 +512,21 @@ namespace VRVlog.LilToonExporter
         static void ReportApproximations(Component source, ICollection<string> warnings)
         {
             void Note(string sentence) => warnings?.Add(ExportNoteText.Spring(source.name, sentence));
+            // Values the file does not hold: one that is not a number counts as 0, as in the PhysBone table.
+            float Unwritten(string name)
+            {
+                var value = Read(source, name, 0f);
+                if (Finite(value)) return value;
+                Note(new NonFiniteException(Label(name), value).Message + "のため、0として扱いました。");
+                return 0;
+            }
             Note(ExportNoteText.SpringForces);
             if (EnumNumber(source, "integrationType", 0) != 0) Note(ExportNoteText.SpringAdvanced);
-            if (Number(source, "immobile", 0) != 0)
+            if (Unwritten("immobile") != 0)
                 Note(EnumNumber(source, "immobileType", 0) == 0 ? ExportNoteText.SpringImmobileAllMotion : ExportNoteText.SpringImmobileWorld);
-            if (Number(source, "gravityFalloff", 0) != 0) Note(ExportNoteText.SpringGravityFalloff);
-            if (Number(source, "maxStretch", 0) != 0 || Number(source, "maxSquish", 0) != 0 || Number(source, "stretchMotion", 0) != 0)
+            if (Unwritten("gravityFalloff") != 0) Note(ExportNoteText.SpringGravityFalloff);
+            // Not short-circuited: each value that is not a number has its own note.
+            if (Unwritten("maxStretch") != 0 | Unwritten("maxSquish") != 0 | Unwritten("stretchMotion") != 0)
                 Note(ExportNoteText.SpringStretch);
             if (Read(source, "isAnimated", false)) Note(ExportNoteText.SpringAnimated);
             if (EnumNumber(source, "limitType", 0) != 0) Note(ExportNoteText.SpringLimit);
@@ -525,6 +592,12 @@ namespace VRVlog.LilToonExporter
         }
         static void Skip(Result result, ICollection<string> warnings, Component component, string reason)
         { result.Skipped++; warnings?.Add(component.name + ": PhysBoneを省略 — " + reason); }
+        static void SkipNonFinite(Result result, ICollection<string> warnings, ExportFallbackReport fallbacks, GameObject copy,
+            Component component, NonFiniteException error)
+        {
+            Skip(result, warnings, component, error.Message + "のため、揺らさずに書き出しました。");
+            fallbacks?.Add(ExportFallbackKind.PhysBoneSkipped, component.name, copy.transform, component.transform);
+        }
         // A skipped collider shared by several PhysBones is reported once per PhysBone name.
         static void WarnOnce(ICollection<string> warnings, string message)
         {
@@ -532,14 +605,25 @@ namespace VRVlog.LilToonExporter
         }
         static Exception Unsupported(Component component, string reason) => new InvalidOperationException(component.name + ": PhysBoneを変換できません: " + reason);
         static IEnumerable<object> Items(object value) => value is IEnumerable items ? items.Cast<object>() : Enumerable.Empty<object>();
+        // A value that is NaN or infinite. Only the PhysBone or the collider that has
+        // it is left out; one broken value must not cost the avatar its export.
+        sealed class NonFiniteException : Exception
+        {
+            internal NonFiniteException(string label, object value) :
+                base(label + "が数値でない値（" + System.Convert.ToString(value, CultureInfo.InvariantCulture) + "）") { }
+        }
+        // The name the Inspector shows: "maxStretch" is "Max Stretch".
+        static string Label(string name) => ObjectNames.NicifyVariableName(name);
         static float Number(Component source, string name, float fallback)
-        { var value = Read(source, name, fallback); if (!Finite(value)) throw Unsupported(source, name + "が非有限値"); return value; }
+        { var value = Read(source, name, fallback); if (!Finite(value)) throw new NonFiniteException(Label(name), value); return value; }
         static Vector3 Vector(Component source, string name, Vector3 fallback)
-        { var v = Read(source, name, fallback); if (!Finite(v.x) || !Finite(v.y) || !Finite(v.z)) throw Unsupported(source, name + "が非有限値"); return v; }
+        { var v = Read(source, name, fallback); if (!Finite(v.x) || !Finite(v.y) || !Finite(v.z)) throw new NonFiniteException(Label(name), v); return v; }
+        static Quaternion Rotation(Component source, string name)
+        { var q = Read(source, name, Quaternion.identity); if (!Finite(q.x) || !Finite(q.y) || !Finite(q.z) || !Finite(q.w)) throw new NonFiniteException(Label(name), q); return q; }
         static float Curve(Component source, string name, float depth, float fallback)
-        { var value = Number(source, name, fallback) * CurveMultiplier(source, name + "Curve", depth); if (!Finite(value)) throw Unsupported(source, name + "Curveが非有限値"); return value; }
+        { var value = Number(source, name, fallback) * CurveMultiplier(source, name + "Curve", depth); if (!Finite(value)) throw new NonFiniteException(Label(name + "Curve"), value); return value; }
         static float CurveMultiplier(Component source, string name, float depth)
-        { var curve = Read<AnimationCurve>(source, name, null); var value = curve == null || curve.length == 0 ? 1 : curve.Evaluate(depth); if (!Finite(value)) throw Unsupported(source, name + "が非有限値"); return value; }
+        { var curve = Read<AnimationCurve>(source, name, null); var value = curve == null || curve.length == 0 ? 1 : curve.Evaluate(depth); if (!Finite(value)) throw new NonFiniteException(Label(name), value); return value; }
         static int EnumNumber(Component source, string name, int fallback) => System.Convert.ToInt32(Member(source, name) ?? fallback);
         static T Read<T>(Component source, string name, T fallback) => Member(source, name) is T value ? value : fallback;
         static object Member(Component source, string name)

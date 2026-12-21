@@ -965,7 +965,157 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(source); }
         }
 
-        [TestCase("endpointPosition")]
+        // Two chains side by side: "Broken" gets the value under test, "Whole" never does.
+        static GameObject TwoChains(out Component broken, out Component whole)
+        {
+            var source = new GameObject("source");
+            Component Chain(string name, Vector3 position)
+            {
+                var root = Child(source.transform, name, position);
+                Child(Child(root, name + " middle", Vector3.down * .1f), name + " tip", Vector3.down * .1f);
+                return PhysBone(root.gameObject);
+            }
+            broken = Chain("Broken", Vector3.left); whole = Chain("Whole", Vector3.right);
+            return source;
+        }
+
+        // Every number the conversion wrote for the chains of one PhysBone.
+        static string Written(GameObject copy, string name) => string.Join("\n", copy.GetComponent<Vrm10Instance>().SpringBone.Springs
+            .Where(spring => spring.Name == name).SelectMany(spring => spring.Joints).Select(joint => string.Join(" ",
+                joint.name, joint.m_stiffnessForce.ToString("R"), joint.m_dragForce.ToString("R"), joint.m_gravityPower.ToString("R"), joint.m_gravityDir.ToString("R"),
+                joint.m_jointRadius.ToString("R"), joint.m_anglelimitType, joint.m_pitch.ToString("R"), joint.m_yaw.ToString("R"), joint.m_limitSpaceOffset.ToString("R"))));
+
+        static void SkipWithoutField(Component component, string name)
+        {
+            using var data = new SerializedObject(component);
+            if (data.FindProperty(name) == null) Assert.Ignore(name + " needs a later VRChat SDK.");
+        }
+
+        // The file has no stretch, so a stretch value that is not a number changes nothing in it.
+        [TestCase("maxStretch", float.NaN)][TestCase("maxStretch", float.PositiveInfinity)][TestCase("maxStretch", float.NegativeInfinity)]
+        [TestCase("maxSquish", float.NaN)][TestCase("maxSquish", float.PositiveInfinity)][TestCase("maxSquish", float.NegativeInfinity)]
+        [TestCase("stretchMotion", float.NaN)][TestCase("stretchMotion", float.PositiveInfinity)][TestCase("stretchMotion", float.NegativeInfinity)]
+        public void AStretchValueThatIsNotANumberCountsAsZero(string field, float value)
+        {
+            var source = TwoChains(out var broken, out _); GameObject copy = null, expected = null;
+            try
+            {
+                SkipWithoutField(broken, field);
+                Set(broken, field, 0f);
+                expected = Object.Instantiate(source);
+                PhysBoneSpringExport.Convert(source, expected, new List<string>());
+                Set(broken, field, value);
+                copy = Object.Instantiate(source);
+                var warnings = new List<string>(); var fallbacks = new ExportFallbackReport();
+                var result = PhysBoneSpringExport.Convert(source, copy, warnings, fallbacks);
+                Assert.That(result.Converted, Is.EqualTo(2)); Assert.That(result.Skipped, Is.Zero);
+                foreach (var name in new[] { "Broken", "Whole" })
+                    Assert.That(Written(copy, name), Is.Not.Empty.And.EqualTo(Written(expected, name)), name);
+                var label = ObjectNames.NicifyVariableName(field);
+                Assert.That(warnings.Where(w => w.Contains("数値でない値")).Single(), Does.StartWith("Broken: " + label + "が").And.Contains("0として扱いました"));
+                Assert.That(warnings, Has.None.EqualTo(ExportNoteText.Spring("Broken", ExportNoteText.SpringStretch)), "0 does not stretch.");
+                Assert.That(fallbacks.Count, Is.Zero, "Nothing was left out.");
+            }
+            finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(expected); Object.DestroyImmediate(source); }
+        }
+
+        [Test]
+        public void EveryBrokenStretchValueIsNamed()
+        {
+            var source = TwoChains(out var broken, out _); GameObject copy = null;
+            try
+            {
+                Set(broken, "maxStretch", float.NaN); Set(broken, "immobile", float.NaN); Set(broken, "immobileType", 1);
+                copy = Object.Instantiate(source);
+                var warnings = new List<string>();
+                Assert.That(PhysBoneSpringExport.Convert(source, copy, warnings).Converted, Is.EqualTo(2), "Immobile (World) is not written either.");
+                Assert.That(warnings, Has.Some.StartsWith("Broken: Max Stretchが").And.Some.StartsWith("Broken: Immobileが"));
+            }
+            finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(source); }
+        }
+
+        // A value the swing is made of cannot be guessed: that PhysBone stays still and the others are untouched.
+        [TestCase("pull", "Pull")][TestCase("spring", "Spring")][TestCase("stiffness", "Stiffness")][TestCase("gravity", "Gravity")]
+        [TestCase("gravityFalloff", "Gravity Falloff")][TestCase("immobile", "Immobile")][TestCase("radius", "Radius")]
+        [TestCase("endpointPosition", "Endpoint Position")][TestCase("maxAngleX", "Max Angle X")][TestCase("limitRotation", "Limit Rotation")]
+        [TestCase("pullCurve", "Pull Curve")][TestCase("radiusCurve", "Radius Curve")][TestCase("limitRotationXCurve", "Limit Rotation")]
+        public void AValueThatIsNotANumberLeavesOutOnlyItsPhysBone(string field, string label)
+        {
+            var source = TwoChains(out var broken, out _); GameObject copy = null, expected = null;
+            try
+            {
+                Set(broken, "limitType", 1);
+                expected = Object.Instantiate(source);
+                PhysBoneSpringExport.Convert(source, expected, new List<string>());
+                // Unity drops a key that is not a number, so a curve only gets there by overflowing.
+                if (field.EndsWith("Curve")) Set(broken, field, AnimationCurve.Constant(0, 1, float.MaxValue));
+                else if (field == "endpointPosition" || field == "limitRotation") Set(broken, field, new Vector3(float.NaN, 0, 0));
+                else Set(broken, field, float.NaN);
+                if (field == "pullCurve") Set(broken, "pull", 10f);
+                if (field == "radiusCurve") Set(broken, "radius", 10f);
+                if (field == "limitRotationXCurve") Set(broken, "limitRotation", new Vector3(10, 0, 0));
+                copy = Object.Instantiate(source);
+                var bones = copy.GetComponentsInChildren<Transform>(true).Length;
+                var warnings = new List<string>(); var fallbacks = new ExportFallbackReport();
+                var result = PhysBoneSpringExport.Convert(source, copy, warnings, fallbacks);
+                Assert.That(result.Converted, Is.EqualTo(1)); Assert.That(result.Skipped, Is.EqualTo(1));
+                Assert.That(Written(copy, "Whole"), Is.Not.Empty.And.EqualTo(Written(expected, "Whole")));
+                Assert.That(copy.transform.Find("Broken").GetComponentsInChildren<VRM10SpringBoneJoint>(true), Is.Empty, "It does not swing.");
+                Assert.That(copy.transform.Find("Broken/Broken middle/Broken tip"), Is.Not.Null, "Its bones stay.");
+                Assert.That(warnings.Single(w => w.Contains("数値でない値")), Does.StartWith("Broken: PhysBoneを省略 — " + label + "が").And.Contains("揺らさずに書き出しました"));
+                var entry = fallbacks.Results.Single();
+                Assert.That((entry.Outcome, entry.Category, entry.Name, entry.Path), Is.EqualTo((ExportOutcome.Omitted, "揺れ物", "Broken", "Broken")));
+            }
+            finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(expected); Object.DestroyImmediate(source); }
+        }
+
+        // The Inspector hides the angles without a limit, and the file has none.
+        [TestCase("maxAngleX")][TestCase("maxAngleZ")]
+        public void AnAngleWithoutALimitDoesNotStopTheSwing(string field)
+        {
+            var source = TwoChains(out var broken, out _); GameObject copy = null;
+            try
+            {
+                Set(broken, "limitType", 0); Set(broken, field, float.NaN);
+                copy = Object.Instantiate(source);
+                Assert.That(PhysBoneSpringExport.Convert(source, copy, new List<string>()).Converted, Is.EqualTo(2));
+            }
+            finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(source); }
+        }
+
+        [TestCase("radius", 0)][TestCase("height", 1)][TestCase("position", 0)][TestCase("rotation", 1)]
+        public void AColliderWithAValueThatIsNotANumberIsLeftOutAlone(string field, int shape)
+        {
+            var source = TwoChains(out var broken, out _); GameObject copy = null;
+            try
+            {
+                Component Collider(string name)
+                {
+                    var collider = Child(source.transform, name, Vector3.up).gameObject.AddComponent(OptionalTools.Require(PhysBoneSpringExport.ColliderType, "Real VRChat SDK integration test."));
+                    Set(collider, "shapeType", shape); Set(collider, "radius", .1f); Set(collider, "height", 1f);
+                    return collider;
+                }
+                var bad = Collider("Bad collider"); var good = Collider("Good collider");
+                using (var data = new SerializedObject(bad))
+                {
+                    var property = data.FindProperty(field);
+                    if (field == "position") property.vector3Value = new Vector3(0, float.NaN, 0);
+                    else if (field == "rotation") property.quaternionValue = new Quaternion(float.NaN, 0, 0, 1);
+                    else property.floatValue = float.NaN;
+                    data.ApplyModifiedPropertiesWithoutUndo();
+                }
+                References(broken, "colliders", bad, good);
+                copy = Object.Instantiate(source);
+                var warnings = new List<string>(); var fallbacks = new ExportFallbackReport();
+                var result = PhysBoneSpringExport.Convert(source, copy, warnings, fallbacks);
+                Assert.That(result.Converted, Is.EqualTo(2)); Assert.That(result.Colliders, Is.EqualTo(1));
+                Assert.That(copy.GetComponentsInChildren<VRM10SpringBoneCollider>().Single().name, Is.EqualTo("Good collider"));
+                Assert.That(warnings.Single(w => w.Contains("数値でない値")), Does.StartWith("Broken: ").And.Contains("Bad collider"));
+                Assert.That(fallbacks.Items.Single().Kind, Is.EqualTo(ExportFallbackKind.ColliderSkipped));
+            }
+            finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(source); }
+        }
+
         [TestCase("rootTransform")]
         [TestCase("multiChildType")]
         public void MalformedPhysBoneDataStillStopsConversion(string field)
@@ -975,8 +1125,7 @@ namespace VRVlog.LilToonExporter.Tests
             {
                 var root = Child(source.transform, "root", Vector3.up);
                 var pb = PhysBone(root.gameObject); Set(pb, "endpointPosition", Vector3.down * .1f);
-                if (field == "endpointPosition") Set(pb, field, new Vector3(float.NaN, 0, 0));
-                else if (field == "rootTransform") Set(pb, field, outside.transform);
+                if (field == "rootTransform") Set(pb, field, outside.transform);
                 else Set(pb, field, 99);
                 copy = Object.Instantiate(source);
                 Assert.Throws<InvalidOperationException>(() => PhysBoneSpringExport.Convert(source, copy, new List<string>()));

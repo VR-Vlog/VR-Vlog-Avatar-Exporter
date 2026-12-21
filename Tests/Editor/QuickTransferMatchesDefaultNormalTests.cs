@@ -192,6 +192,47 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
+        // PhysBones with values that are not numbers: a stretch counts as 0, and a
+        // broken pull leaves only its own PhysBone still. Neither takes the others along,
+        // in both transfers and in a strict export (保存).
+        [Test]
+        public void PhysBonesWithValuesThatAreNotNumbersMatch()
+        {
+            NoGraphicsDevice.AllowErrorLogs();
+            var type = OptionalTools.Require(PhysBoneSpringExport.PhysBoneType, "Real VRChat SDK integration test.");
+            using var fixture = new AppTransferQuickExportTests.SavedFixture();
+            var head = fixture.Source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            Component Chain(string name, float x)
+            {
+                var root = new GameObject(name).transform; root.SetParent(head, false); root.localPosition = new Vector3(x, .1f, 0);
+                var tip = new GameObject(name + " tip").transform; tip.SetParent(root, false); tip.localPosition = Vector3.down * .1f;
+                return root.gameObject.AddComponent(type);
+            }
+            Chain("Whole ear", -.1f);
+            AvatarPhysBonesExportTests.Set(Chain("Stretch ear", 0), "maxStretch", float.NaN);
+            AvatarPhysBonesExportTests.Set(Chain("Pull ear", .1f), "pull", float.NaN);
+            Assert.That(EditorSceneManager.SaveScene(fixture.Source.scene), Is.True);
+
+            string[] Springs(Dictionary<string, object> json) => Items((Dictionary<string, object>)((Dictionary<string, object>)json["extensions"])["VRMC_springBone"], "springs")
+                .OfType<Dictionary<string, object>>().Select(spring => spring["name"] as string).OrderBy(name => name, StringComparer.Ordinal).ToArray();
+            var swinging = new[] { "Stretch ear", "Whole ear" };
+            var (quick, normal) = ExportBoth(fixture.Source);
+            AssertSame(quick, normal);
+            foreach (var transferred in new[] { quick, normal })
+            {
+                Assert.That(Springs(Read(transferred.Path).Json), Is.EqualTo(swinging));
+                Assert.That(transferred.ResultList, Does.Contain("Pull ear"), "The PhysBone that stays still is in the result list.");
+            }
+
+            var warnings = new List<string>(); var report = new ExportRecoveryReport();
+            Assert.That(report.ContinueOnStageFailure, Is.False, "保存 stops at a stage that fails.");
+            var bytes = UniVrmOneClickExporter.Export(fixture.Source, "Avatar", "Tests", warnings: warnings,
+                exporterVersion: "2.3.0", lilToonVersion: "2.3.4", recoveryReport: report);
+            Assert.That(report.Succeeded, Is.True);
+            Assert.That(Springs(GlbDocument.Read(bytes).Json), Is.EqualTo(swinging));
+            Assert.That(warnings, Has.Some.StartsWith("Stretch ear: Max Stretch").And.Some.StartsWith("Pull ear: PhysBoneを省略 — Pull"));
+        }
+
         // A board used for another avatar, with choices that belong to that
         // avatar, starts over for this one: the open board then holds what the
         // hidden board of the quick transfer starts from.
