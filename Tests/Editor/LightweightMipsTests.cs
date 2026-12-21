@@ -20,7 +20,8 @@ namespace VRVlog.LilToonExporter.Tests
 
         // On: the opaque main texture loses its stored mips; the normal map, the
         // reflection cube and the cutout material's texture keep theirs. Off:
-        // every texture keeps its mips. The preview builds the left-out chain
+        // every texture keeps its mips. On also halves the uncompressed 64px main
+        // texture to 32px (its light tier). The preview builds the left-out chain
         // the way the app does, so it samples every level either way.
         [TestCase(false)]
         [TestCase(true)]
@@ -58,9 +59,9 @@ namespace VRVlog.LilToonExporter.Tests
                 using (ExportVrmLilToonPreview.Apply(bytes, f.Imported.gameObject))
                 {
                     var image = (Texture2D)f.ImportedFront.sharedMaterial.GetTexture("_MainTex");
-                    Assert.That(image.mipmapCount, Is.EqualTo(7));
+                    Assert.That(image.mipmapCount, Is.EqualTo(on ? 6 : 7));
                     Assert.That(image.isReadable, Is.False);
-                    foreach (var mip in new[] { 0, 3, 6 })
+                    foreach (var mip in new[] { 0, 3, image.mipmapCount - 1 })
                         AssertRgba(LilToonFullTexture.Read(image, mip, 0, false, true, false), MainColor, mip);
                     Assert.That(f.ImportedFront.sharedMaterial.GetTexture("_BumpMap").mipmapCount, Is.EqualTo(5));
                 }

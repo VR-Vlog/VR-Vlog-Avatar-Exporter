@@ -23,6 +23,11 @@
       "name": "com.anatawa12.avatar-optimizer",
       "expression": "[1.9,2.0)",
       "define": "VRVLOG_AAO_GENERIC_PLATFORM"
+    },
+    {
+      "name": "com.anatawa12.avatar-optimizer",
+      "expression": "[1.8,1.10)",
+      "define": "VRVLOG_AAO_TRACE"
     }
   ]
 }
