@@ -190,6 +190,30 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(ExportSettingsStore.Load(fixture.Avatar).Lightweight, Is.EqualTo(LightweightLevel.Max), "Going back to the default applies.");
         }
 
+        // モデルの品質: on unless the avatar saved it off. An entry from an
+        // earlier version has no such field and keeps the default; the level
+        // beside it is read as before.
+        [Test]
+        public void TheHighQualityTierIsOnUnlessSavedOff()
+        {
+            using var fixture = new SavedAvatar();
+            Assert.That(new ExportSettings().HighQualityTier, Is.True);
+            Assert.That(ExportSettingsStore.Load(fixture.Avatar).HighQualityTier, Is.True);
+            ExportSettingsStore.Save(fixture.Avatar, new ExportSettings { HighQualityTier = false });
+            Assert.That(File.ReadAllText(storePath), Does.Contain(ExpressionPresetStore.KeyFor(fixture.Avatar)), "It differs from the default, so it has an entry.");
+            var loaded = ExportSettingsStore.Load(fixture.Avatar);
+            Assert.That(loaded.HighQualityTier, Is.False);
+            Assert.That(loaded.Lightweight, Is.EqualTo(LightweightLevels.Default));
+            LightweightChoice.ChooseHighQuality(fixture.Avatar, true);
+            Assert.That(ExportSettingsStore.Load(fixture.Avatar).HighQualityTier, Is.True);
+            Assert.That(File.ReadAllText(storePath), Does.Not.Contain(ExpressionPresetStore.KeyFor(fixture.Avatar)), "Back at the default, the entry goes.");
+            var key = ExpressionPresetStore.KeyFor(fixture.Avatar);
+            File.WriteAllText(storePath, "{\"Version\":1,\"Avatars\":[{\"Avatar\":\"" + key + "\",\"AutoExcludeGimmicks\":true,\"TransferName\":\"Avatar\",\"Lightweight\":0,\"AutoLightweight\":false}]}", Encoding.UTF8);
+            loaded = ExportSettingsStore.Load(fixture.Avatar);
+            Assert.That(loaded.HighQualityTier, Is.True);
+            Assert.That(loaded.Lightweight, Is.EqualTo(LightweightLevel.None));
+        }
+
         // Files written by earlier versions hold the two switches and no level:
         // the level is read from them once, and a later save writes the level.
         // A level the version does not know is read from the switches too.

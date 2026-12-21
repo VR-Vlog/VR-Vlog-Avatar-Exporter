@@ -63,6 +63,12 @@ namespace VRVlog.LilToonExporter
         LilToonInactiveTextureProof inactiveTextures;
         // 自動で軽量化する: smaller maximums for textures with detail to spare. Null when off.
         TexelDensity.Plan lightweight;
+        // モデルの品質: with 自動で軽量化する, the larger copy of each texture
+        // the light tier made smaller, by texture index, for
+        // VRVLOG_materials_liltoon_quality. False writes the light tier alone.
+        bool highTier;
+        readonly Dictionary<int, (int Width, int Height, int Mips, List<DeflatePayload> Chunks)> highTextures =
+            new Dictionary<int, (int, int, int, List<DeflatePayload>)>();
         // 自動で軽量化する: textures a non-opaque material reads. Their alpha
         // draws an edge, so their mips stay as the Editor made them.
         HashSet<Texture> keepMips = new HashSet<Texture>();
@@ -74,10 +80,11 @@ namespace VRVlog.LilToonExporter
         readonly string sourceColorSpace = QualitySettings.activeColorSpace == ColorSpace.Linear ? "linear" : "gamma";
 
         internal static LilToonFullSnapshot Capture(GameObject avatar, bool suppressSharedTextureEmission=false, bool suppressHdrTextureEmission=false, ICollection<string> warnings=null, GameObject animationSource=null,
-            TexelDensity.Plan lightweight=null, bool omitInactiveSlots=false, ICollection<string> movedFloats=null)
+            TexelDensity.Plan lightweight=null, bool omitInactiveSlots=false, ICollection<string> movedFloats=null, bool highTier=false)
         {
             var result = new LilToonFullSnapshot {suppressSharedTextureEmission=suppressSharedTextureEmission, suppressHdrTextureEmission=suppressHdrTextureEmission, warnings=warnings,
-                inactiveTextures=new LilToonInactiveTextureProof(avatar, animationSource), lightweight=lightweight, omitInactiveSlots=omitInactiveSlots, movedFloats=movedFloats};
+                inactiveTextures=new LilToonInactiveTextureProof(avatar, animationSource), lightweight=lightweight, omitInactiveSlots=omitInactiveSlots, movedFloats=movedFloats,
+                highTier=highTier && lightweight != null};
             var selected = new List<(Renderer renderer, Material[] materials)>();
             // Materials of renderers UniVRM does not write as meshes must not
             // create bindings to absent glTF meshes. Their transforms and bones
@@ -160,7 +167,54 @@ namespace VRVlog.LilToonExporter
 
         int MaximumSize(Texture source, bool normal) => Lightened(source, ExistingMaximumSize(source, normal));
         int ExistingMaximumSize(Texture source, bool normal) => MaximumSize(!normal && deleteMeshMasks.Contains(source));
-        int Lightened(Texture source, int maximum) => lightweight == null || deleteMeshMasks.Contains(source) ? maximum : lightweight.Maximum(source, maximum);
+        int Lightened(Texture source, int maximum) => lightweight == null || deleteMeshMasks.Contains(source) ? maximum : lightweight.Lightened(source, maximum, LightMaximum(source));
+
+        // モデルの品質 (Documentation~/decisions/2026-12-21-liltoon-quality-tier.md).
+        // The high tier writes a texture at most this long, then as small as
+        // the texel density allows; the light tier starts from the same size.
+        internal const int HighMaximumTextureSize = LilToonMobileProfile.MaximumTextureSize;
+        // A 2D texture with a shorter side below this is never halved.
+        internal const int HalvingMinimumSize = 64;
+
+        // The long side the light tier starts from before the texel density:
+        // the texture at the high tier's maximum, halved when it is a 2D one
+        // whose shorter side is at least HalvingMinimumSize and whose long side
+        // is over the default maximum, or at most that and neither compressed
+        // nor point-filtered (pixel art, dither patterns). Never over the
+        // default maximum, so no texture is larger than without the tiers.
+        internal static int LightMaximum(Texture source)
+        {
+            var size = TextureResizePolicy.Size(source.width, source.height, HighMaximumTextureSize);
+            var longSide = Math.Max(size.Item1, size.Item2);
+            var halves = source is Texture2D && Math.Min(size.Item1, size.Item2) >= HalvingMinimumSize &&
+                (longSide > LilToonMobileProfile.DefaultMaximumTextureSize ||
+                 !UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(source.graphicsFormat) && source.filterMode != FilterMode.Point);
+            return Math.Min(LilToonMobileProfile.DefaultMaximumTextureSize, halves ? longSide / 2 : longSide);
+        }
+
+        // The maximum of the high tier's copy of source; 0 when it has none.
+        int HighMaximum(Texture source) =>
+            highTier && source is Texture2D && !deleteMeshMasks.Contains(source) ? lightweight.Reduced(source, HighMaximumTextureSize) : 0;
+
+        // Keeps the high tier's copy of the texture at index when it is larger
+        // than the light one, in the format its record holds now; drops it
+        // otherwise. half pixels of an 8-bit normal whose record holds rgba32
+        // are quantized as the light ones were.
+        void AddHigh(int index, Texture source, bool normal, bool srgb, bool hdr, bool half, bool mip0Only)
+        {
+            highTextures.Remove(index);
+            var maximum = HighMaximum(source);
+            if (maximum <= 0) return;
+            var record = (Dictionary<string, object>)textures[index];
+            var (width, height, mips, faces) = Layout(source, maximum, mip0Only);
+            int lightWidth = (int)record["width"], lightHeight = (int)record["height"];
+            if (faces != 1 || width < lightWidth || height < lightHeight || width == lightWidth && height == lightHeight) return;
+            var quantize = half && (string)record["format"] == "rgba32";
+            var chunks = new List<DeflatePayload>();
+            foreach (var bytes in Pixels(source, maximum, normal, srgb, hdr, half, mip0Only))
+                chunks.Add(new DeflatePayload(quantize ? NormalToRgba32(bytes) : bytes));
+            highTextures.Add(index, (width, height, mips, chunks));
+        }
 
         // Null when the installed shader cannot give every 2.3.4 runtime
         // property of this shader.
@@ -311,6 +365,7 @@ namespace VRVlog.LilToonExporter
                         var stored = (List<object>)record["chunks"];
                         record["format"] = StoreNormal(Pixels(source, MaximumSize(source, true), true, false, true, true).ToList(), normalScale,
                             (chunk, bytes) => payloads[(int)stored[chunk]] = new DeflatePayload(bytes));
+                        if (highTextures.ContainsKey(existing)) AddHigh(existing, source, true, false, true, true, false);
                     }
                 }
                 return existing;
@@ -352,6 +407,7 @@ namespace VRVlog.LilToonExporter
             var index = AddTexture(source, width, height, count, faces, format, srgb, normal, chunks);
             textureIds.Add((source, normal), index);
             if (quantizable) normalScales.Add(index, normalScale);
+            AddHigh(index, source, normal, srgb, hdr, half, mip0Only);
             return index;
         }
 
@@ -382,6 +438,7 @@ namespace VRVlog.LilToonExporter
             foreach (var bytes in Pixels(source, maximum, false, false, false, false, mip0Only)) AddChunk(chunks, bytes);
             var index = AddTexture(source, width, height, count, faces, "rgba32", false, false, chunks);
             linearIds.Add(source, index);
+            AddHigh(index, source, false, false, false, false, mip0Only);
             return index;
         }
 
@@ -729,10 +786,34 @@ namespace VRVlog.LilToonExporter
             var used = List(glb.Json, "extensionsUsed"); if (!used.Contains(LilToonMobileProfile.ExtensionName)) used.Add(LilToonMobileProfile.ExtensionName);
             if (unboundList.Count > 0 && !used.Contains(UnboundExtensionName)) used.Add(UnboundExtensionName);
             if (audioLinkList.Count > 0 && !used.Contains(LilToonFullContract.AudioLinkExtensionName)) used.Add(LilToonFullContract.AudioLinkExtensionName);
+            // モデルの品質: the high tier's chunks go after the ones above, in
+            // views of their own, so VRVLOG_materials_liltoon is the same
+            // as in a file without the tier.
+            if (highTextures.Count > 0)
+            {
+                var high = highTextures.OrderBy(p => p.Key).ToList();
+                var highOffsets = glb.AppendBinaryBatch(high.SelectMany(p => p.Value.Chunks).Select(p => p.Encoded).ToArray());
+                var next = 0;
+                var entries = new List<object>();
+                foreach (var (index, tier) in high)
+                {
+                    var tierChunks = new List<object>();
+                    foreach (var payload in tier.Chunks)
+                    {
+                        tierChunks.Add(new Dictionary<string, object> { {"bufferView", views.Count}, {"decodedBytes", payload.DecodedBytes}, {"codec", "deflate"} });
+                        views.Add(new Dictionary<string, object> { {"buffer", 0}, {"byteOffset", highOffsets[next++]}, {"byteLength", payload.Encoded.Length} });
+                    }
+                    entries.Add(new Dictionary<string, object> { {"texture", index}, {"width", tier.Width}, {"height", tier.Height}, {"mips", tier.Mips}, {"chunks", tierChunks} });
+                }
+                ((Dictionary<string, object>)raw)[LilToonQualityContract.ExtensionName] = new Dictionary<string, object> {
+                    {"schemaMajor", LilToonQualityContract.SchemaMajor}, {"schemaMinor", LilToonQualityContract.SchemaMinor}, {"high", entries} };
+                if (!used.Contains(LilToonQualityContract.ExtensionName)) used.Add(LilToonQualityContract.ExtensionName);
+            }
             GlbBinaryOptimizer.Compact(glb);
             if (System.Text.Encoding.UTF8.GetByteCount(JsonDom.Serialize(glb.Json)) > 8 * 1024 * 1024) throw new InvalidDataException("JSONが8MB上限を超えています。");
             var output = glb.Write();
             LilToonFullContract.Validate(glb.Json, output.LongLength, glb.Binary.Length);
+            if (highTextures.Count > 0) LilToonQualityContract.Validate(glb.Json, glb.Binary.Length);
             return output;
         }
 

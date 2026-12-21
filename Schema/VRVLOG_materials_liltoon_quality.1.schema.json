@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vrvlog.app/schema/VRVLOG_materials_liltoon_quality/1/schema.json",
+  "title": "VR Vlog high quality tier of lilToon textures",
+  "description": "A root extension, in extensionsUsed and never in extensionsRequired. The materials of VRVLOG_materials_liltoon reference the light tier of their textures; this extension holds a larger copy of each 2D texture the light tier made smaller, for a player that chose high quality. A texture whose copy would be no larger is not listed, and an export without such textures, or with the high tier switched off, has no extension. A player that does not know it reads the light tier as before: its chunks are not in VRVLOG_materials_liltoon's chunks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaMajor",
+    "schemaMinor",
+    "high"
+  ],
+  "properties": {
+    "schemaMajor": {
+      "const": 1
+    },
+    "schemaMinor": {
+      "const": 0
+    },
+    "high": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/texture"
+      },
+      "description": "Ordered by texture. A texture appears once."
+    }
+  },
+  "$defs": {
+    "texture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "texture",
+        "width",
+        "height",
+        "mips",
+        "chunks"
+      ],
+      "properties": {
+        "texture": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "An entry of VRVLOG_materials_liltoon.textures with faces 1. The copy takes its format, srgb, normal, filter, wrapU, wrapV, wrapW, aniso and mipBias."
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "At least the texture's width."
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "At least the texture's height; width or height is larger than the texture's."
+        },
+        "mips": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "As in VRVLOG_materials_liltoon.textures: 1 to the full chain of width and height."
+        },
+        "chunks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/chunk"
+          },
+          "description": "One per mip, mip 0 first."
+        }
+      }
+    },
+    "chunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bufferView",
+        "decodedBytes",
+        "codec"
+      ],
+      "properties": {
+        "bufferView": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "A bufferView of buffer 0 inside the GLB binary chunk that nothing else in the file names."
+        },
+        "decodedBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Width times height of the mip times the bytes per pixel of the format (rgba32 4, rgbaHalf 8, rgbaFloat 16)."
+        },
+        "codec": {
+          "const": "deflate",
+          "description": "The mip's pixels, deflated, as in VRVLOG_materials_liltoon.chunks."
+        }
+      }
+    }
+  }
+}
