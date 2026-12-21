@@ -11,7 +11,7 @@ namespace VRVlog.AvatarFormats
         public const string RequiredAppVersionsKey = "VRVLOG_requiredAppVersions";
 
         // Keyed by extension name and schema version (schemaMajor for
-        // VRVLOG_materials_liltoon). Values come from the app's release history;
+        // VRVLOG_materials_liltoon and VRVLOG_materials_liltoon_quality). Values come from the app's release history;
         // see Documentation~/decisions/2026-10-19-expression-animations-v2.md.
         static readonly Dictionary<(string, int), string> RequiredAppVersions = new Dictionary<(string, int), string>
         {
@@ -46,6 +46,8 @@ namespace VRVlog.AvatarFormats
             [(LilToon.LilToonFullContract.UnboundExtensionName, LilToon.LilToonFullContract.UnboundSchemaVersion)] = "1.2.8",
             // Provisional: see Documentation~/decisions/2026-12-19-liltoon-audiolink-extension.md.
             [(LilToon.LilToonFullContract.AudioLinkExtensionName, LilToon.LilToonFullContract.AudioLinkSchemaVersion)] = "1.4.1",
+            // Provisional, keyed by schemaMajor: see Documentation~/decisions/2026-12-21-liltoon-quality-tier.md.
+            [(LilToon.LilToonQualityContract.ExtensionName, LilToon.LilToonQualityContract.SchemaMajor)] = "1.4.1",
         };
 
         public static string RequiredAppVersion(string extension, int schemaVersion) =>

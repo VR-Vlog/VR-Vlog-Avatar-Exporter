@@ -27,6 +27,17 @@ namespace VRVlog.LilToonExporter
             ExportSettingsStore.Save(avatar, settings);
         }
 
+        // モデルの品質: whether the file also carries the high quality tier,
+        // saved for the avatar like the level.
+        internal static void ChooseHighQuality(GameObject avatar, bool on)
+        {
+            if (avatar == null) return;
+            var settings = ExportSettingsStore.Load(avatar);
+            if (settings.HighQualityTier == on) return;
+            settings.HighQualityTier = on;
+            ExportSettingsStore.Save(avatar, settings);
+        }
+
         internal static string Note(LightweightLevel level, bool optimizerInstalled) =>
             ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, optimizerInstalled));
 
