@@ -1069,6 +1069,39 @@ namespace VRVlog.LilToonExporter.Tests
             finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(expected); Object.DestroyImmediate(source); }
         }
 
+        // Another PhysBone over the same bones must not take over the ones left still.
+        [TestCase("pull", false)][TestCase("endpointPosition", false)][TestCase("pull", true)][TestCase("endpointPosition", true)]
+        public void TheBonesOfAPhysBoneLeftOutAreNotMovedByAnother(string field, bool sameRoot)
+        {
+            var source = new GameObject("source"); GameObject copy = null, expected = null;
+            try
+            {
+                var outer = Child(source.transform, "Outer", Vector3.zero);
+                var inner = Child(Child(outer, "Outer middle", Vector3.down * .1f), "Inner", Vector3.down * .1f);
+                Child(inner, "Inner tip", Vector3.down * .1f);
+                var whole = PhysBone(outer.gameObject); if (!sameRoot) Set(whole, "ignoreOtherPhysBones", false);
+                Component broken;
+                if (sameRoot)
+                {
+                    // The component on the root itself owns the bones, so that is the broken one.
+                    broken = whole; whole = PhysBone(Child(source.transform, "Holder", Vector3.up).gameObject); Set(whole, "rootTransform", outer);
+                }
+                else broken = PhysBone(inner.gameObject);
+                expected = Object.Instantiate(source);
+                PhysBoneSpringExport.Convert(source, expected, new List<string>());
+                if (field == "endpointPosition") Set(broken, field, new Vector3(float.NaN, 0, 0)); else Set(broken, field, float.NaN);
+                copy = Object.Instantiate(source);
+                var warnings = new List<string>();
+                PhysBoneSpringExport.Convert(source, copy, warnings);
+                Assert.That(Written(expected, broken.name), Is.Not.Empty);
+                Assert.That(Written(copy, broken.name), Is.Empty);
+                Assert.That(Written(copy, whole.name), Is.EqualTo(Written(expected, whole.name)));
+                Assert.That(warnings, Has.Some.Contains("揺らさずに書き出しました"));
+                Assert.That(warnings.Where(w => w.StartsWith(broken.name + ": ")), Has.None.Contains("残る連鎖"), "Nothing of it remains.");
+            }
+            finally { Object.DestroyImmediate(copy); Object.DestroyImmediate(expected); Object.DestroyImmediate(source); }
+        }
+
         // The Inspector hides the angles without a limit, and the file has none.
         [TestCase("maxAngleX")][TestCase("maxAngleZ")]
         public void AnAngleWithoutALimitDoesNotStopTheSwing(string field)

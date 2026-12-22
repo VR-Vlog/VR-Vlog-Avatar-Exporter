@@ -91,8 +91,7 @@ namespace VRVlog.LilToonExporter
                 var root = roots[component];
                 RequireLocal(copy, root);
                 if (!root.gameObject.activeInHierarchy) { Skip(result, warnings, component, "Root Transformが非表示"); continue; }
-                try { plans.Add(Plan(component, root, roots, children, body, warnings)); }
-                catch (NonFiniteException error) { SkipNonFinite(result, warnings, fallbacks, copy, component, error); }
+                plans.Add(Plan(component, root, roots, children, body, warnings));
             }
             // A more local root owns an overlapping moving joint. For the same
             // root, prefer its attached component, then stable hierarchy/component
@@ -112,13 +111,15 @@ namespace VRVlog.LilToonExporter
             foreach (var plan in plans)
             {
                 var component = plan.Source;
-                // Read every value first, so a PhysBone that has to be left out has
-                // written nothing yet. Its bones stay its own and simply do not swing.
+                // A PhysBone with a value that is not a number is left out only here, before
+                // it writes anything: its bones stay its own, so no other PhysBone moves them.
+                if (plan.NonFinite != null) { SkipNonFinite(result, warnings, fallbacks, copy, component, plan.NonFinite); continue; }
                 List<List<PlannedJoint>> normalized;
+                var notes = new List<string>();
                 var settings = new Dictionary<Transform, JointSettings>();
                 try
                 {
-                    normalized = Normalize(plan, owners, existing, used, warnings);
+                    normalized = Normalize(plan, owners, existing, used, notes);
                     foreach (var chain in normalized)
                         for (var i = 0; i < chain.Count - 1; i++)
                         {
@@ -128,6 +129,7 @@ namespace VRVlog.LilToonExporter
                         }
                 }
                 catch (NonFiniteException error) { SkipNonFinite(result, warnings, fallbacks, copy, component, error); continue; }
+                foreach (var note in notes) warnings?.Add(note);
                 if (normalized.Count == 0)
                 { Skip(result, warnings, component, "有効な連鎖なし（除外・既存VRM・優先するPhysBone・長さを確認）"); continue; }
                 var group = ConvertColliders(component, copy, colliders, instance, warnings, fallbacks);
@@ -186,6 +188,8 @@ namespace VRVlog.LilToonExporter
             internal Component Source;
             internal Transform Root;
             internal int RootDepth, MaximumDepth;
+            // Set when the shape of the chains has a value that is not a number.
+            internal NonFiniteException NonFinite;
             internal readonly List<List<PlannedJoint>> Chains = new List<List<PlannedJoint>>();
             internal readonly Dictionary<Transform, int> Depths = new Dictionary<Transform, int>();
         }
@@ -208,7 +212,10 @@ namespace VRVlog.LilToonExporter
             var ignored = new HashSet<Transform>(Items(Read<object>(source, "ignoreTransforms", null)).OfType<Transform>());
             if (Read(source, "ignoreOtherPhysBones", true))
                 ignored.UnionWith(roots.Where(p => p.Key != source && p.Value != root).Select(p => p.Value));
-            var endpoint = Vector(source, "endpointPosition", Vector3.zero);
+            Vector3 endpoint;
+            try { endpoint = Vector(source, "endpointPosition", Vector3.zero); }
+            // Any length will do: the plan is only used to keep the bones its own.
+            catch (NonFiniteException error) { plan.NonFinite = error; endpoint = Vector3.up; }
             var multi = EnumNumber(source, "multiChildType", 0);
             if (multi < 0 || multi > 2) throw Unsupported(source, "Multi-Child Type");
             var leftHumanoid = false;
@@ -262,12 +269,12 @@ namespace VRVlog.LilToonExporter
             if (leftHumanoid) warnings?.Add(source.name + ": Humanoidのボーンはアニメーションに従うよう揺れものから外しました。");
             foreach (var point in plan.Chains.SelectMany(c => c))
                 if (!Finite(point.Position.x) || !Finite(point.Position.y) || !Finite(point.Position.z))
-                    throw new NonFiniteException("ボーンの位置", point.Position);
+                    plan.NonFinite = plan.NonFinite ?? new NonFiniteException("ボーンの位置", point.Position);
             foreach (var chain in plan.Chains)
                 for (var i = 0; i < chain.Count - 1; i++)
                 {
                     var length = Vector3.Distance(chain[i].Position, chain[i + 1].Position);
-                    if (!Finite(length)) throw new NonFiniteException("ボーンの長さ", length);
+                    if (!Finite(length)) plan.NonFinite = plan.NonFinite ?? new NonFiniteException("ボーンの長さ", length);
                 }
             return plan;
         }
@@ -447,14 +454,6 @@ namespace VRVlog.LilToonExporter
                     var root = colliderRoot;
                     var shape = EnumNumber(collider, "shapeType", 0);
                     var inside = Read(collider, "insideBounds", false);
-                    // VRM has no inside plane. Export the plane itself and name the
-                    // collider whose Inside Bounds flag is not reproduced.
-                    if (shape == 2 && inside)
-                    {
-                        warnings?.Add(source.name + ": 平面コライダーのInside Boundsは再現せず通常の平面で書き出しました（" + collider.name + "）");
-                        fallbacks?.Add(ExportFallbackKind.PlaneInsideBounds, collider.name, copy.transform, collider.transform);
-                        inside = false;
-                    }
                     if (shape < 0 || shape > 2)
                     {
                         WarnOnce(warnings, source.name + ": 形を変換できないコライダーを当たり判定から外しました（" + collider.name + "）");
@@ -475,6 +474,14 @@ namespace VRVlog.LilToonExporter
                         WarnOnce(warnings, source.name + ": " + error.Message + "のコライダーを当たり判定から外しました（" + collider.name + "）");
                         fallbacks?.Add(ExportFallbackKind.ColliderSkipped, collider.name, copy.transform, collider.transform);
                         continue;
+                    }
+                    // VRM has no inside plane. Export the plane itself and name the
+                    // collider whose Inside Bounds flag is not reproduced.
+                    if (shape == 2 && inside)
+                    {
+                        warnings?.Add(source.name + ": 平面コライダーのInside Boundsは再現せず通常の平面で書き出しました（" + collider.name + "）");
+                        fallbacks?.Add(ExportFallbackKind.PlaneInsideBounds, collider.name, copy.transform, collider.transform);
+                        inside = false;
                     }
                     converted = root.gameObject.AddComponent<VRM10SpringBoneCollider>();
                     converted.ColliderType = shape == 0 ? (inside ? VRM10SpringBoneColliderTypes.SphereInside : VRM10SpringBoneColliderTypes.Sphere) :

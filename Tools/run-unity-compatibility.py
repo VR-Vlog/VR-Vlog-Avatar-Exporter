@@ -215,6 +215,7 @@ BEHAVIOR_CASES = {
         'AValueThatIsNotANumberLeavesOutOnlyItsPhysBone': 13,
         'EveryBrokenStretchValueIsNamed': 1,
         'MalformedPhysBoneDataStillStopsConversion': 2,
+        'TheBonesOfAPhysBoneLeftOutAreNotMovedByAnother': 4,
         'MeshOnInactiveChildPassesSourceMeshCheck': 1,
         'MeshRendererWithoutMeshFilterSourceStopsBeforeExport': 1,
         'NestedOwnersKeepRestShapeForcesAndCollidersRegardlessOfComponentTraversal': 2,
