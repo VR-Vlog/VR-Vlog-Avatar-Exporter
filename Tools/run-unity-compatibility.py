@@ -945,6 +945,25 @@ BEHAVIOR_CASES = {
         'APrefabAssetMatchesTheSameAvatarInTheSceneAndStaysUnchanged': 1,
         'TheSavedGazeRangeMatches': 1,
     },
+    # アプリで高品質を選べるようにする: the light tier and the high-quality textures beside it.
+    'LilToonQualityTierTests': {
+        'TheHighTierIsTheTextureAtTheHighLimitAndTheDensityTarget': 4,
+        'WithoutTheHighTierTheFileHasNoQualityExtension': 1,
+        'AReaderWithoutTheQualityExtensionReadsTheLightTierAlone': 1,
+        'TheCheckRejectsWhatTheFormatForbids': 1,
+        'TheResultListGivesTheSizeWithoutAndWithTheHighTier': 1,
+        'TheLightTierStartsFromTheHalvedSize': 10,
+        'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
+    },
+    # モデルの品質: the textures whose halving in the light tier shows keep the 最大 size.
+    'LightTierCheckTests': {
+        'TheLargestBlockDifferenceIsTheMeanOfTheMostChangedBlock': 1,
+        'LabMatchesTheReferenceValues': 1,
+        'TheCandidatesAreWhatTheLightTierMakesSmaller': 1,
+        'OnlyATextureWhoseHalvingShowsIsKept': 2,
+        'AKeptTextureIsWrittenAtTheMaximumSize': 2,
+        'ATextureOfAMaterialOnlyAnAnimationSetsIsKeptUnjudged': 1,
+    },
     # 軽量化 標準: texture sizes from texel density; なし measures nothing.
     'TexelDensityTests': {
         'AQuadHasTheExactDensity': 5,

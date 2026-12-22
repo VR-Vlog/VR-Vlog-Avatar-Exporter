@@ -143,7 +143,7 @@ namespace VRVlog.LilToonExporter
             bool inferNeutralAndGazePresets = false, IReadOnlyCollection<string> keepEmptyPresets = null, IReadOnlyList<(string Name, AnimationClip Clip, float Time)> listFaces = null,
             IReadOnlyList<AnimationClip> listFaceSources = null, bool autoLightweight = false, IReadOnlyCollection<AnimationClip> bonesOnlyFaces = null,
             IReadOnlyCollection<AnimationClip> gestureFaces = null, IReadOnlyList<(string Preset, string Label, AnimationClip Clip)> presetBones = null,
-            GazeRangeOptions gazeRange = null, bool mergeMeshes = false)
+            GazeRangeOptions gazeRange = null, bool mergeMeshes = false, bool highTier = false)
         {
             // The bar names each stage while the export holds the editor.
             using var progress = ExportProgress.Scope();
@@ -175,7 +175,7 @@ namespace VRVlog.LilToonExporter
                 return ExportCore(source, avatarName, author, attemptWarnings, suppressSharedTextureEmission, exporterVersion, lilToonVersion,
                     suppressHdrTextureEmission, excludedObjects, gimmickOptions, blinkOptions, poseOptions, recoveryOptions, report, licenseOptions?.Copy(), disableAudioLink,
                     authorCopyExpressions, guard, inferEmotionPresets, descriptorVisemes, inferNeutralAndGazePresets, keepEmptyPresets, listFaces, listFaceSources, bakeMatcaps, autoLightweight, bonesOnlyFaces, gestureFaces,
-                    presetBones, gazeRange, mergeMeshes);
+                    presetBones, gazeRange, mergeMeshes, highTier);
             }, failure => report.Fallbacks.Clear());
             try
             {
@@ -556,7 +556,7 @@ namespace VRVlog.LilToonExporter
             bool inferNeutralAndGazePresets, IReadOnlyCollection<string> keepEmptyPresets, IReadOnlyList<(string Name, AnimationClip Clip, float Time)> listFaces,
             IReadOnlyList<AnimationClip> listFaceSources, bool bakeMatcaps, bool autoLightweight, IReadOnlyCollection<AnimationClip> bonesOnlyFaces,
             IReadOnlyCollection<AnimationClip> gestureFaces, IReadOnlyList<(string Preset, string Label, AnimationClip Clip)> presetBones,
-            GazeRangeOptions gazeRange, bool mergeMeshes)
+            GazeRangeOptions gazeRange, bool mergeMeshes, bool highTier)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
             if (string.IsNullOrWhiteSpace(avatarName)) throw new InvalidOperationException("アバター名を取得できませんでした。");
@@ -1052,8 +1052,23 @@ namespace VRVlog.LilToonExporter
                 if (autoLightweight)
                     try { lightweight = TexelDensity.Measure(clone, movedFloats); }
                     catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); }
+                // モデルの品質: the textures whose halving in the light tier shows
+                // keep their 最大 size, and so do those of the materials only an
+                // animation sets (added below), which the check does not draw.
+                if (exporterVersion != null && lightweight != null)
+                {
+                    IReadOnlyList<Material> unbound = Array.Empty<Material>();
+                    if (avatarAnimator != null)
+                        try
+                        {
+                            avatarAnimator.SourceOf = recoveryReport.SourceMaterial;
+                            unbound = avatarAnimator.UnboundSwaps(ExportRendererSelection.ExportedMeshRenderers(clone));
+                        }
+                        catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); }
+                    LightTierCheck.Apply(clone, lightweight, warnings, unbound);
+                }
                 var fullSnapshot = exporterVersion != null ? guard.Step(ExportStage.LilToonSnapshot,
-                    () => LilToonFullSnapshot.Capture(clone,suppressSharedTextureEmission,suppressHdrTextureEmission, warnings, animationSource: source, lightweight: lightweight, omitInactiveSlots: autoLightweight, movedFloats: movedFloats), () => null) : null;
+                    () => LilToonFullSnapshot.Capture(clone,suppressSharedTextureEmission,suppressHdrTextureEmission, warnings, animationSource: source, lightweight: lightweight, omitInactiveSlots: autoLightweight, movedFloats: movedFloats, highTier: highTier), () => null) : null;
                 // The lilToon materials only slot curves set, which no mesh draws
                 // with: the file adds them at the end of the glTF materials. A
                 // failure here adds none; their curves are then counted as material.
@@ -1467,6 +1482,7 @@ namespace VRVlog.LilToonExporter
                 // nothing reads after this; the file is already made.
                 if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator))
                     AvatarAnimatorCrossCheck.Check(clone, avatarAnimator, avatarAnimatorData, warnings);
+                if (LilToonFullSnapshot.QualityResultLine(baseline) is string tiers) warnings?.Add(tiers);
                 return baseline;
             }
             // The steps after the build passes, UniVRM's conversion among them,

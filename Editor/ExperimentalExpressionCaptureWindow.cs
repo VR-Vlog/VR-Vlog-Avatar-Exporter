@@ -47,6 +47,8 @@ namespace VRVlog.LilToonExporter
         // 軽量化 is the avatar's saved level, so a choice made in the quick
         // transfer while the board is open is what the board shows and exports.
         LightweightLevel Lightweight => source != null ? SavedSettings().Lightweight : LightweightLevels.Default;
+        // モデルの品質: on for a new board and for another avatar, like 軽量化.
+        bool HighQualityTier => source == null || SavedSettings().HighQualityTier;
         // 視線の動く範囲 the export writes; the section edits it and saves it for the avatar.
         GazeRangeOptions gazeRange = new GazeRangeOptions();
         readonly GazeRangeSection gazeSection = new GazeRangeSection();
@@ -2238,6 +2240,9 @@ namespace VRVlog.LilToonExporter
         internal const string LightweightMaxNote = "標準に加えメッシュをまとめて表示を速くします";
         internal const string LightweightMaxWithoutOptimizerNote = "Avatar Optimizerが入っていないため標準と同じです";
         internal const string LightweightMaxTooltip = "他のVRMアプリではまとめた部分を個別に切り替えられません";
+        internal const string HighQualityTierLabel = "アプリで高品質を選べるようにする";
+        internal const string HighQualityTierTooltip = "テクスチャの大きい版も入れるためファイルが大きくなります";
+        internal const string HighQualityTierUnavailableTooltip = "軽量化がなしのときは入りません";
 
         internal static string LightweightNote(LightweightLevel level, bool optimizerInstalled) =>
             level == LightweightLevel.None ? LightweightNoneNote
@@ -2264,6 +2269,17 @@ namespace VRVlog.LilToonExporter
             var note = LightweightChoice.Note(Lightweight, ExportMeshMerge.Available);
             var noteRect = GUILayoutUtility.GetRect(100, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
             GUI.Label(noteRect, new GUIContent(Fit(note, dimMini, noteRect.width), note), dimMini);
+            // モデルの品質: one line under the note, off and greyed out while
+            // 軽量化 is なし, which writes no tiers. Saved at once for the avatar.
+            var lightens = Lightweight.Lightens();
+            using (new EditorGUI.DisabledScope(!lightens))
+            {
+                var label = ExporterLocalization.T(HighQualityTierLabel);
+                var tip = ExporterLocalization.T(lightens ? HighQualityTierTooltip : HighQualityTierUnavailableTooltip);
+                var on = lightens && HighQualityTier;
+                var chosen = EditorGUILayout.ToggleLeft(new GUIContent(Fit(label, EditorStyles.label, Mathf.Max(0, position.width - 32 - 20)), label + "\n" + tip), on);
+                if (lightens && chosen != on) LightweightChoice.ChooseHighQuality(source, chosen);
+            }
         }
 
         // 視線の動く範囲: the previews draw the neutral face on the board's copy and
@@ -2634,6 +2650,7 @@ namespace VRVlog.LilToonExporter
             ExportAuthor.Remember(target.Source, targetAuthor);
             var blink = ExportBlinkOptions();
             var level = Lightweight;
+            var highTier = HighQualityTier;
             var gaze = gazeRange.Copy();
             var poses = target.PoseOptions.Copy();
             var presets = target.Presets.Values.Select(value => value.Copy()).ToArray();
@@ -2720,7 +2737,7 @@ namespace VRVlog.LilToonExporter
                 var checkedNow = sourceChecked; sourceChecked = false;
                 var exported = ExportOnTheAvatarAsItIs(target, checkedNow, warnings, (from, sourceIsChecked) =>
                     from.Export(name, targetAuthor, listFaces, warnings, blink?.Copy(), license.Copy(), options, report,
-                        poses, presets.Select(value => value.Copy()).ToArray(), sourceIsChecked, level.Lightens(), gaze, level.MergesMeshes()));
+                        poses, presets.Select(value => value.Copy()).ToArray(), sourceIsChecked, level.Lightens(), gaze, level.MergesMeshes(), highTier));
                 savedReport = report?.Fallbacks;
                 return exported;
             }, Completed, previewExcludedObjects: target.ExcludedObjects, previewGimmicks: target.GimmickOptions, interactive: interactive,
