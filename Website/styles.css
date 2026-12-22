@@ -96,6 +96,25 @@ body:has(dialog[open]){overflow:hidden}
 #exporter-page .vrx-install-fallback label{display:block;margin-top:12px}
 #exporter-page summary{min-height:36px}
 #exporter-page input{width:100%;min-width:0;margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--text);font-size:16px;min-height:44px}
+#exporter-page .vrx-skill{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:46px;align-items:start;margin-top:36px}
+#exporter-page .vrx-skill h2{font-size:clamp(21px,2.5vw,28px);line-height:1.45}
+#exporter-page .vrx-skill-info h2~p{margin-top:12px}
+#exporter-page .vrx-skill-info p+p,#exporter-page .vrx-skill-request details p{font-size:14px;color:var(--muted)}
+#exporter-page .vrx-skill-request{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px 10px;overflow-wrap:anywhere}
+#exporter-page #vrx-skill-prompt{user-select:all;font-size:14px}
+#exporter-page .vrx-skill-actions{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;margin-top:16px}
+#exporter-page .vrx-skill-actions .vrx-primary{min-height:46px;font-size:15px;padding:10px 18px;gap:9px}
+#exporter-page .vrx-skill-actions svg{width:18px;height:18px}
+#exporter-page .vrx-skill-request a{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+#exporter-page .vrx-copy-result:not(:empty),#exporter-page .vrx-skill-fallback{margin-top:10px;color:var(--muted);font-size:13px}
+#exporter-page .vrx-skill-request details{border-top:1px solid var(--line);margin-top:16px;font-size:14px}
+#exporter-page .vrx-skill-request summary{padding-block:10px;min-height:44px}
+@media(max-width:850px){#exporter-page .vrx-skill{grid-template-columns:1fr;gap:18px;margin-top:28px}}
+@media(max-width:600px){
+  #exporter-page .vrx-skill-request{padding:16px 16px 8px}
+  #exporter-page .vrx-skill-actions{justify-content:center;gap:2px}
+  #exporter-page .vrx-skill-request details{margin-top:6px}
+}
 #exporter-page .vrx-help{margin-top:32px;display:grid;grid-template-columns:.85fr 1.15fr;gap:46px;border-top:1px solid var(--line);padding-block:28px 34px}
 #exporter-page .vrx-help h2{font-size:21px}
 #exporter-page .vrx-help>div>p{font-size:12px;color:var(--muted);margin-top:9px}
