@@ -22,14 +22,19 @@ namespace VRVlog.LilToonExporter.Tests
         // 0.25, a 2048 source has 2560 texels per metre: the high tier keeps
         // 2048 (half would be under 2400) and the light tier halves it to 1024.
         // An uncompressed 1024 source has 1280: the high tier keeps 1024 and the
-        // light tier halves it to 512. Tiled 1, a 2048 source has 10240 and
-        // the target brings both tiers to 512, so the file adds nothing.
+        // light tier halves it to 512. Tiled 1, a 2048 source has 10240: the
+        // target brings the high tier to 512 (2560), and the light tier is half
+        // of that, 256, where 最大 also has 512. A 32 source is never halved,
+        // so the file adds nothing.
         [TestCase(2048, .25f, 1024, 2048)]
         [TestCase(1024, .25f, 512, 1024)]
-        [TestCase(2048, 1f, 512, 0)]
+        [TestCase(2048, 1f, 256, 512)]
+        [TestCase(32, .25f, 32, 0)]
         public void TheHighTierIsTheTextureAtTheHighLimitAndTheDensityTarget(int source, float tiling, int light, int high)
         {
             NoGraphicsDevice.AllowErrorLogs();
+            // What the light tier halves is LightTierCheckTests' subject.
+            using var halve = new LightTierCheckTests.HalveEveryCandidate();
             using var fixture = new AttachmentConnectionTests.Fixture();
             var material = new Material(Shader.Find("lilToon")) { name = "Quality material" };
             var main = Pattern(source, "Quality main");
@@ -60,15 +65,20 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(F.Int(entry, "texture"), Is.EqualTo(index));
                 Assert.That(F.Int(entry, "width"), Is.EqualTo(high));
                 Assert.That(F.Int(entry, "height"), Is.EqualTo(high));
-                // Not resized: the source's own mips, read as the lilToon extension reads a texture.
-                Assert.That(F.Int(entry, "mips"), Is.EqualTo(main.mipmapCount));
+                // Not resized: the source's own mips, read as the lilToon
+                // extension reads a texture; resized: each mip resized from it.
+                var resized = high != source;
+                var mips = resized ? (int)Math.Log(high, 2) + 1 : main.mipmapCount;
+                Assert.That(F.Int(entry, "mips"), Is.EqualTo(mips));
                 var chunks = F.List(entry, "chunks").Select(F.Object).ToList();
-                Assert.That(chunks.Count, Is.EqualTo(main.mipmapCount));
+                Assert.That(chunks.Count, Is.EqualTo(mips));
                 for (var mip = 0; mip < chunks.Count; mip++)
                 {
                     Assert.That(chunks[mip].Keys, Is.EquivalentTo(new[] { "bufferView", "decodedBytes", "codec" }));
                     Assert.That(F.Text(chunks[mip], "codec"), Is.EqualTo("deflate"));
-                    var expected = LilToonFullTexture.Read(main, mip, 0, false, main.isDataSRGB, false);
+                    var expected = resized
+                        ? LilToonFullTexture.ReadResized(main, Math.Max(1, high >> mip), Math.Max(1, high >> mip), 0, false, main.isDataSRGB, false)
+                        : LilToonFullTexture.Read(main, mip, 0, false, main.isDataSRGB, false);
                     Assert.That(F.Int(chunks[mip], "decodedBytes"), Is.EqualTo(expected.Length));
                     Assert.That(Payload(glb, chunks[mip]), Is.EqualTo(expected), "mip " + mip);
                 }
@@ -142,6 +152,7 @@ namespace VRVlog.LilToonExporter.Tests
         public void TheCheckRejectsWhatTheFormatForbids()
         {
             NoGraphicsDevice.AllowErrorLogs();
+            using var halve = new LightTierCheckTests.HalveEveryCandidate();
             using var fixture = new AttachmentConnectionTests.Fixture();
             var material = new Material(Shader.Find("lilToon")) { name = "Quality material" };
             var main = Pattern(1024, "Quality main");
@@ -183,13 +194,48 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
+        // The result list gives the size of the file without the high tier's
+        // textures (what a reader of the light tier alone downloads of them)
+        // and with them.
+        [Test]
+        public void TheResultListGivesTheSizeWithoutAndWithTheHighTier()
+        {
+            NoGraphicsDevice.AllowErrorLogs();
+            using var fixture = new AttachmentConnectionTests.Fixture();
+            var material = new Material(Shader.Find("lilToon")) { name = "Quality material" };
+            var main = Pattern(2048, "Quality main");
+            try
+            {
+                Use(fixture, material, main, .25f);
+                var warnings = new List<string>();
+                var both = Export(fixture, true, warnings);
+                var glb = GlbDocument.Read(both);
+                var views = F.List(glb.Json, "bufferViews");
+                var high = F.List(F.Object(F.List(Q.Root(glb.Json), "high").Single()), "chunks")
+                    .Sum(chunk => (long)F.Int(F.Object(F.At(views, F.Int(F.Object(chunk), "bufferView"))), "byteLength"));
+                Assert.That(high, Is.GreaterThan(0));
+                var line = string.Format(System.Globalization.CultureInfo.InvariantCulture, ExportNoteText.QualityTierSizes,
+                    TexelDensity.Plan.Megabytes(both.Length - high), TexelDensity.Plan.Megabytes(both.Length));
+                Assert.That(warnings, Has.Member(line));
+                var lightWarnings = new List<string>();
+                Export(fixture, false, lightWarnings);
+                Assert.That(lightWarnings.Where(text => text.StartsWith(ExportNoteText.QualityTierSizes.Substring(0, 8), StringComparison.Ordinal)), Is.Empty);
+            }
+            finally
+            {
+                Object.DestroyImmediate(main);
+                Object.DestroyImmediate(material);
+            }
+        }
+
         // The light tier halves a 2D texture whose shorter side is at least 64
         // when its long side at the 2048 limit is over 1024, or when it is at
-        // most 1024 and neither compressed nor point-filtered; never past the
-        // 1024 of the default.
+        // most 1024, written with 8 bits a component (block-compressed sources
+        // too) and not point-filtered; never past the 1024 of the default.
         [TestCase(4096, 4096, TextureFormat.RGBA32, FilterMode.Bilinear, 1024)]
         [TestCase(2048, 2048, TextureFormat.DXT1, FilterMode.Bilinear, 1024)]
-        [TestCase(1024, 1024, TextureFormat.DXT1, FilterMode.Bilinear, 1024)]
+        [TestCase(1024, 1024, TextureFormat.DXT1, FilterMode.Bilinear, 512)]
+        [TestCase(1024, 1024, TextureFormat.RGBAHalf, FilterMode.Bilinear, 1024)]
         [TestCase(1024, 1024, TextureFormat.RGBA32, FilterMode.Bilinear, 512)]
         [TestCase(1024, 1024, TextureFormat.RGBA32, FilterMode.Point, 1024)]
         [TestCase(1500, 1500, TextureFormat.RGBA32, FilterMode.Bilinear, 750)]
@@ -211,19 +257,20 @@ namespace VRVlog.LilToonExporter.Tests
                 ExperimentalExpressionCaptureWindow.HighQualityTierLabel, ExperimentalExpressionCaptureWindow.HighQualityTierTooltip,
                 ExperimentalExpressionCaptureWindow.HighQualityTierUnavailableTooltip,
             };
-            foreach (var text in texts)
+            var notes = new[] { ExportNoteText.LightTierKept, ExportNoteText.QualityTierSizes };
+            foreach (var text in texts.Concat(notes))
                 Assert.That(System.Text.RegularExpressions.Regex.IsMatch(text, "[。、！!\n]|ください|できます|\\d \\S"), Is.False, text);
             var guid = AssetDatabase.FindAssets("ExporterLocale_en t:TextAsset").Single();
             var directory = Path.GetDirectoryName(AssetDatabase.GUIDToAssetPath(guid));
             foreach (var locale in new[] { "en", "ko", "zh-Hans", "zh-Hant" })
             {
                 var table = File.ReadAllText(Path.Combine(directory, "ExporterLocale_" + locale + ".json"));
-                foreach (var text in texts)
+                foreach (var text in texts.Concat(notes))
                     Assert.That(table, Does.Contain("{\"source\":\"" + text + "\",\"translated\":\""), locale + ": " + text);
             }
         }
 
-        static Texture2D Pattern(int size, string name)
+        internal static Texture2D Pattern(int size, string name)
         {
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = name };
             var pixels = new Color32[size * size];
@@ -235,19 +282,19 @@ namespace VRVlog.LilToonExporter.Tests
             return texture;
         }
 
-        static void Use(AttachmentConnectionTests.Fixture fixture, Material material, Texture2D main, float tiling)
+        internal static void Use(AttachmentConnectionTests.Fixture fixture, Material material, Texture2D main, float tiling)
         {
             material.SetTexture("_MainTex", main);
             material.SetTextureScale("_MainTex", new Vector2(tiling, tiling));
             foreach (var skin in fixture.Source.GetComponentsInChildren<SkinnedMeshRenderer>()) skin.sharedMaterial = material;
         }
 
-        static byte[] Export(AttachmentConnectionTests.Fixture fixture, bool highTier) =>
-            UniVrmOneClickExporter.Export(fixture.Source, "Quality", "Tests", warnings: new List<string>(),
+        internal static byte[] Export(AttachmentConnectionTests.Fixture fixture, bool highTier, List<string> warnings = null) =>
+            UniVrmOneClickExporter.Export(fixture.Source, "Quality", "Tests", warnings: warnings ?? new List<string>(),
                 exporterVersion: "tests", lilToonVersion: "2.3.4", blinkOptions: new BlinkExportOptions { Mode = BlinkExportMode.None },
                 autoLightweight: true, highTier: highTier);
 
-        static int TextureIndex(GlbDocument glb, string name)
+        internal static int TextureIndex(GlbDocument glb, string name)
         {
             var textures = F.List(F.Root(glb.Json), "textures").Select(F.Object).ToList();
             return textures.FindIndex(texture => F.Text(texture, "name") == name);

@@ -290,6 +290,12 @@ namespace VRVlog.LilToonExporter
 
             internal Plan(Dictionary<Texture, double> densities) { this.densities = densities ?? new Dictionary<Texture, double>(); }
 
+            // モデルの品質: textures the light tier does not halve, since their
+            // halving shows (LightTierCheck).
+            readonly HashSet<Texture> unhalved = new HashSet<Texture>();
+            internal void KeepFromHalving(IEnumerable<Texture> textures) { foreach (var texture in textures) if (texture != null) unhalved.Add(texture); }
+            internal bool KeepsFromHalving(Texture texture) => texture != null && unhalved.Contains(texture);
+
             internal bool Measured(Texture texture) => texture != null && densities.ContainsKey(texture);
             internal double Density(Texture texture) => texture != null && densities.TryGetValue(texture, out var density) ? density : double.NaN;
             internal int Count => saved.Count;

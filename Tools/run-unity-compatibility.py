@@ -209,7 +209,13 @@ BEHAVIOR_CASES = {
         'InsideColliderRadiusComesBackFromTheFileUnchanged': 1,
         'InsideCollidersKeepTheirWorldSizeOnAScaledRootTransform': 4,
         'InsideCollidersUseTheScaleOfTheirRootTransform': 1,
-        'MalformedPhysBoneDataStillStopsConversion': 3,
+        'AColliderWithAValueThatIsNotANumberIsLeftOutAlone': 4,
+        'AnAngleWithoutALimitDoesNotStopTheSwing': 2,
+        'AStretchValueThatIsNotANumberCountsAsZero': 9,
+        'AValueThatIsNotANumberLeavesOutOnlyItsPhysBone': 13,
+        'EveryBrokenStretchValueIsNamed': 1,
+        'MalformedPhysBoneDataStillStopsConversion': 2,
+        'TheBonesOfAPhysBoneLeftOutAreNotMovedByAnother': 4,
         'MeshOnInactiveChildPassesSourceMeshCheck': 1,
         'MeshRendererWithoutMeshFilterSourceStopsBeforeExport': 1,
         'NestedOwnersKeepRestShapeForcesAndCollidersRegardlessOfComponentTraversal': 2,
@@ -930,6 +936,7 @@ BEHAVIOR_CASES = {
         'TheGimmicksAndTheSavedExclusionsMatch': 1,
         'APlainAvatarMatches': 1,
         'AFailingStageMatches': 1,
+        'PhysBonesWithValuesThatAreNotNumbersMatch': 1,
         'ABoardReusedForAnotherAvatarStartsFromTheSameDefaults': 1,
         'TheSavedLightweightChoiceMatches': 1,
         'LightweightStartsAtMaxUnlessSavedOtherwise': 2,
@@ -940,12 +947,22 @@ BEHAVIOR_CASES = {
     },
     # アプリで高品質を選べるようにする: the light tier and the high-quality textures beside it.
     'LilToonQualityTierTests': {
-        'TheHighTierIsTheTextureAtTheHighLimitAndTheDensityTarget': 3,
+        'TheHighTierIsTheTextureAtTheHighLimitAndTheDensityTarget': 4,
         'WithoutTheHighTierTheFileHasNoQualityExtension': 1,
         'AReaderWithoutTheQualityExtensionReadsTheLightTierAlone': 1,
         'TheCheckRejectsWhatTheFormatForbids': 1,
-        'TheLightTierStartsFromTheHalvedSize': 9,
+        'TheResultListGivesTheSizeWithoutAndWithTheHighTier': 1,
+        'TheLightTierStartsFromTheHalvedSize': 10,
         'TheTextFollowsTheWordingRulesAndExistsInEveryLocale': 1,
+    },
+    # モデルの品質: the textures whose halving in the light tier shows keep the 最大 size.
+    'LightTierCheckTests': {
+        'TheLargestBlockDifferenceIsTheMeanOfTheMostChangedBlock': 1,
+        'LabMatchesTheReferenceValues': 1,
+        'TheCandidatesAreWhatTheLightTierMakesSmaller': 1,
+        'OnlyATextureWhoseHalvingShowsIsKept': 2,
+        'AKeptTextureIsWrittenAtTheMaximumSize': 2,
+        'ATextureOfAMaterialOnlyAnAnimationSetsIsKeptUnjudged': 1,
     },
     # 軽量化 標準: texture sizes from texel density; なし measures nothing.
     'TexelDensityTests': {

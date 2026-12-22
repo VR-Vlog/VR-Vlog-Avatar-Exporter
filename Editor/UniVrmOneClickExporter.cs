@@ -1052,6 +1052,21 @@ namespace VRVlog.LilToonExporter
                 if (autoLightweight)
                     try { lightweight = TexelDensity.Measure(clone, movedFloats); }
                     catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); }
+                // モデルの品質: the textures whose halving in the light tier shows
+                // keep their 最大 size, and so do those of the materials only an
+                // animation sets (added below), which the check does not draw.
+                if (exporterVersion != null && lightweight != null)
+                {
+                    IReadOnlyList<Material> unbound = Array.Empty<Material>();
+                    if (avatarAnimator != null)
+                        try
+                        {
+                            avatarAnimator.SourceOf = recoveryReport.SourceMaterial;
+                            unbound = avatarAnimator.UnboundSwaps(ExportRendererSelection.ExportedMeshRenderers(clone));
+                        }
+                        catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); }
+                    LightTierCheck.Apply(clone, lightweight, warnings, unbound);
+                }
                 var fullSnapshot = exporterVersion != null ? guard.Step(ExportStage.LilToonSnapshot,
                     () => LilToonFullSnapshot.Capture(clone,suppressSharedTextureEmission,suppressHdrTextureEmission, warnings, animationSource: source, lightweight: lightweight, omitInactiveSlots: autoLightweight, movedFloats: movedFloats, highTier: highTier), () => null) : null;
                 // The lilToon materials only slot curves set, which no mesh draws
@@ -1467,6 +1482,7 @@ namespace VRVlog.LilToonExporter
                 // nothing reads after this; the file is already made.
                 if (avatarAnimatorData != null && !guard.IsOmitted(ExportStage.AvatarAnimator))
                     AvatarAnimatorCrossCheck.Check(clone, avatarAnimator, avatarAnimatorData, warnings);
+                if (LilToonFullSnapshot.QualityResultLine(baseline) is string tiers) warnings?.Add(tiers);
                 return baseline;
             }
             // The steps after the build passes, UniVRM's conversion among them,
