@@ -13,6 +13,8 @@ namespace VRVlog.LilToonExporter
         PlaneInsideBounds,
         // A collider of an unsupported type or shape was left out.
         ColliderSkipped,
+        // A PhysBone with a value that is not a number was left out: its bones do not swing.
+        PhysBoneSkipped,
         // No lilToon material; other materials became color-and-image MToon.
         NonLilToonMaterials,
         // A stage failed and was left out; the export continued without it.
@@ -96,6 +98,7 @@ namespace VRVlog.LilToonExporter
             {
                 case ExportFallbackKind.Blink:
                 case ExportFallbackKind.ColliderSkipped:
+                case ExportFallbackKind.PhysBoneSkipped:
                 case ExportFallbackKind.LimitExceeded:
                     return ExportOutcome.Omitted;
                 default:
@@ -167,6 +170,7 @@ namespace VRVlog.LilToonExporter
                 case ExportFallbackKind.Blink: return "瞬きの表情の自動設定ができませんでした";
                 case ExportFallbackKind.PlaneInsideBounds: return "平面のInside Boundsを変換できませんでした";
                 case ExportFallbackKind.ColliderSkipped: return "PhysBoneコライダーを変換できませんでした";
+                case ExportFallbackKind.PhysBoneSkipped: return "PhysBoneの値が数値でないため、揺らさずに書き出しました";
                 case ExportFallbackKind.StageOmitted: return "書き出しの一部を省略しました";
                 case ExportFallbackKind.LimitExceeded: return "上限を超えた分を省略しました";
                 case ExportFallbackKind.MaterialApproximated: return "一部のマテリアルを簡易表示にしました";
@@ -184,6 +188,7 @@ namespace VRVlog.LilToonExporter
                 case ExportFallbackKind.Blink: return "瞬き";
                 case ExportFallbackKind.PlaneInsideBounds: return "揺れ物のコライダー";
                 case ExportFallbackKind.ColliderSkipped: return "揺れ物のコライダー";
+                case ExportFallbackKind.PhysBoneSkipped: return "揺れ物";
                 case ExportFallbackKind.StageOmitted: return "省略した機能";
                 case ExportFallbackKind.LimitExceeded: return "上限を超えた項目";
                 case ExportFallbackKind.MaterialApproximated: return "マテリアル";
