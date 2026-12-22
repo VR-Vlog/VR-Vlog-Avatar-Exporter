@@ -1,4 +1,0 @@
-interface:
-  display_name: "VR Vlog アバター転送"
-  short_description: "Unityでアバターの利用条件を確認し、VR Vlogの転送用QRを表示します"
-  default_prompt: "$vr-vlog-transfer を使って、Unityで選択中のアバターをVR Vlogに転送してください。"
