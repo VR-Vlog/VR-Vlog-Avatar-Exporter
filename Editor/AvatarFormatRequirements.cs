@@ -42,12 +42,12 @@ namespace VRVlog.LilToonExporter
             return glb.Write();
         }
 
-        // VRVLOG_materials_liltoon carries schemaMajor; the others schemaVersion.
+        // VRVLOG_materials_liltoon and VRVLOG_materials_liltoon_quality carry schemaMajor; the others schemaVersion.
         static int Version(Dictionary<string, object> json, string name)
         {
             var extension = JsonAccess.Object(JsonAccess.Object(json, "extensions"), name)
                 ?? throw new InvalidOperationException("Declared extension is missing: " + name);
-            var key = name == LilToon.LilToonFullContract.ExtensionName ? "schemaMajor" : "schemaVersion";
+            var key = name == LilToon.LilToonFullContract.ExtensionName || name == LilToon.LilToonQualityContract.ExtensionName ? "schemaMajor" : "schemaVersion";
             if (!extension.TryGetValue(key, out var number) || !(number is long || number is int || number is double))
                 throw new InvalidOperationException("Extension " + name + " has no " + key + ".");
             var version = Convert.ToDouble(number);

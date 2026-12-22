@@ -33,11 +33,12 @@ namespace VRVlog.LilToonExporter
         internal const string UnknownExtensionWarning = "Kept the MToon images because the file has extensions this step has not checked: {0}";
         internal const string StorageWarning = "Kept the MToon images because the file's binary data is not one GLB chunk this step can pack again";
 
-        // The ones for the materials only the menu sets and for AudioLink point
-        // to materials and to the full one's textures by index, never to an image.
+        // The ones for the materials only the menu sets, for AudioLink and for
+        // the high quality tier point to materials, to the full one's textures
+        // by index and to bufferViews of their own, never to an image.
         static readonly string[] KnownExtensions = UnusedMorphTargets.KnownExtensions
             .Append(LilToonFullContract.ExtensionName).Append(LilToonFullContract.UnboundExtensionName)
-            .Append(LilToonFullContract.AudioLinkExtensionName).ToArray();
+            .Append(LilToonFullContract.AudioLinkExtensionName).Append(LilToonQualityContract.ExtensionName).ToArray();
 
         // The MToon and glTF texture slots and whether each holds colour
         // (sRGB). A slot not listed here keeps its image unchanged.
