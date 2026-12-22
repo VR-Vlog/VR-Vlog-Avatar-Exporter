@@ -47,7 +47,7 @@ namespace VRVlog.AvatarFormats
             // Provisional: see Documentation~/decisions/2026-12-19-liltoon-audiolink-extension.md.
             [(LilToon.LilToonFullContract.AudioLinkExtensionName, LilToon.LilToonFullContract.AudioLinkSchemaVersion)] = "1.4.1",
             // Provisional, keyed by schemaMajor: see Documentation~/decisions/2026-12-21-liltoon-quality-tier.md.
-            [(LilToon.LilToonQualityContract.ExtensionName, LilToon.LilToonQualityContract.SchemaMajor)] = "1.4.1",
+            [(LilToon.LilToonQualityContract.ExtensionName, LilToon.LilToonQualityContract.SchemaMajor)] = "1.4.3",
         };
 
         public static string RequiredAppVersion(string extension, int schemaVersion) =>
