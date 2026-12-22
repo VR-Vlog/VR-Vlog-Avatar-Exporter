@@ -290,6 +290,12 @@ namespace VRVlog.LilToonExporter
 
             internal Plan(Dictionary<Texture, double> densities) { this.densities = densities ?? new Dictionary<Texture, double>(); }
 
+            // モデルの品質: textures the light tier does not halve, since their
+            // halving shows (LightTierCheck).
+            readonly HashSet<Texture> unhalved = new HashSet<Texture>();
+            internal void KeepFromHalving(IEnumerable<Texture> textures) { foreach (var texture in textures) if (texture != null) unhalved.Add(texture); }
+            internal bool KeepsFromHalving(Texture texture) => texture != null && unhalved.Contains(texture);
+
             internal bool Measured(Texture texture) => texture != null && densities.ContainsKey(texture);
             internal double Density(Texture texture) => texture != null && densities.TryGetValue(texture, out var density) ? density : double.NaN;
             internal int Count => saved.Count;
@@ -297,17 +303,29 @@ namespace VRVlog.LilToonExporter
 
             // The maximum long side to write source with, given the one the export
             // already uses: smaller only for a measured texture with detail to spare.
-            internal int Maximum(Texture source, int maximum)
+            internal int Maximum(Texture source, int maximum) => Lightened(source, maximum, maximum);
+
+            // The same from maximum, with what it saves counted against writing
+            // source with baseline. The high quality tier reads Reduced alone.
+            internal int Lightened(Texture source, int baseline, int maximum)
+            {
+                var reduced = Reduced(source, maximum);
+                if (source == null) return reduced;
+                var written = TextureResizePolicy.Size(source.width, source.height, baseline);
+                var smaller = TextureResizePolicy.Size(source.width, source.height, reduced);
+                var bytes = Bytes(written.Item1, written.Item2) - Bytes(smaller.Item1, smaller.Item2);
+                if (bytes > 0) saved[source] = saved.TryGetValue(source, out var before) ? Math.Max(before, bytes) : bytes;
+                return reduced;
+            }
+
+            // The maximum long side to write source with from maximum; counts nothing.
+            internal int Reduced(Texture source, int maximum)
             {
                 if (source == null || !densities.TryGetValue(source, out var density)) return maximum;
                 var written = TextureResizePolicy.Size(source.width, source.height, maximum);
                 var longSide = Math.Max(written.Item1, written.Item2);
                 var reduced = ReducedSize(density, Math.Max(source.width, source.height), longSide);
-                if (reduced >= longSide) return maximum;
-                var smaller = TextureResizePolicy.Size(source.width, source.height, reduced);
-                var bytes = Bytes(written.Item1, written.Item2) - Bytes(smaller.Item1, smaller.Item2);
-                saved[source] = saved.TryGetValue(source, out var before) ? Math.Max(before, bytes) : bytes;
-                return reduced;
+                return reduced >= longSide ? maximum : reduced;
             }
 
             // The line of the result list; null when nothing was made smaller.
