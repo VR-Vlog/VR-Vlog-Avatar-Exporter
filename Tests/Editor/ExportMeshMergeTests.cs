@@ -233,6 +233,8 @@ namespace VRVlog.LilToonExporter.Tests
                 "skipAnyStateToEntryExit", "skipRemoveMaterialUnusedProperties", "skipRemoveMaterialUnusedTextures", "skipAutoMergeBlendShape",
                 "skipRemoveUnusedSubMesh", "skipMergePhysBones", "skipCompleteGraphToEntryExit", "skipReplaceEndBoneWithEndpointPosition",
                 "skipOptimizationWarnings", "skipMirrorIgnoreOtherPhysBonesToIgnoreTransform",
+                // 1.8: one switch for both merge bone cases, and a debug view that is off by default.
+                "noConfigureMergeBone", "gcDebug",
             }));
         }
 
