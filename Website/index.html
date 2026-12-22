@@ -21,15 +21,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&amp;family=Zen+Kaku+Gothic+New:wght@400;500;700&amp;display=swap">
-  <link rel="stylesheet" href="styles.css?v=agent-skill-1">
-  <script src="app.js?v=agent-skill-1" defer></script>
+  <link rel="stylesheet" href="styles.css?v=compact-hero-20261101">
+  <script src="app.js?v=install-cards-20261101" defer></script>
 
 <link rel="stylesheet" href="guide.css?v=video-controls-20261101"><script src="guide.js?v=video-only-20261101" defer></script><script defer src="https://vrvlog.fun/site-measurement.js" referrerpolicy="no-referrer"></script></head>
 <body>
   <a class="skip" href="#main">本文へスキップ</a>
 <div id="exporter-page">
 <div class="vrx-site vrx-story" id="vrx-story">
-      <header class="vrx-header"><a href="https://vrvlog.fun/" target="_blank" rel="noopener noreferrer" class="vrx-brand" aria-label="VR Vlog公式サイト"><img src="assets/guide/vr-vlog-official-logo.png" decoding="async" width="1990" height="456" alt="VR Vlog"><span>Avatar Exporter</span></a><nav aria-label="ページ内メニュー"><button type="button" class="vrx-nav-link" data-video="0" data-title="導入から転送まで">使い方動画</button><a class="vrx-nav-link" href="#agent-skill">AIで転送</a><a href="https://github.com/VR-Vlog/VR-Vlog-Avatar-Exporter" target="_blank" rel="noopener noreferrer" class="vrx-nav-link">GitHub</a><button type="button" class="vrx-header-cta" data-scroll="install">導入する</button></nav></header>
+      <header class="vrx-header"><a href="https://vrvlog.fun/" target="_blank" rel="noopener noreferrer" class="vrx-brand" aria-label="VR Vlog公式サイト"><img src="assets/guide/vr-vlog-official-logo.png" decoding="async" width="1990" height="456" alt="VR Vlog"><span>Avatar Exporter</span></a><nav aria-label="ページ内メニュー"><button type="button" class="vrx-nav-link" data-video="0" data-title="導入から転送まで">使い方動画</button><a href="https://github.com/VR-Vlog/VR-Vlog-Avatar-Exporter" target="_blank" rel="noopener noreferrer" class="vrx-nav-link">GitHub</a><button type="button" class="vrx-header-cta" data-scroll="install">導入する</button></nav></header>
       <main id="main">
         <section class="vrx-hero vrx-wrap">
           <div class="vrx-hero-copy">
@@ -77,31 +77,6 @@
           </ol>
           <div class="vrx-install-ready"><p>Unityでアバターのプロジェクトを開いたら、準備完了です。</p><p>スマホには最新のVR Vlogをご用意ください。</p></div>
           <details class="vrx-install-fallback"><summary>管理アプリが開かないとき</summary><p data-manager-fallback>ALCOMの「パッケージ&amp;テンプレート」→「VPMリポジトリ」→「VPMリポジトリを追加」を開き、次のURLを貼り付けて「VPMリポジトリを追加」を押します。表示された内容を確認し、もう一度「VPMリポジトリを追加」を押します。</p><label for="listing-url">エクスポーターのURL</label><input id="listing-url" aria-label="エクスポーターのURL" value="{{ listingInfo.Url }}" readonly></details>
-        </section>
-        <section class="vrx-skill vrx-wrap" id="agent-skill" aria-labelledby="vrx-skill-title">
-          <div class="vrx-skill-info">
-            <p class="vrx-small-label">エージェントスキル</p>
-            <h2 id="vrx-skill-title">AIに転送を頼む</h2>
-            <p>Unityでアバターを選び、パソコンの画面を操作できるAIにこの依頼文を貼り付けてください。</p>
-            <p>ライセンスはデフォルトで進めるか、Unityで自分で設定するかを選べます。規約への同意とスマホでのQRコードの読み取りはご本人が行います。</p>
-          </div>
-          <div class="vrx-skill-request">
-            <p id="vrx-skill-prompt" dir="auto">次のスキルを使って、Unityで選択中のアバターをVR Vlogに転送してください。<br>https://vrvlog.fun/exporter/skills/vr-vlog-transfer/SKILL.md</p>
-            <div class="vrx-skill-actions">
-              <button type="button" class="vrx-primary" data-copy-prompt hidden>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
-                依頼文をコピー
-              </button>
-              <a href="skills/vr-vlog-transfer/SKILL.md" download="SKILL.md">SKILL.mdを保存</a>
-            </div>
-            <p class="vrx-copy-result" role="status"></p>
-            <p class="vrx-skill-fallback">AIがリンクを開けない場合は、SKILL.mdを保存してチャットに添付してください。</p>
-            <details>
-              <summary>スキルを登録して繰り返し使うには</summary>
-              <p>対応するAIのスキル保存先に <code>vr-vlog-transfer</code> フォルダーを作り、ダウンロードした <code>SKILL.md</code> を入れます。登録後は「VR Vlogにこのアバターを転送して」と頼めます。</p>
-              <a href="https://github.com/VR-Vlog/VR-Vlog-Avatar-Exporter/tree/main/Website/skills/vr-vlog-transfer" target="_blank" rel="noopener noreferrer">GitHubでスキルの内容を見る</a>
-            </details>
-          </div>
         </section>
         <section class="vrx-help vrx-wrap"><div><h2>困ったときは</h2><p>作者の<a href="https://x.com/uribou_vrc" target="_blank" rel="noopener noreferrer" >X（@uribou_vrc）</a>へDMでお知らせください。</p></div><div class="vrx-faq"><details><summary >QRコードはどこで読み取れますか？</summary><p>スマホ標準のカメラ、またはVR Vlogアプリのカメラで読み取れます。</p></details><details><summary >表情を詳しく設定するには？</summary><p>Unityで「VR Vlog」→「アプリに転送（通常）」を選びます。</p></details><details><summary >「QRコードを作る」が押せないときは？</summary><p>転送画面の案内を確認し、名前・作者名の入力や、同意が必要な項目へのチェックを済ませてください。</p></details></div></section>
       </main>
