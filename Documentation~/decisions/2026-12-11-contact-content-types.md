@@ -23,7 +23,7 @@ VRChatの[Contactsのドキュメント](https://creators.vrchat.com/common-comp
 - Content Typesのフィールドが無い古いSDKのContactは、両方の種類（Everything）として書く
 - Content Typesの値は、フィールドの列挙の名前（Avatar・World）で読み、数値を決め打ちしない。知らない種類が増えても書かない。列挙にAvatarもWorldも無いときは、フィールドが無いときと同じく両方として書く
 - 当たり判定（両方が相手の種類を選んでいるときだけ当たる）はアプリが1か所で行う
-- schema 2を読むアプリのバージョンは1.4.2とする（`AvatarFormatVersions`）。はじめは仮に1.3.6としていたが、アプリの読み手は1.4.1のリリースの後に入った（1.4.1まではschema 1だけを読む）
+- schema 2を読むアプリのバージョンは1.4.3とする（`AvatarFormatVersions`）。アプリの読み手は1.4.2に入らず、その後のリリースで入るため、次の版にする（1.4.2まではschema 1だけを読む）。1.4.3が読み手を含まずに出たときは直す
 
 ## 古い出力・古いアプリとの関係
 
