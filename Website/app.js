@@ -42,6 +42,25 @@
   root.querySelectorAll('[data-scroll]').forEach(button => button.addEventListener('click', () => {
     root.querySelector('[data-section="' + button.dataset.scroll + '"]').scrollIntoView({ block: 'start' });
   }));
+  const copyPrompt = root.querySelector('[data-copy-prompt]');
+  if (copyPrompt) {
+    const prompt = root.querySelector('#vrx-skill-prompt');
+    const status = root.querySelector('.vrx-copy-result');
+    copyPrompt.hidden = false;
+    copyPrompt.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(prompt.innerText);
+        status.textContent = 'コピーしました。AIのチャットに貼り付けてください。';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(prompt);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        status.textContent = '依頼文を選択しました。端末のコピー操作をお使いください。';
+      }
+    });
+  }
   const dialog = root.querySelector('dialog');
   const body = root.querySelector('[data-dialog-body]');
   const docs = 'https://vcc.docs.vrchat.com/guides/community-repositories/';

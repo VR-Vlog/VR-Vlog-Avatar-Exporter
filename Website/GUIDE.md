@@ -1,7 +1,7 @@
 # Exporter video and installation page
 
 The homepage contains the existing tutorial card and chapter buttons, followed
-by installation for ALCOM/VCC and support. The duplicate transfer three-step
+by installation for ALCOM/VCC, the optional transfer skill and support. The duplicate transfer three-step
 section and the separate written setup guide have been retired.
 
 The hero groups its short heading, explanation and installation action together.
@@ -27,6 +27,12 @@ remain in the fallback accordion. Switching, repository links and installation
 image enlargement are preserved. The removed transfer step controls and their
 styling are not used.
 See `assets/guide/README.md` for the approved installation screenshots.
+
+The #agent-skill section offers a copyable request and a direct download.
+Keep skills/vr-vlog-transfer/SKILL.md self-contained. Its URL is part of the
+request. The agents/openai.yaml file adds optional display metadata.
+Test both license choices, manual handoff and the covered QR state without
+publishing an avatar or a scannable code.
 
 This is a Website-only publication: package code, manifests, versions, release
 tags and archives are unchanged. Publish with the existing Build VPM Listing
