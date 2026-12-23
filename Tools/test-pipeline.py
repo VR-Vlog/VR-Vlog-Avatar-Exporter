@@ -232,6 +232,24 @@ class WorkflowTrustTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             policy.check("release-vpm.yml", data)
 
+    def test_release_cannot_skip_or_weaken_the_third_party_notice_check(self):
+        for mutation in ("remove", "skip", "warn", "installer", "after"):
+            data = self.workflow("release-vpm.yml")
+            steps = data["jobs"]["release"]["steps"]
+            index = next(i for i, step in enumerate(steps) if step.get("name") == "Check third-party notices")
+            if mutation == "remove":
+                steps.pop(index)
+            elif mutation == "skip":
+                steps[index]["if"] = "false"
+            elif mutation == "warn":
+                steps[index]["run"] = steps[index]["run"].replace("check", "check --warn-only", 1)
+            elif mutation == "installer":
+                steps[index]["run"] = steps[index]["run"].split(" \\\n  --artifact \"artifacts/com.vrvlog.liltoon-vrm-exporter-installer")[0]
+            else:
+                steps.append(steps.pop(index))
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                policy.check("release-vpm.yml", data)
+
     def test_release_publishes_no_univrm_dependency_packages(self):
         # UniVRM is bundled inside the exporter, so the release carries only the exporter ZIP.
         mutations = (
