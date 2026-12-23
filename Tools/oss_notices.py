@@ -309,7 +309,8 @@ def collect(tree, spm=(), source=None):
                 if os.path.splitext(member)[1].lower() in CODE | DATA:
                     add("wheel:%s/%s" % (wheel, member.rsplit("/", 1)[-1]), name + "!" + member)
             continue
-        if suffix not in CODE | DATA or base.lower() in owned:
+        # .NET の言語ごとのリソース（ja/X.resources.dll）は、本体の X.dll と同じ部品
+        if suffix not in CODE | DATA or re.sub(r"\.resources\.dll$", ".dll", base.lower()) in owned:
             continue
         add("file:" + local, name)
         if suffix in CODE and re.match(r"(?:lib)?(?:ffmpeg|ffprobe|avutil|avcodec)\b", base, re.I):
@@ -365,6 +366,7 @@ class Check:
         self.notices = self.catalog.get("notices", [])
         self.excluded = self.catalog.get("excluded", [])
         self.folder = self.root / self.settings.get("folder", self.path.parent.as_posix())
+        self.place = self.folder.name if self.folder.resolve() != self.root.resolve() else "リポジトリ"
         self.problems = []
         self.bodies = {}
 
@@ -420,7 +422,7 @@ class Check:
                 undecided.append("%s（excluded に理由が無い）" % item.get("id"))
         where = self.path.as_posix()
         if missing:
-            self.problem("表記のファイルが無いか空", missing, "%s に配布元のライセンスの文を置く" % self.folder.name)
+            self.problem("表記のファイルが無いか空", missing, "%s に配布元のライセンスの文を置く" % self.place)
         if unknown:
             self.problem("ライセンスが不明", unknown,
                          "配布元で確かめて %s の spdx に SPDX の名前を書く。SPDX に無い規約は LicenseRef-<名前> と書き、decision に扱いを決めた記録を書く" % where)
@@ -467,7 +469,7 @@ class Check:
         for kind, names in sorted(missing.items()):
             self.problem("表記が無い: " + HOW.get(kind, kind), names,
                          "%s に配布元のライセンスの文を置き、%s の covers にこの名前を書く。表記が要らない物なら excluded に理由付きで書く"
-                         % (self.folder.name, self.path.as_posix()))
+                         % (self.place, self.path.as_posix()))
         self.check_shown(trees)
         return found, platform
 
@@ -498,7 +500,7 @@ class Check:
                     for name in self.files(notice):
                         target = posixpath.normpath(shown["folder"] + "/" + name)
                         text = newlines((self.folder / name).read_bytes()).strip() if self.body(name) else b""
-                        if text and not any(target in tree.entries and newlines(tree.read(target)).strip() == text for tree in trees):
+                        if text and target not in absent and not any(target in tree.entries and newlines(tree.read(target)).strip() == text for tree in trees):
                             absent.append(target)
                 if absent:
                     self.problem("配布物から表記を見られない", absent, "この名前のファイルを配布物に入れる")
