@@ -37,9 +37,12 @@ from pathlib import Path
 
 # ---------------------------------------------------------------- ライセンスの決まり
 
-# 「COPYRIGHT HOLDERS BE LIABLE」のような免責の文は、著作権表示ではない
-COPYRIGHT = re.compile(r"(?i:copyrights?(?:\s+notice)?)[\s:*]*(?:(?i:\(c\))|©|&copy;|\d{4}|(?!(?:Holder|Owner|Notice|Law|License|And|Or)s?\b)(?:[Tt]he\s+)?[A-Z]\w*[a-z])"
-                       r"|(?:©|&copy;|\([cC]\))\s*(?:\d{4}|[A-Z])")
+# 「COPYRIGHT HOLDERS BE LIABLE」のような免責の文と、条文の箇条書きの「(c) You must …」は、著作権表示ではない
+COPYRIGHT = re.compile(
+    r"(?i:\bcopyrights?\b(?:\s+notice\b)?)[\s:*,]*(?:(?i:by|the)\s+)*(?:(?i:\(c\))|©|&copy;|\d{4}"
+    r"|(?!(?i:(?:holder|owner|notice|law|license|licence|and|or|statement|act|information|disclaimer|protection|treat(?:y|ie)|interest|material|in|is|of|to|for|section)s?\b))[^\W\d_a-z]\w)"
+    r"|(?m:^)\W*Copyright[ \t]+[a-z]\w+[ \t]*(?m:$)"
+    r"|©\s*(?:\d{4}|[^\W\d_a-z])|&copy;\s*(?:\d{4}|[A-Z])|\([cC]\)\s*\d{4}")
 MIT = ("permission is hereby granted, free of charge", "the software is provided")
 BSD2 = ("redistribution and use in source and binary forms", "this software is provided")
 APACHE_TERMS = "terms and conditions for use, reproduction, and distribution"
@@ -435,6 +438,7 @@ class Check:
             if not names:
                 unknown.append(title + "（spdx が空）")
                 continue
+            # license が "License text" の項目は、ほかの表記が参照するライセンスの全文だけなので、著作権者がいない
             body = "\n".join(self.body(name) for name in self.files(notice))
             plain = flat(body)
             for name in names:
@@ -447,7 +451,7 @@ class Check:
                 if name.startswith("Apache-2.0") and APACHE_TERMS not in plain and (
                         "apache license" not in plain or not any(self.reaches(other, notice) for other in apache)):
                     text.append("%s（%s）" % (title, name))
-                if needs_copyright and not COPYRIGHT.search(re.sub(r"above copyright|copyright notice", "", body, flags=re.I)):
+                if needs_copyright and notice.get("license") != "License text" and not COPYRIGHT.search(re.sub(r"above copyright|copyright notice", "", body, flags=re.I)):
                     credit.append("%s（%s）" % (title, name))
             cautions = [name for name in names if CAUTION.match(name)]
             if cautions and not notice.get("undecided") and not self.decided(notice):
@@ -482,7 +486,7 @@ class Check:
         heads = [line.split("|")[1] if line.startswith("|") else line.lstrip("#") for line in path.read_text(encoding="utf-8-sig").splitlines()
                  if line.startswith(("|", "#"))]
         names = [self.title(notice)] + self.files(notice)
-        return any(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", head) for head in heads for name in names)
+        return any(re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", head) for head in heads for name in names)
 
     def check_artifact(self, trees, spm=()):
         """配布物に入っている物が、その配布物で見える表記のどれかに載っているか。"""
@@ -500,7 +504,7 @@ class Check:
             self.problem("配布物の中身を調べきれない", blind, "ビルドの設定か、渡す配布物を確かめる")
         undecided = ["%s（%s）" % (self.title(notice), notice["undecided"]) for notice in self.notices if notice.get("undecided")]
         if undecided:
-            self.problem("扱いがまだ決まっていない", undecided, "扱いを決めて文書に書き、%s の undecided を decision に替える" % self.path.as_posix())
+            self.problem("扱いがまだ決まっていない", undecided, "扱いを決めて文書に書き、%s の undecided を decision に替える" % (self.settings.get("edit") or self.path.as_posix()))
         missing = {}
         for identifier, where in found.items():
             if any(matches(str(item.get("id")), identifier) for item in self.excluded):
