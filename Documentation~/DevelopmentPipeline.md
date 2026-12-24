@@ -93,6 +93,15 @@ mainへのpushでは候補workflowがhost検証からZIP生成までを担当し
 
 公式ドメインと既存利用者向けのVPM URLは、[公式ドメイン・互換配信の自動同期手順](OrganizationMigration.md#公開時の自動同期)で更新します。既存の一覧公開jobは個人・組織それぞれの専用認証を事前確認し、生成済み公式サイトを保存して組織側を公開した後、3つの公開先を同期します。公式ドメイン・新組織パス・旧組織パス・旧個人パスの4つの実URL、全公開version・ZIP hashの一致を確認するまで、互換配信を含む公開完了とは扱いません。stableの公開承認・environment・直列化を維持し、認証したbetaタグのdispatch経路を追加します。旧組織パスは承認済みのaccount Pagesリポジトリのmain・rootで配信し、GitHub管理の標準Pages公開を使います。定期実行は追加しません。
 
+## 試験版（alpha）の公開
+
+`X.Y.Z-alpha.N` は、mainとdevelopに入れない変更を先に試してもらうための版です。公開中のmainから `alpha/X.Y.Z` を作り、試す変更だけをPRで統合します。**Release VPM Packages** はmainのbeta・stableだけを受け付けるので、`Tools/publish-alpha.py` で公開します。公開は所有者の承認を得てから行います。
+
+1. `alpha/X.Y.Z` の先端をcheckoutし、`python3 Tools/run-validation.py --report work/validation.json` を流します。
+2. `python3 Tools/publish-alpha.py --source <checkout> --commit <完全SHA> --report <checkout>/work/validation.json` でZIPとインストーラーを作り、検査します。この段階では何も公開しません。このZIPを使ってUnityのテストと書き出しの比較を行います。
+3. `--output` に別の空のフォルダを指定し、`--package-sha256` と `--installer-sha256`（どちらも2で出た値）と `--publish` を足して公開します。下書きに上げたファイルを取り直して突き合わせ、一致したときだけプレリリースにします。最新の安定版の扱いは動かしません。途中で止まって下書きが残ったときは、手で公開せず、公開済みでないことを確かめて下書きを消してからやり直します。
+4. **Build VPM Listing** をmainから手動で起動します。リリースの公開で自動起動する分は、alphaのタグからサイトを配置できない設定のため失敗します。一覧に新しい版が載り、最新の安定版が変わっていないことを確かめます。公開した版は取り下げも差し替えもできないので、直すときは次の `alpha.N` を出します。
+
 ## 失敗・公開後の対応
 
 失敗した段階のrunと対象SHAを残し、原因を切り分けます。コード修正後は新しいSHAの検証を行い、候補を再生成します。キャッシュ削除やcleanを定例処理にせず、不整合の原因と必要な範囲を確認してから行います。署名URLや鍵、私有素材を含むログは公開しません。

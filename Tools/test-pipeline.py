@@ -52,7 +52,7 @@ class WorkflowTrustTests(unittest.TestCase):
                 policy.check("project-activity-relay.yml", data)
 
     def workflow(self, name="validate.yml"):
-        return policy.load_workflow((ROOT / ".github/workflows" / name).read_text())
+        return policy.load_workflow((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
 
     def test_current_inventory_passes(self):
         policy.check_all()
@@ -650,7 +650,8 @@ class ValidationReceiptTests(unittest.TestCase):
         added = {"test-vpm-mirrors.py", "test-exporter-publication.py",
                  "check-liltoon-structure.py", "test-liltoon-catalogue.py",
                  "test-liltoon-version-parity.py", "test-liltoon-version-parity-runner.py",
-                 "test-compare-exports.py", "test-installer.py", "check-large-files.py"}
+                 "test-compare-exports.py", "test-installer.py", "check-large-files.py",
+                 "test-publish-alpha.py"}
         self.assertEqual(existing, tuple(name for name in runner.PYTHON_CHECKS if name not in added))
         for name in added:
             self.assertEqual(1, runner.PYTHON_CHECKS.count(name))
@@ -732,7 +733,7 @@ class ValidationReceiptTests(unittest.TestCase):
             (root / "Tools/check-pipeline.py").write_text((ROOT / "Tools/check-pipeline.py").read_text())
             (root / ".github/workflows").mkdir(parents=True)
             for source in (ROOT / ".github/workflows").glob("*.yml"):
-                (root / ".github/workflows" / source.name).write_text(source.read_text())
+                (root / ".github/workflows" / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
             path = root / ".github/workflows/release-vpm.yml"
             path.write_text(path.read_text().replace("queue: max", "queue: invalid"))
             with self.assertRaises(ValueError):
