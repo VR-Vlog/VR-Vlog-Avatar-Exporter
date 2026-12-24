@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-21
 - 対象: `Formats/Runtime/AvatarRequirements.cs`、`Formats/Runtime/AvatarFormatVersions.cs`、`Schema/VRVLOG_requirements.1.schema.json`、`Editor/AvatarAnimatorCapture.cs`、`Editor/AvatarAnimatorPacking.cs`、`Formats/README.md`
-- ブランチ: 試作ブランチ `prototype/reference-behavior` だけに入れる
+- ブランチ: 試作ブランチ `prototype/reference-behavior` だけに入れる。2026-12-24に、試験版の `alpha/3.0.0` にも入れた（[3.0.0-alpha.1の決定記録](2026-12-24-release-3.0.0-alpha.1.md)）
 
 ## 背景
 
