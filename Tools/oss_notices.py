@@ -8,7 +8,9 @@
   * 表記に著作権表示かライセンスの本文が無い
   * ライセンスが不明（spdx が空か、このファイルが知らない名前）
   * 配布の条件に注意が要るライセンス（GPL・LGPL・MPL・非商用・各社の規約など）なのに、扱いを決めた記録（decision）が無い
+  * 扱いがまだ決まっていないと書いてある物がある（undecided。配布物を見るときだけ止め、一覧だけの確認では知らせるだけ）
   * 表記が配布物の中に入っていない（使う人が見られない）
+  * 依存の一覧など、中身を知る手がかりが配布物に無い
 
 使い方:
   python oss_notices.py check --root . --catalog ThirdPartyNotices/catalog.json [--artifact <配布物>] [--warn-only]
@@ -16,7 +18,8 @@
 
 一緒に配る物が複数あるときは --artifact を重ねる（どれか 1 つに表記が入っていればよい）。
 --artifact を省くと、配布物を見ずに一覧そのもの（本文・ライセンス名・記録）だけを確かめる。
-標準ライブラリだけで動く。同じファイルを複数のリポジトリに置くので、リポジトリごとの事情は catalog.json に書き、ここには書かない。
+標準ライブラリだけで動く。製品ごとの事情は catalog.json に書き、ここには書かない。
+終了コード: 0 問題なし / 1 漏れがある / 2 確認を最後まで流せなかった（--warn-only なら、どれも 0）。
 """
 import argparse
 import fnmatch
@@ -28,12 +31,15 @@ import posixpath
 import re
 import sys
 import tarfile
+import traceback
 import zipfile
 from pathlib import Path
 
 # ---------------------------------------------------------------- ライセンスの決まり
 
-COPYRIGHT = re.compile(r"copyright\s*(?:\(c\)|©|&copy;|\d{4}|the\s+\w|[A-Z][\w.]+)|(?:©|\(c\))\s*(?:\d{4}|[A-Z])", re.I)
+# 「COPYRIGHT HOLDERS BE LIABLE」のような免責の文は、著作権表示ではない
+COPYRIGHT = re.compile(r"(?i:copyrights?(?:\s+notice)?)[\s:*]*(?:(?i:\(c\))|©|&copy;|\d{4}|(?!(?:Holder|Owner|Notice|Law|License|And|Or)s?\b)(?:[Tt]he\s+)?[A-Z]\w*[a-z])"
+                       r"|(?:©|&copy;|\([cC]\))\s*(?:\d{4}|[A-Z])")
 MIT = ("permission is hereby granted, free of charge", "the software is provided")
 BSD2 = ("redistribution and use in source and binary forms", "this software is provided")
 APACHE_TERMS = "terms and conditions for use, reproduction, and distribution"
@@ -100,7 +106,7 @@ CAUTION = re.compile(r"^(?:A?GPL|LGPL|MPL|EPL|CDDL|SSPL|BUSL|EUPL|CC-BY-(?:SA|NC
 
 # ---------------------------------------------------------------- 配布物から拾う
 
-CODE = {".dll", ".so", ".dylib", ".exe", ".pyd", ".aar", ".jar", ".a", ".lib", ".node", ".wasm"}
+CODE = {".dll", ".ocx", ".sys", ".so", ".dylib", ".exe", ".pyd", ".aar", ".jar", ".a", ".lib", ".node", ".wasm"}
 DATA = {".ttf", ".otf", ".ttc", ".woff", ".woff2",
         ".task", ".tflite", ".onnx", ".pt", ".pth", ".safetensors", ".mlmodel", ".gguf",
         ".vrm", ".vrma", ".glb", ".gltf", ".fbx", ".wav", ".mp3", ".ogg", ".m4a", ".flac"}
@@ -275,6 +281,27 @@ def source_parts(tree, settings):
             yield "source:" + name, name
 
 
+def belongs(name, owned):
+    """*.deps.json の部品のファイルか。部品のファイルは、その隣か runtimes/ か、言語ごとのフォルダ（ja/X.resources.dll）に置かれる。"""
+    folder, base = posixpath.split(name)
+    base = base.lower()
+    if base.endswith(".resources.dll"):
+        return (posixpath.dirname(folder), base) in owned or (posixpath.dirname(folder), base[:-14] + ".dll") in owned
+    return (folder, base) in owned or (re.sub(r"(?:^|/)runtimes/.*$", "", folder), base) in owned
+
+
+def blind_spots(tree, found, platform):
+    """中身を知る手がかりが無く、入っている物を見ないまま合格になるところ。"""
+    kinds = {identifier.split(":", 1)[0] for identifier in found}
+    if any(name.startswith("base/manifest/") for name in tree.names) and "gradle" not in kinds:
+        yield "%s（AAB に Gradle の依存の一覧が無い）" % GRADLE
+    unity = any(re.search(r"(?:^|/)(?:libunity\.so|UnityPlayer\.dll|UnityFramework)$", name) for name in tree.names)
+    if unity and "assembly" not in kinds:
+        yield "ScriptingAssemblies.json（Unity のアセンブリの一覧が無い）"
+    if any(re.search(r"(?:^|/)(?:lib)?(?:ffmpeg|avcodec)\b[^/]*\.(?:exe|dll|dylib|so)$", name, re.I) for name in tree.names) and "ffmpeg" not in kinds:
+        yield "FFmpeg の configure の文字列（中の部品が分からない）"
+
+
 def collect(tree, spm=(), source=None):
     """{拾った物の名前: 配布物の中の場所} と、分かれば platform。"""
     platform, prefix = application_prefix(tree)
@@ -286,7 +313,7 @@ def collect(tree, spm=(), source=None):
     for name in tree.names:
         if name.endswith(".deps.json"):
             libraries, files = deps_json(tree.read(name))
-            owned |= files
+            owned |= {(posixpath.dirname(name), file) for file in files}
             for identifier in libraries:
                 add(identifier, name)
     for name in tree.names:
@@ -316,8 +343,9 @@ def collect(tree, spm=(), source=None):
                 if os.path.splitext(member)[1].lower() in CODE | DATA:
                     add("wheel:%s/%s" % (wheel, member.rsplit("/", 1)[-1]), name + "!" + member)
             continue
-        # .NET の言語ごとのリソース（ja/X.resources.dll）は、本体の X.dll と同じ部品
-        if suffix not in CODE | DATA or re.sub(r"\.resources\.dll$", ".dll", base.lower()) in owned:
+        if re.search(r"\.so(?:\.\d+)+$", base):
+            suffix = ".so"
+        if suffix not in CODE | DATA or belongs(name, owned):
             continue
         add("file:" + local, name)
         if suffix in CODE and re.match(r"(?:lib)?(?:ffmpeg|ffprobe|avutil|avcodec)\b", base, re.I):
@@ -422,7 +450,7 @@ class Check:
                 if needs_copyright and not COPYRIGHT.search(re.sub(r"above copyright|copyright notice", "", body, flags=re.I)):
                     credit.append("%s（%s）" % (title, name))
             cautions = [name for name in names if CAUTION.match(name)]
-            if cautions and not self.decided(notice):
+            if cautions and not notice.get("undecided") and not self.decided(notice):
                 undecided.append("%s（%s）" % (title, "・".join(cautions)))
         for item in self.excluded:
             if not str(item.get("reason", "")).strip():
@@ -447,20 +475,32 @@ class Check:
         return not notice.get("platforms") or set(other.get("platforms") or ["?"]) <= set(notice["platforms"])
 
     def decided(self, notice):
-        """decision の文書があり、その中にこの表記の名前が書かれている。"""
+        """decision の文書の見出しか表の 1 列目に、この表記の名前が書かれている。"""
         path = self.root / str(notice.get("decision") or "")
         if not notice.get("decision") or not path.is_file():
             return False
-        content = path.read_text(encoding="utf-8-sig")
-        return self.title(notice) in content or any(name in content for name in self.files(notice))
+        heads = [line.split("|")[1] if line.startswith("|") else line.lstrip("#") for line in path.read_text(encoding="utf-8-sig").splitlines()
+                 if line.startswith(("|", "#"))]
+        names = [self.title(notice)] + self.files(notice)
+        return any(re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", head) for head in heads for name in names)
 
     def check_artifact(self, trees, spm=()):
         """配布物に入っている物が、その配布物で見える表記のどれかに載っているか。"""
         trees = trees if isinstance(trees, (list, tuple)) else [trees]
-        found, platform = {}, ""
+        found, platform, blind = {}, "", []
         for tree in trees:
             part, kind = collect(tree, spm, self.settings.get("source"))
+            blind += blind_spots(tree, part, kind)
             found, platform = {**part, **found}, platform or kind
+        if platform == "ios" and not spm:
+            blind.append("Package.resolved（--spm-resolved で渡す。Swift のパッケージの一覧が無い）")
+        if platform == "android" and not any(name.startswith("gradle:") for name in found) and not blind:
+            blind.append("Gradle の依存の一覧（APK には入らない。同じビルドの AAB を渡す）")
+        if blind:
+            self.problem("配布物の中身を調べきれない", blind, "ビルドの設定か、渡す配布物を確かめる")
+        undecided = ["%s（%s）" % (self.title(notice), notice["undecided"]) for notice in self.notices if notice.get("undecided")]
+        if undecided:
+            self.problem("扱いがまだ決まっていない", undecided, "扱いを決めて文書に書き、%s の undecided を decision に替える" % self.path.as_posix())
         missing = {}
         for identifier, where in found.items():
             if any(matches(str(item.get("id")), identifier) for item in self.excluded):
@@ -524,6 +564,19 @@ class Check:
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    try:
+        return run(argv)
+    except Exception as error:  # 壊れた配布物など。漏れと区別し、理由を標準出力に出す
+        warn = "--warn-only" in argv
+        print("OSS の表記の確認: 最後まで流せなかった（%s: %s）" % (type(error).__name__, error))
+        traceback.print_exc()
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print("::%s title=OSS の表記の確認を流せなかった::%s" % ("warning" if warn else "error", type(error).__name__))
+        return 0 if warn else 2
+
+
+def run(argv):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
@@ -542,6 +595,9 @@ def main(argv=None):
     check = Check(args.root, args.catalog)
     check.check_catalog()
     found = None
+    waiting = [check.title(notice) for notice in check.notices if notice.get("undecided")]
+    if waiting and not args.artifact:
+        print("扱いがまだ決まっていない（配るときの確認では止まる）: " + "・".join(waiting))
     if args.artifact:
         for path in args.artifact:
             if not path.exists():
