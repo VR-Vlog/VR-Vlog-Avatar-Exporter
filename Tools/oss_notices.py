@@ -37,12 +37,17 @@ from pathlib import Path
 
 # ---------------------------------------------------------------- ライセンスの決まり
 
-# 「COPYRIGHT HOLDERS BE LIABLE」のような免責の文と、条文の箇条書きの「(c) You must …」は、著作権表示ではない
+# 著作権表示とみなす形。免責の文（「COPYRIGHT HOLDERS」「OF COPYRIGHT, PATENT」）と、条文の箇条書きの「(c) You must …」は当てない。
+#   1. Copyright の後に (c) か年  2. 文頭だけ大文字の Copyright の後に名前（大文字で始まる語か、日本語など）
+#   3. 行が Copyright と小文字の名前だけ  4. © の後に年か名前  5. (c) の後に年か「名前 … All rights reserved」
+NOT_A_NAME = (r"(?!(?i:(?:holder|owner|notice|law|license|licence|and|or|statement|act|information|disclaimer|protection|treat(?:y|ie)|interest|material"
+              r"|licen[cs]ing|office|term|year|section)s?\b)|[ぁ-ん]|表[示記])")
 COPYRIGHT = re.compile(
-    r"(?i:\bcopyrights?\b(?:\s+notice\b)?)[\s:*,]*(?:(?i:by|the)\s+)*(?:(?i:\(c\))|©|&copy;|\d{4}"
-    r"|(?!(?i:(?:holder|owner|notice|law|license|licence|and|or|statement|act|information|disclaimer|protection|treat(?:y|ie)|interest|material|in|is|of|to|for|section)s?\b))[^\W\d_a-z]\w)"
-    r"|(?m:^)\W*Copyright[ \t]+[a-z]\w+[ \t]*(?m:$)"
-    r"|©\s*(?:\d{4}|[^\W\d_a-z])|&copy;\s*(?:\d{4}|[A-Z])|\([cC]\)\s*\d{4}")
+    r"(?i:\bcopyrights?\b(?:\s+notice\b)?[\s:*]*(?:,\s*)?(?:by\s+)?(?:\(c\)|©|&copy;|&\#169;|\d{4}))"
+    r"|\bCopyright\b[\s:*]*(?:,\s*)?(?:(?i:by|the)\s+)*" + NOT_A_NAME + r"(?:[A-Z][\w.]|[^\W\d_\x00-\x7f])"
+    r"|(?m:^)[^\w\n]*Copyright[ \t]+" + NOT_A_NAME + r"[a-z]\w+[ \t\r]*(?m:$)"
+    r"|(?:©|&copy;|&\#169;)\s*(?:\d{4}|[^\W\d_a-z])"
+    r"|\([cC]\)\s*(?:\d{4}|[A-Z][^\n]{0,80}\b[Aa]ll [Rr]ights [Rr]eserved)")
 MIT = ("permission is hereby granted, free of charge", "the software is provided")
 BSD2 = ("redistribution and use in source and binary forms", "this software is provided")
 APACHE_TERMS = "terms and conditions for use, reproduction, and distribution"
@@ -440,6 +445,7 @@ class Check:
                 continue
             # license が "License text" の項目は、ほかの表記が参照するライセンスの全文だけなので、著作権者がいない
             body = "\n".join(self.body(name) for name in self.files(notice))
+            only_text = notice.get("license") == "License text" and not notice.get("covers")
             plain = flat(body)
             for name in names:
                 if name not in LICENSES and not name.startswith("LicenseRef-"):
@@ -451,7 +457,7 @@ class Check:
                 if name.startswith("Apache-2.0") and APACHE_TERMS not in plain and (
                         "apache license" not in plain or not any(self.reaches(other, notice) for other in apache)):
                     text.append("%s（%s）" % (title, name))
-                if needs_copyright and notice.get("license") != "License text" and not COPYRIGHT.search(re.sub(r"above copyright|copyright notice", "", body, flags=re.I)):
+                if needs_copyright and not only_text and not COPYRIGHT.search(re.sub(r"above copyright|copyright notice", "", body, flags=re.I)):
                     credit.append("%s（%s）" % (title, name))
             cautions = [name for name in names if CAUTION.match(name)]
             if cautions and not notice.get("undecided") and not self.decided(notice):
