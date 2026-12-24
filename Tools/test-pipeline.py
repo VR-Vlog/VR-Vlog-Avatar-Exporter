@@ -52,7 +52,7 @@ class WorkflowTrustTests(unittest.TestCase):
                 policy.check("project-activity-relay.yml", data)
 
     def workflow(self, name="validate.yml"):
-        return policy.load_workflow((ROOT / ".github/workflows" / name).read_text())
+        return policy.load_workflow((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
 
     def test_current_inventory_passes(self):
         policy.check_all()
@@ -231,6 +231,24 @@ class WorkflowTrustTests(unittest.TestCase):
         dispatch["run"] = dispatch["run"].replace('listing_ref="v${VERSION}"', "listing_ref=main")
         with self.assertRaises(ValueError):
             policy.check("release-vpm.yml", data)
+
+    def test_release_cannot_skip_or_weaken_the_third_party_notice_check(self):
+        for mutation in ("remove", "skip", "warn", "installer", "after"):
+            data = self.workflow("release-vpm.yml")
+            steps = data["jobs"]["release"]["steps"]
+            index = next(i for i, step in enumerate(steps) if step.get("name") == "Check third-party notices")
+            if mutation == "remove":
+                steps.pop(index)
+            elif mutation == "skip":
+                steps[index]["if"] = "false"
+            elif mutation == "warn":
+                steps[index]["run"] = steps[index]["run"].replace("check", "check --warn-only", 1)
+            elif mutation == "installer":
+                steps[index]["run"] = steps[index]["run"].split(" \\\n  --artifact \"artifacts/com.vrvlog.liltoon-vrm-exporter-installer")[0]
+            else:
+                steps.append(steps.pop(index))
+            with self.subTest(mutation=mutation), self.assertRaises(ValueError):
+                policy.check("release-vpm.yml", data)
 
     def test_release_publishes_no_univrm_dependency_packages(self):
         # UniVRM is bundled inside the exporter, so the release carries only the exporter ZIP.
@@ -714,7 +732,7 @@ class ValidationReceiptTests(unittest.TestCase):
             (root / "Tools/check-pipeline.py").write_text((ROOT / "Tools/check-pipeline.py").read_text())
             (root / ".github/workflows").mkdir(parents=True)
             for source in (ROOT / ".github/workflows").glob("*.yml"):
-                (root / ".github/workflows" / source.name).write_text(source.read_text())
+                (root / ".github/workflows" / source.name).write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
             path = root / ".github/workflows/release-vpm.yml"
             path.write_text(path.read_text().replace("queue: max", "queue: invalid"))
             with self.assertRaises(ValueError):
