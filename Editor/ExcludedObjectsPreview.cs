@@ -14,6 +14,8 @@ namespace VRVlog.LilToonExporter
     // scene and its prefab are never touched.
     internal sealed class ExcludedObjectsPreview : IDisposable
     {
+        // From straight down, so sleeves and hands stay clear of the body.
+        const float ArmAngle = 20;
         readonly GameObject source;
         GameObject copy;
         PreviewRenderUtility utility;
@@ -69,12 +71,35 @@ namespace VRVlog.LilToonExporter
                     for (var index = 0; index < from.childCount && index < to.childCount; index++) Map(from.GetChild(index), to.GetChild(index));
                 }
                 Map(source.transform, copy.transform);
+                if (armsDown) LowerArms();
                 utility = new PreviewRenderUtility();
                 NdmfExportPreparation.ShowOwnedCopyInPreview(copy, utility);
                 PreviewRendering.Apply(utility);
                 framed = false;
             }
             catch { Release(); throw; }
+        }
+
+        // A humanoid stands with its arms lowered, as in the app, instead of in the pose of the scene.
+        // Before the first Show, which fits the camera to the pose.
+        bool armsDown;
+        internal void ShowArmsDown()
+        {
+            armsDown = true;
+            LowerArms();
+        }
+
+        void LowerArms()
+        {
+            var animator = copy.GetComponent<Animator>();
+            foreach (var (upperBone, lowerBone, side) in new[] { (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, -1f), (HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, 1f) })
+            {
+                var upper = HumanoidBones.Resolve(animator, upperBone);
+                var lower = HumanoidBones.Resolve(animator, lowerBone);
+                if (upper == null || lower == null) continue;
+                var lowered = copy.transform.rotation * Quaternion.Euler(0, 0, side * ArmAngle) * Vector3.down;
+                upper.rotation = Quaternion.FromToRotation(lower.position - upper.position, lowered) * upper.rotation;
+            }
         }
 
         // Hides what the VRM leaves out: whole objects, and single renderers.
@@ -129,6 +154,49 @@ namespace VRVlog.LilToonExporter
             var copied = item != null ? CopyOf(item) : null;
             return copied != null && copied.enabled && copied.gameObject.activeInHierarchy;
         }
+
+        // Whether Show hides this renderer of the avatar, itself or with an object above it.
+        internal bool Hides(Renderer item)
+        {
+            var copied = item != null ? CopyOf(item) : null;
+            if (copied == null) return false;
+            if (hiddenRenderers.ContainsKey(copied)) return true;
+            for (var at = copied.transform; at != null; at = at.parent) if (hiddenObjects.ContainsKey(at.gameObject)) return true;
+            return false;
+        }
+
+        // The camera on part of the avatar, from its front: the head, or what one renderer draws
+        // with material. margin is the share of the view around it. False when it cannot be found.
+        internal bool LookAtFace(Rect rect)
+        {
+            var animator = copy != null ? copy.GetComponent<Animator>() : null;
+            var head = animator != null ? HumanoidBones.Resolve(animator, HumanBodyBones.Head) : null;
+            if (head == null || !framed) return false;
+            var at = Matrix4x4.Rotate(Quaternion.Inverse(Body)).MultiplyPoint3x4(head.position);
+            var up = Mathf.Max(.05f, bounds.max.y - at.y);
+            LookAt(rect, new Bounds(new Vector3(at.x, at.y + up * .4f, at.z), Vector3.one * up * 1.2f), 1.1f);
+            return true;
+        }
+
+        internal bool LookAtMaterial(Rect rect, Renderer renderer, Material material)
+        {
+            var copied = renderer != null ? CopyOf(renderer) : null;
+            if (copied == null || !framed) return false;
+            var part = TransferPreflight.MaterialBounds(copied, material, Matrix4x4.Rotate(Quaternion.Inverse(Body)));
+            if (!part.HasValue) return false;
+            LookAt(rect, part.Value, 1.7f);
+            return true;
+        }
+
+        void LookAt(Rect rect, Bounds part, float margin)
+        {
+            view = Front;
+            pan = Body * (part.center - bounds.center);
+            var half = Mathf.Max(part.extents.y, part.extents.x / Mathf.Max(.01f, rect.width / Mathf.Max(1, rect.height))) * margin;
+            zoom = Mathf.Clamp(Mathf.Max(.15f, half / HalfView + part.extents.z) / Fit(rect, Front), .02f, 10);
+        }
+
+        internal void LookAtBody() { view = Front; pan = Vector3.zero; zoom = 1; }
 
         void Frame()
         {

@@ -31,6 +31,45 @@ namespace VRVlog.LilToonExporter
         int revision = -1, seenChanges = -1;
         double checkedAt = double.NegativeInfinity;
 
+        // Where to look at the next paint, which knows the size; null once done.
+        TransferPreviewView? wanted;
+        TransferProblem wantedProblem;
+
+        // Kept for a preview made again, which starts at the full body.
+        TransferPreviewView looking;
+        TransferProblem lookingAt;
+
+        internal void LookAt(TransferPreviewView view, TransferProblem problem)
+        {
+            wanted = looking = view;
+            wantedProblem = lookingAt = problem;
+        }
+
+        bool armsDown;
+        internal bool ArmsDown
+        {
+            set
+            {
+                if (armsDown == value) return;
+                armsDown = value;
+                // The next paint makes the copy again.
+                Dispose();
+            }
+        }
+
+        // What the export leaves out by the saved choices.
+        internal bool Hides(Renderer renderer) => preview != null && preview.Usable && preview.Hides(renderer);
+
+        void Look(Rect rect)
+        {
+            if (!wanted.HasValue || rect.width <= 1 || rect.height <= 1) return;
+            var found = wanted == TransferPreviewView.Face ? preview.LookAtFace(rect)
+                : wanted == TransferPreviewView.Problem && wantedProblem?.Renderer != null && preview.LookAtMaterial(rect, wantedProblem.Renderer, wantedProblem.Material);
+            if (!found) preview.LookAtBody();
+            wanted = null;
+            wantedProblem = null;
+        }
+
         // Why the preview could not be made; null when it shows or nothing was tried.
         internal string Error { get; private set; }
         internal ExcludedObjectsPreview Preview => preview;
@@ -60,6 +99,8 @@ namespace VRVlog.LilToonExporter
                     Error = null;
                     stamp = ExportRecoverySourceStamp.Capture(target);
                     preview = Create(target);
+                    if (armsDown) preview.ShowArmsDown();
+                    if (looking != TransferPreviewView.Body) { wanted = looking; wantedProblem = lookingAt; }
                 }
                 var settings = ExportSettingsStore.Load(target);
                 var exclusions = settings.Exclusions();
@@ -84,6 +125,7 @@ namespace VRVlog.LilToonExporter
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, EditorGUIUtility.isProSkin ? new Color32(0x2e, 0x2e, 0x2e, 255) : new Color32(0xd6, 0xd6, 0xd6, 255));
             if (preview != null && preview.Usable)
             {
+                if (Event.current.type == EventType.Repaint) Look(rect);
                 var moved = preview.Draw(rect);
                 GUI.Label(rect, new GUIContent(string.Empty, ExcludedObjectsPreview.Controls));
                 return moved;

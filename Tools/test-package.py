@@ -331,7 +331,9 @@ class PackageTests(unittest.TestCase):
     def test_repository_window_layout_ships_only_with_transfer(self):
         repository = Path(__file__).resolve().parents[1]
         layout = {"Editor/LanTransfer/AppTransferWindow.uxml", "Editor/LanTransfer/AppTransferWindow.uxml.meta",
-                  "Editor/LanTransfer/AppTransferWindow.uss", "Editor/LanTransfer/AppTransferWindow.uss.meta"}
+                  "Editor/LanTransfer/AppTransferWindow.uss", "Editor/LanTransfer/AppTransferWindow.uss.meta",
+                  "Editor/LanTransfer/AppTransferPreviewFirst.uxml", "Editor/LanTransfer/AppTransferPreviewFirst.uxml.meta",
+                  "Editor/LanTransfer/AppTransferPreviewFirst.uss", "Editor/LanTransfer/AppTransferPreviewFirst.uss.meta"}
         for name in layout:
             self.assertTrue((repository / name).is_file(), name)
             self.assertTrue(package.included(name, transfer=True), name)

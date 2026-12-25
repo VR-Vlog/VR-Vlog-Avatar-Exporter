@@ -41,7 +41,7 @@ namespace VRVlog.LilToonExporter
     }
 
     // Export side of the "アプリに転送" window.
-    public sealed class AppTransferExport : IAppTransferExport
+    public sealed class AppTransferExport : IAppTransferExport, IPreviewFirstTransferExport
     {
         // Only the open/closed state of the section. The author is remembered
         // per avatar through ExportAuthor, like the export windows.
@@ -107,6 +107,18 @@ namespace VRVlog.LilToonExporter
         // The name of the avatar's last successful transfer, or null.
         public string RememberedName(GameObject avatar) => ExportSettingsStore.LoadTransferName(avatar);
 
+        public int ExcludedCount(GameObject avatar)
+        {
+            if (avatar == null) return 0;
+            if (avatar != countedAvatar || countedRevision != ExportSettingsStore.Revision)
+            {
+                countedAvatar = avatar;
+                countedRevision = ExportSettingsStore.Revision;
+                excludedCount = ExportSettingsStore.Load(avatar).Exclusions().Length;
+            }
+            return excludedCount;
+        }
+
         // The line above the form: what the export takes from elsewhere.
         // Detailed without a board says nothing here; the reason line says why.
         public string SettingsSummary(GameObject avatar, bool detailed)
@@ -114,15 +126,9 @@ namespace VRVlog.LilToonExporter
             if (avatar == null) return "";
             if (!detailed)
             {
-                if (avatar != countedAvatar || countedRevision != ExportSettingsStore.Revision)
-                {
-                    countedAvatar = avatar;
-                    countedRevision = ExportSettingsStore.Revision;
-                    excludedCount = ExportSettingsStore.Load(avatar).Exclusions().Length;
-                }
                 // The quick transfer prepares the board as "通常" opens it: the
                 // avatar's last assignment, automatic where there is none.
-                return string.Format(ExporterLocalization.T("表情は前回の割り当て（なければ自動）\n書き出さないオブジェクト{0}件"), excludedCount);
+                return string.Format(ExporterLocalization.T("表情は前回の割り当て（なければ自動）\n書き出さないオブジェクト{0}件"), ExcludedCount(avatar));
             }
             var board = ExperimentalExpressionCaptureWindow.ForTransfer(avatar);
             return board == null ? "" : string.Format(ExporterLocalization.T("VRMの表情{0}/{1}\n書き出さないオブジェクト{2}件"),
@@ -168,6 +174,13 @@ namespace VRVlog.LilToonExporter
             finally { EditorGUIUtility.labelWidth = previousLabelWidth; }
             // The line is always reserved so typing does not move the rows below.
             EditorGUILayout.LabelField(HasAuthor() ? "" : ExporterLocalization.T(ExportAuthor.Required), markAuthor ? missingLineStyle : EditorStyles.miniLabel);
+            DrawLicense();
+        }
+
+        // The VRM terms alone, folded or open, for a window that has its own author field.
+        public void DrawLicense()
+        {
+            if (summaryStyle == null) summaryStyle = new GUIStyle(EditorStyles.miniLabel) { wordWrap = false, clipping = TextClipping.Clip };
             var open = EditorGUILayout.Foldout(showTerms, ExporterLocalization.T("VRMの利用条件"), true);
             if (open != showTerms)
             {
@@ -370,5 +383,37 @@ namespace VRVlog.LilToonExporter
         public bool QuickPreviewFailed() => quickPreview.Error != null;
 
         public void ReleaseQuickPreview() => quickPreview.Dispose();
+
+        // The preview-first window (IPreviewFirstTransferExport).
+        public TransferProblem[] Problems(GameObject avatar)
+        {
+            // The preview knows what the saved choices leave out.
+            quickPreview.Update(avatar);
+            return TransferPreflight.Check(avatar, quickPreview.Hides);
+        }
+
+        public bool LacksShader(Material material) => material != null && UniVrmOneClickExporter.LacksShader(material);
+
+        public bool MadeForLilToon(Material material) => TransferPreflight.MadeForLilToon(material);
+
+        public void LookAt(TransferPreviewView view, TransferProblem problem) => quickPreview.LookAt(view, problem);
+
+        public void ShowArmsDown(bool on) => quickPreview.ArmsDown = on;
+
+        public string Author { get => author; set => author = value ?? ""; }
+
+        public string[] LightweightLevelNames() => Array.ConvertAll(ExperimentalExpressionCaptureWindow.LightweightLevelNames, ExporterLocalization.T);
+
+        public string[] LightweightLevelNotes()
+        {
+            var notes = new string[ExperimentalExpressionCaptureWindow.LightweightLevelNames.Length];
+            for (var i = 0; i < notes.Length; i++) notes[i] = LightweightChoice.Tooltip((LightweightLevel)i, ExportMeshMerge.Available);
+            return notes;
+        }
+
+        public int LightweightLevelOf(GameObject avatar) => (int)Level(avatar);
+
+        public void ChooseLightweightLevel(GameObject avatar, int level) => LightweightChoice.Choose(avatar, (LightweightLevel)level);
+
     }
 }

@@ -34,7 +34,7 @@ namespace VRVlog.LilToonExporter
             HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightHand
         };
 
-        static bool HasHumanoidAnimator(GameObject root)
+        internal static bool HasHumanoidAnimator(GameObject root)
         {
             var animator = root.GetComponent<Animator>();
             return animator != null && animator.avatar != null && animator.avatar.isValid && animator.avatar.isHuman;
@@ -458,21 +458,24 @@ namespace VRVlog.LilToonExporter
         internal const string MissingShaderWarningFormat = "シェーダーが見つからないマテリアルが{0}個あります。VRMは保存しましたが、見た目を正しく再現できていません。アバターに必要なシェーダーをUnityプロジェクトに追加して、もう一度書き出してください。対象: ";
 
         const string MissingShaderName = "Hidden/InternalErrorShader";
+        internal static bool LacksShader(Material material) => material.shader == null || material.shader.name == MissingShaderName;
 
         // Materials whose shader is missing from the project (Unity draws them
         // pink), each with the first renderer that uses it. Only renderers that
         // become glTF meshes count, as in UnsupportedShaderSubstitution. Empty
         // slots are left to the check for unassigned materials. On the export
         // copy, original maps a copied material back to the avatar's own, so
-        // copies of one material count once and keep its name.
-        internal static List<(Material Material, Renderer Renderer)> MissingShaderMaterials(GameObject root, Func<Material, Material> original = null)
+        // copies of one material count once and keep its name. skip leaves out
+        // renderers the caller knows are not exported.
+        internal static List<(Material Material, Renderer Renderer)> MissingShaderMaterials(GameObject root, Func<Material, Material> original = null, Func<Renderer, bool> skip = null)
         {
             var found = new List<(Material Material, Renderer Renderer)>();
             foreach (var renderer in ExportRendererSelection.ExportedMeshRenderers(root))
             {
+                if (skip != null && skip(renderer)) continue;
                 foreach (var slot in renderer.sharedMaterials)
                 {
-                    if (slot == null || slot.shader != null && slot.shader.name != MissingShaderName) continue;
+                    if (slot == null || !LacksShader(slot)) continue;
                     var material = original?.Invoke(slot) ?? slot;
                     if (!found.Any(pair => pair.Material == material)) found.Add((material, renderer));
                 }
