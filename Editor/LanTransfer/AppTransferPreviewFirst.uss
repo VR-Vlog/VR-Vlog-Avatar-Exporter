@@ -87,6 +87,7 @@
 .app-transfer--light .pf-slot { background-color: rgb(214, 214, 214); border-color: rgb(160, 160, 160); }
 .pf-scan { flex-direction: row; align-items: center; }
 .pf-qr-button { width: 140px; height: 30px; align-self: center; margin-top: 12px; flex-shrink: 0; }
+.pf-qr-button--show { margin-top: 0; }
 .pf-done { padding: 14px 16px 0 16px; }
 .pf-done-head { flex-direction: row; align-items: center; height: 26px; flex-shrink: 0; font-size: 14px; margin-bottom: 10px; }
 .pf-size { flex-direction: row; align-items: center; justify-content: space-between; height: 32px; border-bottom-width: 1px; margin-bottom: 10px; }
@@ -108,10 +109,13 @@
 /* Docked narrow, or beside the Inspector: the preview above the settings. */
 
 .pf-narrow { flex-direction: column; }
-.pf-narrow .pf-left { flex-basis: 34%; flex-grow: 0; padding-bottom: 8px; }
+.pf-narrow .pf-row { margin-bottom: 8px; }
+.pf-narrow .pf-name-hint { margin-top: -5px; margin-bottom: 6px; }
+.pf-narrow .pf-section { margin: 4px 0 8px 0; }
+.pf-narrow .pf-left { flex-basis: 30%; flex-grow: 0; padding-bottom: 8px; }
 .pf-narrow .pf-right { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
 .pf-narrow .preview-line { width: auto; height: 1px; }
-.pf-narrow .pf-body { padding-right: 3px; }
+.pf-narrow .pf-body { padding-top: 8px; padding-right: 3px; }
 .pf-narrow .pf-consent { padding-top: 8px; border-top-width: 1px; }
 .app-transfer--dark .pf-narrow .pf-consent { border-color: rgba(255, 255, 255, 0.14); }
 .app-transfer--light .pf-narrow .pf-consent { border-color: rgba(0, 0, 0, 0.18); }

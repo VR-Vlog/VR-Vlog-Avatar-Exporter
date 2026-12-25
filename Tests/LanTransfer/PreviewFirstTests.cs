@@ -92,6 +92,7 @@ namespace VRVlog.LilToonExporter.LanTransfer.Tests
         [Test]
         public void ANewWindowOpensInTheChosenLayout()
         {
+            NoGraphicsDevice.AllowErrorLogs();
             AppTransferWindow.PreviewFirst = true;
             window = ScriptableObject.CreateInstance<AppTransferWindow>();
             window.Show();
@@ -124,16 +125,21 @@ namespace VRVlog.LilToonExporter.LanTransfer.Tests
         public void AMissingShaderIsFoundOnTheAvatarAndGoneOnceTheMaterialHasOne()
         {
             var avatar = Avatar(out var material);
-            var found = new AppTransferExport().Problems(avatar);
-            Assert.That(found.Select(problem => problem.Kind), Is.EqualTo(new[] { TransferProblemKind.NotHumanoid, TransferProblemKind.MissingShader }));
-            Assert.That(found[1].Material, Is.SameAs(material));
-            Assert.That(found[1].Renderer.name, Is.EqualTo("Item_Bag"));
-            Assert.That(found[1].Name, Is.EqualTo("Item_Bag"));
-            Assert.That(new AppTransferExport().LacksShader(material), Is.True);
-            Assert.That(new AppTransferExport().MadeForLilToon(material), Is.False);
+            var export = new AppTransferExport();
+            try
+            {
+                var found = export.Problems(avatar);
+                Assert.That(found.Select(problem => problem.Kind), Is.EqualTo(new[] { TransferProblemKind.NotHumanoid, TransferProblemKind.MissingShader }));
+                Assert.That(found[1].Material, Is.SameAs(material));
+                Assert.That(found[1].Renderer.name, Is.EqualTo("Item_Bag"));
+                Assert.That(found[1].Name, Is.EqualTo("Item_Bag"));
+                Assert.That(export.LacksShader(material), Is.True);
+                Assert.That(export.MadeForLilToon(material), Is.False);
 
-            material.shader = Shader.Find("Standard");
-            Assert.That(new AppTransferExport().Problems(avatar).Select(problem => problem.Kind), Is.EqualTo(new[] { TransferProblemKind.NotHumanoid }));
+                material.shader = Shader.Find("Standard");
+                Assert.That(export.Problems(avatar).Select(problem => problem.Kind), Is.EqualTo(new[] { TransferProblemKind.NotHumanoid }));
+            }
+            finally { export.ReleaseQuickPreview(); }
         }
 
         // The list of problems is read again only twice a second, and not at all while a transfer runs.

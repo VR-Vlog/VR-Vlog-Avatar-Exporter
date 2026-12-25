@@ -19,8 +19,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal const string Face = "顔";
         internal const string ShaderMissing = "{0}のシェーダーがありません";
         internal const string ShaderMissingMore = "{0}ほか{1}件のシェーダーがありません";
-        internal const string FindOnPage = "{0}の配布ページで必要なシェーダーを確認";
-        internal const string GetFromPage = "{0}の配布ページでシェーダーのファイルを入手";
+        internal const string FindOnPage = "{0}の配布ページで必要なシェーダーを確認してください";
+        internal const string GetFromPage = "{0}の配布ページでシェーダーのファイルを入手してください";
         internal const string OpenProblem = "警告の詳細へ";
         internal const string NotHumanoid = "人型（Humanoid）の設定がないため送れません";
         internal const string NotHumanoidFix = "モデルのRigをHumanoidに変更";
@@ -37,7 +37,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal const string Copied = "コピーしました";
         internal const string OpenFile = "入手したファイルを開く...";
         internal const string Loaded = "シェーダーを読み込みました";
-        internal const string Recheck = "再確認";
+        internal const string Recheck = "再確認して転送画面へ";
         internal const string Destination = "出力先";
         internal const string ToFile = "VRMファイル";
         internal const string Author = "作者名";
@@ -102,7 +102,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         [NonSerialized] private Button changeButton, moreButton, bodyButton, faceButton, fitButton, alertOpen, secondaryButton, thirdButton, primaryButton, stopButton;
         [NonSerialized] private DropdownField destination;
         [NonSerialized] private Image avatarIcon;
-        [NonSerialized] private VisualElement underQr, saveRow;
+        [NonSerialized] private VisualElement underQr, cover, saveRow;
         [NonSerialized] private TextField authorField;
         [NonSerialized] private Foldout details;
         [NonSerialized] private ScrollView doneScroll;
@@ -159,6 +159,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             cloudNote = root.Q<Label>("pf-cloud-note");
             deadline = root.Q<Label>("pf-deadline");
             underQr = root.Q("pf-under-qr");
+            cover = root.Q("pf-cover");
             saveRow = root.Q("save-row");
             donePage = root.Q("pf-done");
             doneTitle = root.Q<Label>("pf-done-title");
@@ -344,8 +345,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         private void Primary()
         {
-            if (page == PreviewFirstPage.Problem) { Turn(PreviewFirstPage.Fix); return; }
             if (ShownIsFixed) { Turn(PreviewFirstPage.Form); return; }
+            if (page == PreviewFirstPage.Problem) { Turn(PreviewFirstPage.Fix); return; }
             var file = EditorUtility.OpenFilePanel(T(PreviewFirstText.OpenFile), "", "unitypackage");
             // Unity's own dialog lists what the package adds before anything is written.
             if (!string.IsNullOrEmpty(file)) AssetDatabase.ImportPackage(file, true);
@@ -382,7 +383,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             CheckProblems();
             var entry = Entry;
             var atForm = view == AppTransferView.Form;
-            if (atForm && page != PreviewFirstPage.Form && entry != null && ShownIsGone) { page = PreviewFirstPage.Form; LookAgain(); }
+            if (atForm && page != PreviewFirstPage.Form && (entry == null || ShownIsGone)) { page = PreviewFirstPage.Form; LookAgain(); }
             var onForm = atForm && page == PreviewFirstPage.Form;
             var onProblem = atForm && !onForm;
             var playing = EditorApplication.isPlayingOrWillChangePlaymode;
@@ -417,13 +418,14 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var waiting = view == AppTransferView.Waiting;
             slot.EnableInClassList("slot--qr", showQr);
             // Their places are kept from the start, so the area above them never changes size.
-            Show(showQrButton, !showQr);
-            Reserve(showQrButton, waiting);
+            Show(cover, waiting && !showQr);
+            Show(hideQrButton, true);
+            Reserve(hideQrButton, showQr);
             hideQrButton.text = T(AppTransferText.HideQr);
             Show(warningRow, AppTransferFlow.ShowsDoNotShare(view));
             Reserve(scanCaption, showQr);
             underQr.style.width = SlotSide;
-            deadline.text = waiting ? string.Format(T(PreviewFirstText.Deadline), flow.Remaining / 60, flow.Remaining % 60) : "";
+            deadline.text = waiting && flow.StatusUnknown ? T(AppTransferText.StatusUnknown) : waiting ? string.Format(T(PreviewFirstText.Deadline), flow.Remaining / 60, flow.Remaining % 60) : "";
             if (completed != doneShown)
             {
                 doneShown = completed;
@@ -437,7 +439,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             if (completed) thirdButton.text = T(PreviewFirstText.Other) + " ▾";
             else if (thirdButton.text != T(PreviewFirstText.Copied) || !onProblem) thirdButton.text = T(PreviewFirstText.CopyMissing);
             Show(primaryButton, onProblem);
-            primaryButton.text = T(page == PreviewFirstPage.Problem ? PreviewFirstText.ToFix : ShownIsFixed ? PreviewFirstText.Recheck : PreviewFirstText.OpenFile);
+            primaryButton.text = T(ShownIsFixed ? PreviewFirstText.Recheck : page == PreviewFirstPage.Problem ? PreviewFirstText.ToFix : PreviewFirstText.OpenFile);
             Show(stopButton, Transferring);
             stopButton.text = T(PreviewFirstText.Stop);
             Show(saveRow, !string.IsNullOrEmpty(saveResult.text));
