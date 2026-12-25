@@ -114,7 +114,7 @@
                                 <ui:Label name="warning-text" class="t warning-text pf-warning-text" />
                             </ui:VisualElement>
                             <ui:VisualElement name="slot-row" class="slot-row">
-                                <ui:VisualElement name="slot" class="slot">
+                                <ui:VisualElement name="slot" class="slot pf-slot">
                                     <ui:Image name="qr" class="qr" />
                                     <ui:VisualElement name="qr-mark" class="qr-mark" picking-mode="Ignore">
                                         <ui:Image name="qr-mark-icon" class="qr-mark-icon" picking-mode="Ignore" />
@@ -130,7 +130,7 @@
                                     </ui:VisualElement>
                                 </ui:VisualElement>
                             </ui:VisualElement>
-                            <ui:VisualElement class="pf-under-qr">
+                            <ui:VisualElement name="pf-under-qr" class="pf-under-qr">
                                 <ui:VisualElement name="scan-caption" class="pf-scan">
                                     <ui:Label name="scan" class="t" />
                                 </ui:VisualElement>

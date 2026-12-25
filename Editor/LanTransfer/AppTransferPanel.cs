@@ -1122,7 +1122,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
             if (Window != null)
             {
-                var title = avatar != null ? string.Format(T(AppTransferText.TitleWithAvatar), avatar.name) : T(AppTransferText.Title);
+                // The preview-first layout has the avatar's name at its top.
+                var title = avatar != null && !PreviewFirst ? string.Format(T(AppTransferText.TitleWithAvatar), avatar.name) : T(AppTransferText.Title);
                 if (Window.titleContent.text != title || Window.titleContent.image != null) Window.titleContent = new GUIContent(title);
             }
             var view = shownView = Flow.View;

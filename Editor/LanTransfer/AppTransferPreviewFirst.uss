@@ -62,14 +62,17 @@
 .pf-name-hint { margin: -10px 0 12px 104px; white-space: normal; }
 .pf-section { margin: 10px 0 14px 0; }
 .pf-details > .unity-foldout__toggle { margin-left: 0; -unity-font-style: bold; }
+.app-transfer--dark .pf-details > .unity-foldout__toggle:focus .unity-foldout__text { color: rgb(210, 210, 210); }
+.app-transfer--light .pf-details > .unity-foldout__toggle:focus .unity-foldout__text { color: rgb(9, 9, 9); }
 .pf-details > .unity-foldout__content { margin-left: 16px; }
 .pf-detail { flex-direction: row; align-items: center; height: 26px; border-bottom-width: 1px; }
 .app-transfer--dark .pf-detail { border-color: rgba(255, 255, 255, 0.1); }
 .app-transfer--light .pf-detail { border-color: rgba(0, 0, 0, 0.12); }
 .pf-detail:hover { background-color: rgba(128, 128, 128, 0.18); }
-.pf-chevron { width: 14px; -unity-text-align: middle-right; }
+.pf-chevron { width: 16px; font-size: 18px; margin-bottom: 3px; -unity-text-align: middle-right; }
 .pf-consent { flex-shrink: 0; padding: 0 16px 8px 16px; }
 .pf-sound { margin: 0 0 8px 0; }
+.pf-sound .unity-toggle__text { margin-left: 4px; }
 .pf-note { height: 18px; margin-top: 8px; -unity-text-align: middle-left; }
 .pf-check-row { flex-direction: row; align-items: center; height: 22px; }
 .pf-consent-text { font-size: 11px; white-space: nowrap; -unity-text-align: middle-left; }
@@ -78,27 +81,37 @@
 
 .pf-warning { flex-direction: row; align-items: center; justify-content: center; height: 24px; flex-shrink: 0; margin-bottom: 8px; }
 .warning-text.pf-warning-text { font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-left; }
-.pf-under-qr { flex-direction: row; align-items: center; justify-content: space-between; height: 18px; flex-shrink: 0; margin-top: 8px; padding: 0 4px; }
+.pf-under-qr { flex-direction: row; align-items: center; justify-content: space-between; align-self: center; height: 18px; flex-shrink: 0; margin-top: 8px; }
+.pf-slot { border-width: 1px; }
+.app-transfer--dark .pf-slot { background-color: rgb(43, 43, 43); border-color: rgb(32, 32, 32); }
+.app-transfer--light .pf-slot { background-color: rgb(214, 214, 214); border-color: rgb(160, 160, 160); }
 .pf-scan { flex-direction: row; align-items: center; }
 .pf-qr-button { width: 140px; height: 30px; align-self: center; margin-top: 12px; flex-shrink: 0; }
 .pf-done { padding: 14px 16px 0 16px; }
 .pf-done-head { flex-direction: row; align-items: center; height: 26px; flex-shrink: 0; font-size: 14px; margin-bottom: 10px; }
-.pf-size { flex-direction: row; align-items: center; justify-content: space-between; height: 36px; padding: 0 12px; border-width: 1px; border-radius: 3px; margin-bottom: 10px; }
-.app-transfer--dark .pf-size { border-color: rgb(36, 36, 36); }
-.app-transfer--light .pf-size { border-color: rgb(160, 160, 160); }
+.pf-size { flex-direction: row; align-items: center; justify-content: space-between; height: 32px; border-bottom-width: 1px; margin-bottom: 10px; }
+.app-transfer--dark .pf-size { border-color: rgba(255, 255, 255, 0.14); }
+.app-transfer--light .pf-size { border-color: rgba(0, 0, 0, 0.18); }
 
 /* Buttons */
 
 .pf-actions-line { margin: 0 16px; }
-.pf-actions { flex-shrink: 0; flex-direction: row; align-items: center; height: 46px; padding: 0 16px; }
+.pf-actions { flex-shrink: 0; flex-direction: row; align-items: center; height: 54px; padding: 0 16px; }
 .pf-action { height: 26px; margin: 0 8px 0 0; padding: 0 12px; flex-shrink: 0; }
 
 .pf-action.pf-action--end { margin-right: 0; }
 .pf-primary { height: 30px; min-width: 120px; }
+.pf-primary:disabled { opacity: 1; }
+.app-transfer--dark .pf-primary:disabled { background-color: rgb(72, 72, 72); color: rgb(140, 140, 140); }
+.app-transfer--light .pf-primary:disabled { background-color: rgb(200, 200, 200); color: rgb(120, 120, 120); }
 
 /* Docked narrow, or beside the Inspector: the preview above the settings. */
 
 .pf-narrow { flex-direction: column; }
-.pf-narrow .pf-left { flex-basis: 42%; flex-grow: 0; padding-bottom: 8px; }
+.pf-narrow .pf-left { flex-basis: 34%; flex-grow: 0; padding-bottom: 8px; }
 .pf-narrow .pf-right { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
 .pf-narrow .preview-line { width: auto; height: 1px; }
+.pf-narrow .pf-body { padding-right: 3px; }
+.pf-narrow .pf-consent { padding-top: 8px; border-top-width: 1px; }
+.app-transfer--dark .pf-narrow .pf-consent { border-color: rgba(255, 255, 255, 0.14); }
+.app-transfer--light .pf-narrow .pf-consent { border-color: rgba(0, 0, 0, 0.18); }

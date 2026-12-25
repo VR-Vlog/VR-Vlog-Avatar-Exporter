@@ -27,8 +27,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal const string OpenModel = "モデルを開く";
         internal const string Object = "オブジェクト";
         internal const string Material = "マテリアル";
-        internal const string ShaderName = "シェーダー名";
-        internal const string LilToonBased = "lilToon系のシェーダー";
+        internal const string ShaderName = "シェーダー";
+        internal const string LilToonBased = "lilToon系";
         internal const string Unknown = "不明";
         internal const string LeaveAsIs = "直さず転送画面へ";
         internal const string ToFix = "シェーダーの追加へ";
@@ -48,11 +48,11 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal const string Items = "衣装・小物";
         internal const string Images = "画像";
         internal const string Poses = "ポーズ";
-        internal const string Excluded = "除外{0}件";
+        internal const string Excluded = "除外 {0}";
         internal const string CloudNote = "暗号化したVRMをクラウドに一時保存します";
         internal const string Create = "アップロードしてQR作成";
         internal const string Stop = "中止";
-        internal const string Deadline = "QR期限まで{0}:{1:00}";
+        internal const string Deadline = "QR期限まで {0}:{1:00}";
         internal const string FileSize = "ファイルサイズ";
         internal const string ExportDetails = "書き出しの詳細";
         internal const string Diagnostics = "診断情報";
@@ -101,6 +101,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
         [NonSerialized] private Label avatarName2, part, alertTitle, alertBody, problemTitle, problemBody, fixedText, destinationLabel, authorLabel, requiredLabel, cloudNote, deadline, doneTitle;
         [NonSerialized] private Button changeButton, moreButton, bodyButton, faceButton, fitButton, alertOpen, secondaryButton, thirdButton, primaryButton, stopButton;
         [NonSerialized] private DropdownField destination;
+        [NonSerialized] private Image avatarIcon;
+        [NonSerialized] private VisualElement underQr, saveRow;
         [NonSerialized] private TextField authorField;
         [NonSerialized] private Foldout details;
         [NonSerialized] private ScrollView doneScroll;
@@ -120,7 +122,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
                 icon.scaleMode = ScaleMode.ScaleToFit;
                 return icon;
             }
-            Icon("pf-avatar-icon", EditorGUIUtility.IconContent("GameObject Icon").image);
+            avatarIcon = root.Q<Image>("pf-avatar-icon");
+            avatarIcon.scaleMode = ScaleMode.ScaleToFit;
             Icon("pf-alert-icon", warn);
             Icon("pf-problem-icon", warn);
             Icon("pf-fixed-icon", EditorGUIUtility.IconContent("TestPassed").image);
@@ -155,6 +158,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             cloudFields = root.Q("pf-cloud");
             cloudNote = root.Q<Label>("pf-cloud-note");
             deadline = root.Q<Label>("pf-deadline");
+            underQr = root.Q("pf-under-qr");
+            saveRow = root.Q("save-row");
             donePage = root.Q("pf-done");
             doneTitle = root.Q<Label>("pf-done-title");
             doneScroll = root.Q<ScrollView>("pf-done-scroll");
@@ -220,6 +225,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var narrow = columns.contentRect.width < FormColumnWidth + PreviewMinimumWidth;
             columns.EnableInClassList("pf-narrow", narrow);
             mainColumn.style.width = narrow ? new StyleLength(StyleKeyword.Null) : 420f;
+            // Always there when narrow, so the fields end where the rows below them do.
+            root.Q<ScrollView>("form-scroll").verticalScrollerVisibility = narrow ? ScrollerVisibility.AlwaysVisible : ScrollerVisibility.Auto;
         }
 
         private void CheckProblems()
@@ -382,6 +389,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var completed = view == AppTransferView.Completed;
 
             avatarName2.text = avatar != null ? avatar.name : T(PreviewFirstText.NoAvatar);
+            // As in the Hierarchy: a prefab's cube is blue.
+            avatarIcon.image = avatar != null ? AssetPreview.GetMiniThumbnail(avatar) : EditorGUIUtility.IconContent("GameObject Icon").image;
             changeButton.text = T(PreviewFirstText.Change);
             changeButton.SetEnabled(onForm && !playing);
             Show(views, !onProblem);
@@ -413,6 +422,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             hideQrButton.text = T(AppTransferText.HideQr);
             Show(warningRow, AppTransferFlow.ShowsDoNotShare(view));
             Reserve(scanCaption, showQr);
+            underQr.style.width = SlotSide;
             deadline.text = waiting ? string.Format(T(PreviewFirstText.Deadline), flow.Remaining / 60, flow.Remaining % 60) : "";
             if (completed != doneShown)
             {
@@ -421,7 +431,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
 
             var ended = !atForm && !Transferring && view != AppTransferView.Exporting;
-            Show(secondaryButton, onProblem || ended);
+            Show(secondaryButton, onProblem && !ShownIsFixed || ended);
             secondaryButton.text = T(ended ? PreviewFirstText.BackToEdit : page == PreviewFirstPage.Fix ? PreviewFirstText.BackToProblem : PreviewFirstText.LeaveAsIs);
             Show(thirdButton, onProblem && page == PreviewFirstPage.Fix && !ShownIsFixed || completed);
             if (completed) thirdButton.text = T(PreviewFirstText.Other) + " ▾";
@@ -430,6 +440,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             primaryButton.text = T(page == PreviewFirstPage.Problem ? PreviewFirstText.ToFix : ShownIsFixed ? PreviewFirstText.Recheck : PreviewFirstText.OpenFile);
             Show(stopButton, Transferring);
             stopButton.text = T(PreviewFirstText.Stop);
+            Show(saveRow, !string.IsNullOrEmpty(saveResult.text));
             Show(createButton, onForm && !toFile);
             createButton.text = T(PreviewFirstText.Create);
             Show(saveButton, onForm && toFile || Transferring);
