@@ -96,8 +96,13 @@ namespace VRVlog.LilToonExporter.LanTransfer.Tests
             AppTransferWindow.PreviewFirst = true;
             window = ScriptableObject.CreateInstance<AppTransferWindow>();
             window.Show();
-            Assert.That(window.rootVisualElement.panel, Is.Not.Null);
-            Assert.That(window.rootVisualElement.Q("pf-top"), Is.Not.Null);
+            try
+            {
+                Assert.That(window.rootVisualElement.panel, Is.Not.Null);
+                Assert.That(window.rootVisualElement.Q("pf-top"), Is.Not.Null);
+            }
+            // Closed here, where the errors of a missing graphics device are allowed.
+            finally { window.Close(); }
         }
 
         [Test]
