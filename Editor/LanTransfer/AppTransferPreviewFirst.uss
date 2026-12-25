@@ -109,10 +109,12 @@
 /* Docked narrow, or beside the Inspector: the preview above the settings. */
 
 .pf-narrow { flex-direction: column; }
-.pf-narrow .pf-row { margin-bottom: 8px; }
+.pf-narrow .pf-row { margin-bottom: 6px; }
 .pf-narrow .pf-name-hint { margin-top: -5px; margin-bottom: 6px; }
 .pf-narrow .pf-section { margin: 4px 0 8px 0; }
-.pf-narrow .pf-left { flex-basis: 30%; flex-grow: 0; padding-bottom: 8px; }
+/* The notice adds to the height instead of taking it from the avatar. */
+.pf-narrow .pf-left { flex-basis: auto; flex-grow: 0; max-height: 45%; padding-bottom: 8px; }
+.pf-narrow .pf-view { flex-basis: 145px; flex-grow: 0; }
 .pf-narrow .pf-right { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
 .pf-narrow .preview-line { width: auto; height: 1px; }
 .pf-narrow .pf-body { padding-top: 8px; padding-right: 3px; }
