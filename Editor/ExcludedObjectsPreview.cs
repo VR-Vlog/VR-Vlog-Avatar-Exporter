@@ -29,7 +29,7 @@ namespace VRVlog.LilToonExporter
         // body's center by panning, and the distance as a share of the full-body fit.
         Quaternion view;
         Vector3 pan;
-        float zoom = 1, bodyZoom = 1;
+        float zoom = 1;
         ViewTool dragTool;
         readonly int controlHint = "ExcludedObjectsPreview".GetHashCode();
 
@@ -86,8 +86,6 @@ namespace VRVlog.LilToonExporter
         internal void ShowArmsDown()
         {
             armsDown = true;
-            // Room around the body, for hats and ears above the reach the fit keeps.
-            zoom = bodyZoom = 1.12f;
             LowerArms();
         }
 
@@ -198,7 +196,7 @@ namespace VRVlog.LilToonExporter
             zoom = Mathf.Clamp(Mathf.Max(.15f, half / HalfView + part.extents.z) / Fit(rect, Front), .02f, 10);
         }
 
-        internal void LookAtBody() { view = Front; pan = Vector3.zero; zoom = bodyZoom; }
+        internal void LookAtBody() { view = Front; pan = Vector3.zero; zoom = 1; }
 
         void Frame()
         {
