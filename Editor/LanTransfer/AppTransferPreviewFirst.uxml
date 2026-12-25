@@ -1,0 +1,197 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements">
+    <!-- The preview-first layout of the quick window (AppTransferPanel.PreviewFirst.cs). It carries every
+         element AppTransferPanel.Build looks up; what this layout does not show is in "unused". -->
+    <ui:HelpBox name="disabled" message-type="Info" class="box" />
+    <ui:VisualElement name="content" class="content">
+        <ui:IMGUIContainer name="scale-probe" class="scale-probe" />
+        <ui:VisualElement name="pf-top" class="pf-top">
+            <ui:Image name="pf-avatar-icon" class="pf-icon" />
+            <ui:Label name="pf-avatar" class="t bold pf-avatar" />
+            <ui:Button name="pf-change" class="pf-change" />
+            <ui:VisualElement class="fill" />
+            <ui:Button name="pf-more" class="pf-more" text="⋯" />
+        </ui:VisualElement>
+        <ui:VisualElement class="hairline" />
+        <ui:IMGUIContainer name="update-notice" class="update-notice" />
+        <ui:VisualElement name="columns" class="columns">
+            <ui:VisualElement name="preview" class="pf-left">
+                <ui:VisualElement class="pf-toolbar">
+                    <ui:VisualElement name="pf-views" class="pf-segments pf-views">
+                        <ui:Button name="pf-body" class="pf-segment pf-segment--first" />
+                        <ui:Button name="pf-face" class="pf-segment pf-segment--last" />
+                    </ui:VisualElement>
+                    <ui:Label name="pf-part" class="t bold pf-part" />
+                    <ui:VisualElement class="fill" />
+                    <ui:Button name="pf-fit" class="pf-fit" />
+                </ui:VisualElement>
+                <ui:IMGUIContainer name="preview-view" class="pf-view" />
+                <ui:VisualElement name="pf-alert" class="pf-alert">
+                    <ui:Image name="pf-alert-icon" class="pf-icon pf-alert-icon" />
+                    <ui:VisualElement class="pf-alert-text">
+                        <ui:Label name="pf-alert-title" class="t bold pf-alert-title" />
+                        <ui:Label name="pf-alert-body" class="t pf-alert-body" />
+                    </ui:VisualElement>
+                    <ui:Button name="pf-alert-open" class="pf-alert-open" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="preview-line" class="preview-line" />
+            <ui:VisualElement name="main-column" class="pf-right">
+                <ui:VisualElement name="form" class="fill">
+                    <ui:ScrollView name="form-scroll" class="fill">
+                        <ui:VisualElement class="pf-body">
+                            <ui:HelpBox name="exporter-problem" message-type="Warning" class="box" />
+                            <ui:Button name="diagnostics" class="diagnostics" />
+                            <ui:HelpBox name="playing" message-type="Info" class="box" />
+                            <ui:VisualElement name="form-fields">
+                                <ui:VisualElement class="pf-row">
+                                    <ui:Label name="pf-destination-label" class="t pf-label" />
+                                    <ui:DropdownField name="pf-destination" class="pf-field" />
+                                </ui:VisualElement>
+                                <ui:VisualElement class="pf-row">
+                                    <ui:Label name="name-label" class="t pf-label" />
+                                    <ui:TextField name="name-field" class="pf-field" />
+                                </ui:VisualElement>
+                                <ui:VisualElement class="pf-row">
+                                    <ui:VisualElement class="pf-label pf-label--author">
+                                        <ui:Label name="pf-author-label" class="t" />
+                                        <ui:Label name="pf-required" class="t mini grey pf-required" />
+                                    </ui:VisualElement>
+                                    <ui:TextField name="pf-author" class="pf-field" />
+                                </ui:VisualElement>
+                                <ui:IMGUIContainer name="terms" class="terms" />
+                                <ui:VisualElement class="hairline pf-section" />
+                                <ui:VisualElement name="lightweight-row" class="pf-row">
+                                    <ui:Label name="lightweight-label" class="t pf-label" />
+                                    <ui:VisualElement name="pf-levels" class="pf-segments pf-field" />
+                                </ui:VisualElement>
+                                <ui:Foldout name="pf-details" class="pf-details" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                    </ui:ScrollView>
+                    <ui:VisualElement name="consent" class="pf-consent">
+                        <ui:Toggle name="sound" class="pf-sound" />
+                        <ui:VisualElement class="hairline" />
+                        <ui:VisualElement name="pf-cloud">
+                            <ui:Label name="pf-cloud-note" class="t grey pf-note" />
+                            <ui:VisualElement class="pf-check-row">
+                                <ui:Toggle name="consent-toggle" class="check" />
+                                <ui:Label name="consent-text" class="t pf-consent-text" />
+                                <ui:Label name="read-terms" class="t link pf-consent-text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="privacy" class="pf-check-row">
+                                <ui:Toggle name="privacy-toggle" class="check" />
+                                <ui:Label name="privacy-text" class="t pf-consent-text" />
+                                <ui:VisualElement class="fill" />
+                                <ui:Label name="privacy-link" class="t link pf-consent-text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label name="reason" class="t reason" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <!-- The problem, then what to add for it. -->
+                <ui:VisualElement name="pf-problem" class="fill pf-problem">
+                    <ui:VisualElement name="pf-problem-box" class="pf-alert pf-alert--page">
+                        <ui:Image name="pf-problem-icon" class="pf-icon pf-alert-icon" />
+                        <ui:VisualElement class="pf-alert-text">
+                            <ui:Label name="pf-problem-title" class="t bold pf-alert-title" />
+                            <ui:Label name="pf-problem-body" class="t pf-alert-body" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="pf-fixed" class="pf-fixed">
+                        <ui:Image name="pf-fixed-icon" class="pf-icon" />
+                        <ui:Label name="pf-fixed-text" class="t" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="pf-facts" class="pf-facts" />
+                    <ui:VisualElement class="fill" />
+                </ui:VisualElement>
+                <ui:VisualElement name="transfer" class="fill">
+                    <ui:ScrollView name="transfer-scroll" class="fill">
+                        <ui:VisualElement class="body pf-body">
+                            <ui:HelpBox name="missing-shaders" message-type="Warning" class="box" />
+                            <ui:VisualElement name="warning" class="pf-warning">
+                                <ui:Image name="warning-icon" class="pf-icon" />
+                                <ui:Label name="warning-text" class="t warning-text pf-warning-text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="slot-row" class="slot-row">
+                                <ui:VisualElement name="slot" class="slot">
+                                    <ui:Image name="qr" class="qr" />
+                                    <ui:VisualElement name="qr-mark" class="qr-mark" picking-mode="Ignore">
+                                        <ui:Image name="qr-mark-icon" class="qr-mark-icon" picking-mode="Ignore" />
+                                    </ui:VisualElement>
+                                    <ui:VisualElement name="message" class="slot-inner">
+                                        <ui:Label name="message-title" class="t slot-title" />
+                                        <ui:Label name="message-body" class="t slot-body" />
+                                        <ui:Button name="message-button" class="primary slot-button" />
+                                    </ui:VisualElement>
+                                    <ui:VisualElement name="upload" class="slot-inner">
+                                        <ui:Label name="upload-title" class="t slot-title" />
+                                        <ui:IMGUIContainer name="upload-bar" class="upload-bar" />
+                                    </ui:VisualElement>
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="pf-under-qr">
+                                <ui:VisualElement name="scan-caption" class="pf-scan">
+                                    <ui:Label name="scan" class="t" />
+                                </ui:VisualElement>
+                                <ui:Label name="pf-deadline" class="t" />
+                            </ui:VisualElement>
+                            <ui:Button name="show-qr" class="primary pf-qr-button" />
+                            <ui:Button name="hide-qr" class="primary pf-qr-button" />
+                        </ui:VisualElement>
+                    </ui:ScrollView>
+                    <ui:VisualElement name="pf-done" class="fill pf-done">
+                        <ui:VisualElement class="pf-done-head">
+                            <ui:Image name="pf-done-icon" class="pf-icon" />
+                            <ui:Label name="pf-done-title" class="t bold" />
+                        </ui:VisualElement>
+                        <ui:ScrollView name="pf-done-scroll" class="fill" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="hairline pf-actions-line" />
+                <ui:VisualElement name="actions" class="pf-actions">
+                    <ui:Button name="pf-secondary" class="pf-action" />
+                    <ui:Button name="pf-third" class="pf-action" />
+                    <ui:Button name="save" class="pf-action save" />
+                    <ui:VisualElement class="fill" />
+                    <ui:Button name="create" class="pf-action primary pf-primary pf-action--end" />
+                    <ui:Button name="pf-primary" class="pf-action primary pf-primary pf-action--end" />
+                    <ui:Button name="pf-stop" class="pf-action pf-action--end" />
+                    <ui:Button name="close" class="pf-action pf-action--end" />
+                </ui:VisualElement>
+                <ui:VisualElement name="save-row" class="save-row">
+                    <ui:Label name="save-result" class="t mini grey save-result" />
+                    <ui:Label name="save-open" class="t mini link save-open" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="unused" class="pf-unused">
+        <ui:VisualElement name="header"><ui:Image name="header-icon" /></ui:VisualElement>
+        <ui:VisualElement name="header-line" />
+        <ui:Label name="heading" />
+        <ui:Label name="subtitle" />
+        <ui:Label name="version" />
+        <ui:VisualElement name="avatar-row"><ui:Label name="avatar-label" /><uie:ObjectField name="avatar-field" /></ui:VisualElement>
+        <ui:VisualElement name="summary"><ui:Label name="summary-text" /><ui:Button name="summary-button" /></ui:VisualElement>
+        <ui:Label name="name-hint" />
+        <ui:Label name="lightweight-note" />
+        <ui:IMGUIContainer name="lightweight" />
+        <ui:Label name="terms-label" />
+        <ui:Label name="leave-note" />
+        <ui:Image name="qr-cover" />
+        <ui:Label name="qr-sample" />
+        <ui:VisualElement name="reveal" />
+        <ui:VisualElement name="qr-frame" />
+        <ui:Label name="status" />
+        <ui:Label name="remaining" />
+        <ui:VisualElement name="bar-fill" />
+        <ui:Label name="lifetime" />
+        <ui:Button name="back" />
+        <ui:Button name="regenerate" />
+        <ui:VisualElement name="fill-before-save" />
+        <ui:VisualElement name="fill-after-save" />
+        <ui:Label name="preview-title" />
+        <ui:Label name="preview-note" />
+        <ui:Label name="preview-hint" />
+    </ui:VisualElement>
+</ui:UXML>

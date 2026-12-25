@@ -1,0 +1,103 @@
+/* The preview-first layout (AppTransferPreviewFirst.uxml), on top of AppTransferWindow.uss. */
+
+.pf-unused { display: none; }
+
+.pf-icon { width: 16px; height: 16px; flex-shrink: 0; margin-right: 6px; }
+
+/* Avatar and menu */
+
+.pf-top { height: 40px; flex-shrink: 0; flex-direction: row; align-items: center; padding: 0 12px 0 16px; }
+.pf-avatar { font-size: 13px; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-change { height: 20px; margin: 0 0 0 8px; padding: 0 10px; flex-shrink: 0; }
+.pf-more { width: 26px; height: 20px; margin: 0; padding: 0; flex-shrink: 0; font-size: 18px; -unity-font-style: bold; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.pf-more:hover { background-color: rgba(128, 128, 128, 0.25); }
+
+/* Preview */
+
+.pf-left { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; padding: 12px 14px; }
+.pf-toolbar { height: 22px; flex-shrink: 0; flex-direction: row; align-items: center; margin-bottom: 10px; }
+.pf-part { font-size: 13px; }
+.pf-segments { flex-direction: row; height: 22px; }
+.pf-segment { flex-grow: 1; flex-basis: 0; height: 22px; margin: 0; padding: 0 10px; border-radius: 0; border-left-width: 0; }
+.pf-segment--first { border-left-width: 1px; border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.pf-segment--last { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+.app-transfer--dark .pf-segment--on, .app-transfer--dark .pf-segment--on:hover { background-color: rgb(70, 96, 124); color: rgb(255, 255, 255); }
+.app-transfer--light .pf-segment--on, .app-transfer--light .pf-segment--on:hover { background-color: rgb(176, 200, 228); }
+.pf-views { width: 96px; }
+.pf-fit { width: 22px; height: 22px; margin: 0; padding: 4px; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.pf-fit:hover { background-color: rgba(128, 128, 128, 0.25); }
+.pf-view { flex-grow: 1; }
+
+/* What is wrong */
+
+.pf-alert { flex-shrink: 0; flex-direction: row; align-items: center; min-height: 56px; margin-top: 10px; padding: 8px 10px; border-width: 1px; border-radius: 3px; }
+.pf-alert--page { margin-top: 0; }
+.app-transfer--dark .pf-alert { background-color: rgb(64, 64, 64); border-color: rgb(36, 36, 36); }
+.app-transfer--light .pf-alert { background-color: rgb(222, 222, 222); border-color: rgb(160, 160, 160); }
+.pf-alert-icon { align-self: center; }
+.pf-alert-text { flex-grow: 1; flex-shrink: 1; }
+.pf-alert-title { white-space: normal; }
+.app-transfer--dark .pf-alert-title { color: rgb(240, 200, 110); }
+.app-transfer--light .pf-alert-title { color: rgb(130, 80, 0); }
+.pf-alert-body { margin-top: 4px; white-space: normal; }
+.pf-alert-open { height: 22px; margin: 0 0 0 8px; padding: 0 10px; flex-shrink: 0; }
+.pf-problem { padding: 12px 16px 0 16px; }
+.pf-fixed { flex-direction: row; align-items: center; height: 24px; flex-shrink: 0; }
+.pf-facts { margin-top: 16px; flex-shrink: 0; }
+.pf-fact { flex-direction: row; align-items: center; height: 32px; border-bottom-width: 1px; }
+.app-transfer--dark .pf-fact { border-color: rgba(255, 255, 255, 0.14); }
+.app-transfer--light .pf-fact { border-color: rgba(0, 0, 0, 0.18); }
+.pf-fact-value { flex-direction: row; align-items: center; flex-shrink: 1; margin-left: 12px; }
+.pf-fact-value .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+
+/* Settings */
+
+.pf-right { flex-shrink: 0; width: 420px; }
+.pf-body { padding: 14px 16px 8px 16px; }
+.pf-row { flex-direction: row; align-items: center; height: 22px; flex-shrink: 0; margin-bottom: 14px; }
+.pf-label { width: 104px; flex-shrink: 0; -unity-text-align: middle-left; white-space: nowrap; overflow: hidden; }
+.pf-label--author { flex-direction: row; align-items: center; }
+.pf-required { margin-left: 6px; }
+.pf-field { flex-grow: 1; flex-shrink: 1; flex-basis: 0; height: 22px; margin: 0; }
+.pf-section { margin: 10px 0 14px 0; }
+.pf-details > .unity-foldout__toggle { margin-left: 0; -unity-font-style: bold; }
+.pf-details > .unity-foldout__content { margin-left: 16px; }
+.pf-detail { flex-direction: row; align-items: center; height: 26px; border-bottom-width: 1px; }
+.app-transfer--dark .pf-detail { border-color: rgba(255, 255, 255, 0.1); }
+.app-transfer--light .pf-detail { border-color: rgba(0, 0, 0, 0.12); }
+.pf-detail:hover { background-color: rgba(128, 128, 128, 0.18); }
+.pf-chevron { width: 14px; -unity-text-align: middle-right; }
+.pf-consent { flex-shrink: 0; padding: 0 16px 8px 16px; }
+.pf-sound { margin: 0 0 8px 0; }
+.pf-note { height: 18px; margin-top: 8px; -unity-text-align: middle-left; }
+.pf-check-row { flex-direction: row; align-items: center; height: 22px; }
+.pf-consent-text { font-size: 11px; white-space: nowrap; -unity-text-align: middle-left; }
+
+/* Sending */
+
+.pf-warning { flex-direction: row; align-items: center; justify-content: center; height: 24px; flex-shrink: 0; margin-bottom: 8px; }
+.warning-text.pf-warning-text { font-size: 12px; -unity-font-style: bold; -unity-text-align: middle-left; }
+.pf-under-qr { flex-direction: row; align-items: center; justify-content: space-between; height: 18px; flex-shrink: 0; margin-top: 8px; padding: 0 4px; }
+.pf-scan { flex-direction: row; align-items: center; }
+.pf-qr-button { width: 140px; height: 30px; align-self: center; margin-top: 12px; flex-shrink: 0; }
+.pf-done { padding: 14px 16px 0 16px; }
+.pf-done-head { flex-direction: row; align-items: center; height: 26px; flex-shrink: 0; font-size: 14px; margin-bottom: 10px; }
+.pf-size { flex-direction: row; align-items: center; justify-content: space-between; height: 36px; padding: 0 12px; border-width: 1px; border-radius: 3px; margin-bottom: 10px; }
+.app-transfer--dark .pf-size { border-color: rgb(36, 36, 36); }
+.app-transfer--light .pf-size { border-color: rgb(160, 160, 160); }
+
+/* Buttons */
+
+.pf-actions-line { margin: 0 16px; }
+.pf-actions { flex-shrink: 0; flex-direction: row; align-items: center; height: 46px; padding: 0 16px; }
+.pf-action { height: 26px; margin: 0 8px 0 0; padding: 0 12px; flex-shrink: 0; }
+
+.pf-action.pf-action--end { margin-right: 0; }
+.pf-primary { height: 30px; min-width: 120px; }
+
+/* Docked narrow, or beside the Inspector: the preview above the settings. */
+
+.pf-narrow { flex-direction: column; }
+.pf-narrow .pf-left { flex-basis: 42%; flex-grow: 0; padding-bottom: 8px; }
+.pf-narrow .pf-right { width: auto; flex-grow: 1; flex-shrink: 1; flex-basis: 0; }
+.pf-narrow .preview-line { width: auto; height: 1px; }

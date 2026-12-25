@@ -34,7 +34,7 @@ namespace VRVlog.LilToonExporter
             HumanBodyBones.LeftLowerArm, HumanBodyBones.RightLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightHand
         };
 
-        static bool HasHumanoidAnimator(GameObject root)
+        internal static bool HasHumanoidAnimator(GameObject root)
         {
             var animator = root.GetComponent<Animator>();
             return animator != null && animator.avatar != null && animator.avatar.isValid && animator.avatar.isHuman;
@@ -464,12 +464,14 @@ namespace VRVlog.LilToonExporter
         // become glTF meshes count, as in UnsupportedShaderSubstitution. Empty
         // slots are left to the check for unassigned materials. On the export
         // copy, original maps a copied material back to the avatar's own, so
-        // copies of one material count once and keep its name.
-        internal static List<(Material Material, Renderer Renderer)> MissingShaderMaterials(GameObject root, Func<Material, Material> original = null)
+        // copies of one material count once and keep its name. skip leaves out
+        // renderers the caller knows are not exported.
+        internal static List<(Material Material, Renderer Renderer)> MissingShaderMaterials(GameObject root, Func<Material, Material> original = null, Func<Renderer, bool> skip = null)
         {
             var found = new List<(Material Material, Renderer Renderer)>();
             foreach (var renderer in ExportRendererSelection.ExportedMeshRenderers(root))
             {
+                if (skip != null && skip(renderer)) continue;
                 foreach (var slot in renderer.sharedMaterials)
                 {
                     if (slot == null || slot.shader != null && slot.shader.name != MissingShaderName) continue;

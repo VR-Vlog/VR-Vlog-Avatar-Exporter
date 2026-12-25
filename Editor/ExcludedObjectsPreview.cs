@@ -130,6 +130,49 @@ namespace VRVlog.LilToonExporter
             return copied != null && copied.enabled && copied.gameObject.activeInHierarchy;
         }
 
+        // Whether Show hides this renderer of the avatar, itself or with an object above it.
+        internal bool Hides(Renderer item)
+        {
+            var copied = item != null ? CopyOf(item) : null;
+            if (copied == null) return false;
+            if (hiddenRenderers.ContainsKey(copied)) return true;
+            for (var at = copied.transform; at != null; at = at.parent) if (hiddenObjects.ContainsKey(at.gameObject)) return true;
+            return false;
+        }
+
+        // The camera on part of the avatar, from its front: the head, or what one renderer draws
+        // with material. margin is the share of the view around it. False when it cannot be found.
+        internal bool LookAtFace(Rect rect)
+        {
+            var animator = copy != null ? copy.GetComponent<Animator>() : null;
+            var head = animator != null ? HumanoidBones.Resolve(animator, HumanBodyBones.Head) : null;
+            if (head == null || !framed) return false;
+            var at = Matrix4x4.Rotate(Quaternion.Inverse(Body)).MultiplyPoint3x4(head.position);
+            var up = Mathf.Max(.05f, bounds.max.y - at.y);
+            LookAt(rect, new Bounds(new Vector3(at.x, at.y + up * .4f, at.z), Vector3.one * up * 1.2f), 1.1f);
+            return true;
+        }
+
+        internal bool LookAtMaterial(Rect rect, Renderer renderer, Material material)
+        {
+            var copied = renderer != null ? CopyOf(renderer) : null;
+            if (copied == null || !framed) return false;
+            var part = TransferPreflight.MaterialBounds(copied, material, Matrix4x4.Rotate(Quaternion.Inverse(Body)));
+            if (!part.HasValue) return false;
+            LookAt(rect, part.Value, 1.7f);
+            return true;
+        }
+
+        void LookAt(Rect rect, Bounds part, float margin)
+        {
+            view = Front;
+            pan = Body * (part.center - bounds.center);
+            var half = Mathf.Max(part.extents.y, part.extents.x / Mathf.Max(.01f, rect.width / Mathf.Max(1, rect.height))) * margin;
+            zoom = Mathf.Clamp(Mathf.Max(.15f, half / HalfView + part.extents.z) / Fit(rect, Front), .02f, 10);
+        }
+
+        internal void LookAtBody() { view = Front; pan = Vector3.zero; zoom = 1; }
+
         void Frame()
         {
             var body = BodyBounds(copy);
