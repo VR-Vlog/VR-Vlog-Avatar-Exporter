@@ -31,6 +31,7 @@ namespace VRVlog.LilToonExporter
     {
         TransferProblem[] Problems(GameObject avatar);
         void LookAt(TransferPreviewView view, TransferProblem problem);
+        void ShowArmsDown(bool on);
         bool LacksShader(Material material);
         bool MadeForLilToon(Material material);
         string Author { get; set; }

@@ -861,6 +861,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             // The current layout has no way back from the face or a part.
             if (builtPreviewFirst && !previewFirst) Entry?.LookAt(TransferPreviewView.Body, null);
             builtPreviewFirst = previewFirst;
+            Entry?.ShowArmsDown(previewFirst);
             doneView = null;
             root.AddToClassList("app-transfer");
             root.AddToClassList(EditorGUIUtility.isProSkin ? "app-transfer--dark" : "app-transfer--light");

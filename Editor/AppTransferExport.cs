@@ -398,6 +398,8 @@ namespace VRVlog.LilToonExporter
 
         public void LookAt(TransferPreviewView view, TransferProblem problem) => quickPreview.LookAt(view, problem);
 
+        public void ShowArmsDown(bool on) => quickPreview.ArmsDown = on;
+
         public string Author { get => author; set => author = value ?? ""; }
 
         public string[] LightweightLevelNames() => Array.ConvertAll(ExperimentalExpressionCaptureWindow.LightweightLevelNames, ExporterLocalization.T);

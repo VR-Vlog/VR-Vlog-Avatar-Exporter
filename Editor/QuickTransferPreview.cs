@@ -45,6 +45,18 @@ namespace VRVlog.LilToonExporter
             wantedProblem = lookingAt = problem;
         }
 
+        bool armsDown;
+        internal bool ArmsDown
+        {
+            set
+            {
+                if (armsDown == value) return;
+                armsDown = value;
+                // The next paint makes the copy again.
+                Dispose();
+            }
+        }
+
         // What the export leaves out by the saved choices.
         internal bool Hides(Renderer renderer) => preview != null && preview.Usable && preview.Hides(renderer);
 
@@ -87,6 +99,7 @@ namespace VRVlog.LilToonExporter
                     Error = null;
                     stamp = ExportRecoverySourceStamp.Capture(target);
                     preview = Create(target);
+                    if (armsDown) preview.ShowArmsDown();
                     if (looking != TransferPreviewView.Body) { wanted = looking; wantedProblem = lookingAt; }
                 }
                 var settings = ExportSettingsStore.Load(target);

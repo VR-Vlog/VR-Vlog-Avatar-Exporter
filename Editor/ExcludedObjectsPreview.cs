@@ -14,6 +14,8 @@ namespace VRVlog.LilToonExporter
     // scene and its prefab are never touched.
     internal sealed class ExcludedObjectsPreview : IDisposable
     {
+        // From straight down, so sleeves and hands stay clear of the body.
+        const float ArmAngle = 20;
         readonly GameObject source;
         GameObject copy;
         PreviewRenderUtility utility;
@@ -27,7 +29,7 @@ namespace VRVlog.LilToonExporter
         // body's center by panning, and the distance as a share of the full-body fit.
         Quaternion view;
         Vector3 pan;
-        float zoom = 1;
+        float zoom = 1, bodyZoom = 1;
         ViewTool dragTool;
         readonly int controlHint = "ExcludedObjectsPreview".GetHashCode();
 
@@ -69,12 +71,37 @@ namespace VRVlog.LilToonExporter
                     for (var index = 0; index < from.childCount && index < to.childCount; index++) Map(from.GetChild(index), to.GetChild(index));
                 }
                 Map(source.transform, copy.transform);
+                if (armsDown) LowerArms();
                 utility = new PreviewRenderUtility();
                 NdmfExportPreparation.ShowOwnedCopyInPreview(copy, utility);
                 PreviewRendering.Apply(utility);
                 framed = false;
             }
             catch { Release(); throw; }
+        }
+
+        // A humanoid stands with its arms lowered, as in the app, instead of in the pose of the scene.
+        // Before the first Show, which fits the camera to the pose.
+        bool armsDown;
+        internal void ShowArmsDown()
+        {
+            armsDown = true;
+            // Room around the body, for hats and ears above the reach the fit keeps.
+            zoom = bodyZoom = 1.12f;
+            LowerArms();
+        }
+
+        void LowerArms()
+        {
+            var animator = copy.GetComponent<Animator>();
+            foreach (var (upperBone, lowerBone, side) in new[] { (HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, -1f), (HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, 1f) })
+            {
+                var upper = HumanoidBones.Resolve(animator, upperBone);
+                var lower = HumanoidBones.Resolve(animator, lowerBone);
+                if (upper == null || lower == null) continue;
+                var lowered = copy.transform.rotation * Quaternion.Euler(0, 0, side * ArmAngle) * Vector3.down;
+                upper.rotation = Quaternion.FromToRotation(lower.position - upper.position, lowered) * upper.rotation;
+            }
         }
 
         // Hides what the VRM leaves out: whole objects, and single renderers.
@@ -171,7 +198,7 @@ namespace VRVlog.LilToonExporter
             zoom = Mathf.Clamp(Mathf.Max(.15f, half / HalfView + part.extents.z) / Fit(rect, Front), .02f, 10);
         }
 
-        internal void LookAtBody() { view = Front; pan = Vector3.zero; zoom = 1; }
+        internal void LookAtBody() { view = Front; pan = Vector3.zero; zoom = bodyZoom; }
 
         void Frame()
         {
