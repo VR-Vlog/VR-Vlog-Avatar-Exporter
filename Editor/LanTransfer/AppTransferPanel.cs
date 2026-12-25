@@ -365,9 +365,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
             flow.Tick(time);
             SyncQr();
-            // The preview-first page lists the result itself.
+            // The preview-first page lists the result of a finished transfer itself.
             var ended = flow.TakeEndedResult(T);
-            if (!builtPreviewFirst) ended?.Invoke();
+            if (!builtPreviewFirst || flow.View != AppTransferView.Completed) ended?.Invoke();
             var view = flow.View;
             if (view == polledView && time < nextRepaint) return;
             polledView = view;
@@ -774,6 +774,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var rows = transferBody.layout.height - slotRow.layout.height;
             if (float.IsNaN(visible) || float.IsNaN(rows) || visible <= 0f) return;
             var room = Mathf.Floor(visible - rows);
+            // Its column does not widen for a long QR.
+            if (builtPreviewFirst && slotRow.layout.width > 0f) room = Mathf.Min(room, Mathf.Floor(slotRow.layout.width));
             if (Mathf.Abs(room - embeddedRoom) < 0.5f) return;
             embeddedRoom = room;
             slotRow.style.height = SlotSide;
@@ -856,6 +858,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             addedSheet = previewFirstSheet;
             if (!root.styleSheets.Contains(sheet)) root.styleSheets.Add(sheet);
             if (addedSheet != null) root.styleSheets.Add(addedSheet);
+            // The current layout has no way back from the face or a part.
+            if (builtPreviewFirst && !previewFirst) Entry?.LookAt(TransferPreviewView.Body, null);
             builtPreviewFirst = previewFirst;
             doneView = null;
             root.AddToClassList("app-transfer");
@@ -1201,7 +1205,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             summaryButton.SetEnabled(avatar != null && !Transferring);
             nameLabel.text = T(AppTransferText.Name);
             if (nameField.value != avatarName) nameField.SetValueWithoutNotify(avatarName);
-            nameHint.text = T(AppTransferText.NameHint);
+            if (!builtPreviewFirst) nameHint.text = T(AppTransferText.NameHint);
             Show(lightweightRow, !detailed && entry != null);
             Show(lightweightNote, !detailed && entry != null);
             lightweightLabel.text = T(AppTransferText.Lightweight);
@@ -1210,8 +1214,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
             if (lightweightNote.text != lightweight) { lightweightNote.text = lightweight; lightweightNote.tooltip = lightweight; lightweightView.MarkDirtyRepaint(); }
             lightweightView.SetEnabled(avatar != null && !Transferring);
             termsLabel.text = T(AppTransferText.Terms);
-            readTerms.text = T(AppTransferText.ReadTerms);
-            consentText.text = AppTransferFlow.ConsentText;
+            // The preview-first layout words these itself (RefreshPreviewFirst).
+            if (!builtPreviewFirst)
+            {
+                readTerms.text = T(AppTransferText.ReadTerms);
+                consentText.text = AppTransferFlow.ConsentText;
+            }
             consentToggle.SetValueWithoutNotify(consented);
             // The same saved choice, link and wording as "スマホに送る".
             if (!CloudVrmTransferWindow.PrivacyConsentAccepted) showPrivacy = true;
@@ -1228,11 +1236,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var marked = entry == null ? RequiredInput.None : MarkedInputs(pressedWhileBlocked);
             avatarLabel.EnableInClassList("missing", (marked & RequiredInput.Avatar) != 0);
             nameLabel.EnableInClassList("missing", (marked & RequiredInput.Name) != 0);
-            nameHint.EnableInClassList("missing", (marked & RequiredInput.Name) != 0);
+            if (!builtPreviewFirst) nameHint.EnableInClassList("missing", (marked & RequiredInput.Name) != 0);
             consentText.EnableInClassList("missing", (marked & RequiredInput.Consent) != 0);
             privacyText.EnableInClassList("missing", (marked & RequiredInput.PrivacyConsent) != 0);
             // The author is the IMGUI section, which draws its red itself once asked to draw again.
             if (authorMarked != ((marked & RequiredInput.Author) != 0)) { authorMarked = !authorMarked; termsView.MarkDirtyRepaint(); }
+            if (builtPreviewFirst) return;
             createButton.text = T(AppTransferText.Create);
             // Pressed while an input is missing, it marks that input; only the board's own problems keep it disabled.
             createButton.SetEnabled(!playing && entry != null && !AppTransferFlow.BoardBlocks(reason) && (reason == null || MarkedInputs(true) != RequiredInput.None));

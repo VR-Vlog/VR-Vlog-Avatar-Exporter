@@ -28,6 +28,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal const string Object = "オブジェクト";
         internal const string Material = "マテリアル";
         internal const string ShaderName = "シェーダー名";
+        internal const string LilToonBased = "lilToon系のシェーダー";
         internal const string Unknown = "不明";
         internal const string LeaveAsIs = "直さず転送画面へ";
         internal const string ToFix = "シェーダーの追加へ";
@@ -61,7 +62,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal static readonly string[] All =
         {
             Switch, Change, NoAvatar, NoAvatarInScene, Body, Face, ShaderMissing, ShaderMissingMore, FindOnPage, GetFromPage, OpenProblem,
-            NotHumanoid, NotHumanoidFix, OpenModel, Object, Material, ShaderName, Unknown, LeaveAsIs, ToFix, BackToProblem, CopyMissing,
+            NotHumanoid, NotHumanoidFix, OpenModel, Object, Material, ShaderName, LilToonBased, Unknown, LeaveAsIs, ToFix, BackToProblem, CopyMissing,
             Copied, OpenFile, Loaded, Recheck, Destination, ToFile, Author, Required, Details, Expressions, Gaze, Items, Images, Poses,
             Excluded, CloudNote, Create, Stop, Deadline, FileSize, ExportDetails, Diagnostics, BackToEdit, Other
         };
@@ -85,7 +86,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
         [SerializeField] private bool toFile, faceView;
         [SerializeField] private Renderer problemRenderer;
         [SerializeField] private Material problemMaterial;
-        [SerializeField] private string problemShader = "";
+        [SerializeField] private string problemName = "";
+        [SerializeField] private bool problemForLilToon;
 
         // The layout on screen; the wanted one is PreviewFirst.
         [NonSerialized] private bool builtPreviewFirst;
@@ -208,7 +210,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         // Opens wide enough for both columns; the user can still make it narrow or dock it.
         internal void FitPreviewFirst()
         {
-            if (!PreviewFirst || Window.docked) return;
+            if (!builtPreviewFirst || Window.docked) return;
             var rect = Window.position;
             Window.position = new Rect(rect.x, rect.y, Mathf.Max(rect.width, PreviewFirstSize.x), Mathf.Max(rect.height, PreviewFirstSize.y));
         }
@@ -232,8 +234,11 @@ namespace VRVlog.LilToonExporter.LanTransfer
             if (!same) previewView.MarkDirtyRepaint();
         }
 
-        private TransferProblem Shown => new TransferProblem { Kind = TransferProblemKind.MissingShader, Renderer = problemRenderer, Material = problemMaterial, ShaderName = problemShader };
-        private bool ShownIsFixed => !problems.Any(problem => problem.Same(Shown));
+        private TransferProblem Shown => new TransferProblem { Kind = TransferProblemKind.MissingShader, Renderer = problemRenderer, Material = problemMaterial, Name = problemName };
+        private bool ShownIsFixed => Entry != null && problemMaterial != null && !Entry.LacksShader(problemMaterial);
+        // Deleted, hidden or left out of the export while its page was open: nothing is left to fix there.
+        private bool ShownIsGone => problemMaterial == null || problemRenderer == null || !ShownIsFixed && !problems.Any(problem => problem.Same(Shown));
+        private string ShownShader => T(problemForLilToon ? PreviewFirstText.LilToonBased : PreviewFirstText.Unknown);
 
         private void OpenProblem()
         {
@@ -243,7 +248,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             if (first == null) return;
             problemRenderer = first.Renderer;
             problemMaterial = first.Material;
-            problemShader = first.ShaderName ?? "";
+            problemName = first.Name;
+            problemForLilToon = Entry.MadeForLilToon(problemMaterial);
             Turn(PreviewFirstPage.Problem);
         }
 
@@ -345,14 +351,19 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var guid = "";
             if (path.EndsWith(".mat", StringComparison.OrdinalIgnoreCase))
             {
-                var match = System.Text.RegularExpressions.Regex.Match(System.IO.File.ReadAllText(path), @"m_Shader:\s*\{[^}]*guid:\s*([0-9a-f]{32})");
-                if (match.Success) guid = match.Groups[1].Value;
+                try
+                {
+                    // A package's files are not under the project folder.
+                    var match = System.Text.RegularExpressions.Regex.Match(System.IO.File.ReadAllText(FileUtil.GetPhysicalPath(path)), @"m_Shader:\s*\{[^}]*guid:\s*([0-9a-f]{32})");
+                    if (match.Success) guid = match.Groups[1].Value;
+                }
+                catch (Exception exception) when (exception is System.IO.IOException || exception is UnauthorizedAccessException) { Debug.LogException(exception); }
             }
             return string.Join("\n", new[]
             {
-                T(PreviewFirstText.Object) + ": " + (problemRenderer != null ? problemRenderer.name : ""),
+                T(PreviewFirstText.Object) + ": " + problemName,
                 T(PreviewFirstText.Material) + ": " + (problemMaterial != null ? problemMaterial.name : ""),
-                T(PreviewFirstText.ShaderName) + ": " + (problemShader.Length > 0 ? problemShader : T(PreviewFirstText.Unknown)),
+                T(PreviewFirstText.ShaderName) + ": " + ShownShader,
                 "Shader GUID: " + (guid.Length > 0 ? guid : T(PreviewFirstText.Unknown)),
                 "Unity: " + Application.unityVersion
             });
@@ -364,7 +375,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             CheckProblems();
             var entry = Entry;
             var atForm = view == AppTransferView.Form;
-            if (atForm && page != PreviewFirstPage.Form && problemMaterial == null) page = PreviewFirstPage.Form;
+            if (atForm && page != PreviewFirstPage.Form && entry != null && ShownIsGone) { page = PreviewFirstPage.Form; LookAgain(); }
             var onForm = atForm && page == PreviewFirstPage.Form;
             var onProblem = atForm && !onForm;
             var playing = EditorApplication.isPlayingOrWillChangePlaymode;
@@ -380,8 +391,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             bodyButton.EnableInClassList("pf-segment--on", !faceView);
             faceButton.EnableInClassList("pf-segment--on", faceView);
             Show(part, onProblem);
-            part.text = problemRenderer != null ? problemRenderer.name : "";
-            fitButton.tooltip = T(PreviewFirstText.Body);
+            part.text = problemName;
+            fitButton.tooltip = onProblem ? problemName : T(faceView ? PreviewFirstText.Face : PreviewFirstText.Body);
 
             RefreshAlert(onForm);
             Show(form, onForm);
@@ -436,6 +447,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         {
             var missing = problems.Where(problem => problem.Kind == TransferProblemKind.MissingShader).ToArray();
             Show(alert, onForm && problems.Length > 0);
+            if (!onForm) return;
             if (Blocked)
             {
                 alertTitle.text = T(PreviewFirstText.NotHumanoid);
@@ -444,7 +456,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
             else if (missing.Length > 0)
             {
-                var name = missing[0].Renderer.name;
+                var name = missing[0].Name;
                 alertTitle.text = missing.Length == 1 ? string.Format(T(PreviewFirstText.ShaderMissing), name) : string.Format(T(PreviewFirstText.ShaderMissingMore), name, missing.Length - 1);
                 alertBody.text = string.Format(T(PreviewFirstText.FindOnPage), name);
                 alertOpen.text = T(PreviewFirstText.OpenProblem);
@@ -453,6 +465,11 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         private void RefreshSettings(IPreviewFirstTransferExport entry, bool playing)
         {
+            // The create button stays grey, so a name the app cannot take says why.
+            var wrongName = avatar != null && (MarkedInputs(true) & RequiredInput.Name) != 0;
+            Show(nameHint, wrongName);
+            if (wrongName) nameHint.text = T(Reason());
+            nameHint.EnableInClassList("missing", wrongName);
             destinationLabel.text = T(PreviewFirstText.Destination);
             var choices = new List<string> { "VR Vlog", T(PreviewFirstText.ToFile) };
             if (destination.choices == null || !destination.choices.SequenceEqual(choices)) destination.choices = choices;
@@ -519,7 +536,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         private void RefreshProblem()
         {
             var done = ShownIsFixed;
-            var name = problemRenderer != null ? problemRenderer.name : "";
+            var name = problemName;
             Show(problemNotice, !done);
             Show(fixedRow, done);
             fixedText.text = T(PreviewFirstText.Loaded);
@@ -530,9 +547,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
             if (facts.userData as string == key) return;
             facts.userData = key;
             facts.Clear();
-            Fact(PreviewFirstText.Object, name, problemRenderer != null ? problemRenderer.gameObject : null);
+            Fact(PreviewFirstText.Object, name, problemRenderer.gameObject);
             Fact(PreviewFirstText.Material, problemMaterial.name, problemMaterial);
-            if (page == PreviewFirstPage.Fix && !done) Fact(PreviewFirstText.ShaderName, problemShader.Length > 0 ? problemShader : T(PreviewFirstText.Unknown), null);
+            if (page == PreviewFirstPage.Fix && !done) Fact(PreviewFirstText.ShaderName, ShownShader, null);
         }
 
         // A name and its value; a value in the project or the scene is shown there on a click.

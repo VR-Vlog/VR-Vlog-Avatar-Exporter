@@ -18,8 +18,8 @@ namespace VRVlog.LilToonExporter
         // Null for a problem of the whole avatar.
         public Renderer Renderer;
         public Material Material;
-        // The shader the material was made for, when its saved values tell; null when they do not.
-        public string ShaderName;
+        // The renderer's name when found: the object can be deleted while the window still shows the problem.
+        public string Name = "";
 
         // The same problem in two checks, so a page stays on it.
         public bool Same(TransferProblem other) => other != null && Kind == other.Kind && Material == other.Material;
@@ -31,6 +31,8 @@ namespace VRVlog.LilToonExporter
     {
         TransferProblem[] Problems(GameObject avatar);
         void LookAt(TransferPreviewView view, TransferProblem problem);
+        bool LacksShader(Material material);
+        bool MadeForLilToon(Material material);
         string Author { get; set; }
         void DrawLicense();
         string[] LightweightLevelNames();
@@ -47,34 +49,43 @@ namespace VRVlog.LilToonExporter
         internal static TransferProblem[] Check(GameObject avatar, Func<Renderer, bool> hidden)
         {
             if (avatar == null) return Array.Empty<TransferProblem>();
+            // The export of a VRChat avatar leaves these out, as its upload does (RemoveEditorOnlyObjects).
+            var dropsEditorOnly = AvatarBuildCallbacks.IsVrcAvatar(avatar);
+            bool Skip(Renderer renderer) => hidden != null && hidden(renderer) || dropsEditorOnly && IsEditorOnly(renderer.transform, avatar.transform);
             var problems = new List<TransferProblem>();
             if (!UniVrmOneClickExporter.HasHumanoidAnimator(avatar)) problems.Add(new TransferProblem { Kind = TransferProblemKind.NotHumanoid });
-            problems.AddRange(UniVrmOneClickExporter.MissingShaderMaterials(avatar, null, hidden)
+            problems.AddRange(UniVrmOneClickExporter.MissingShaderMaterials(avatar, null, Skip)
                 .Select(pair => new TransferProblem
                 {
                     Kind = TransferProblemKind.MissingShader,
                     Renderer = pair.Renderer,
                     Material = pair.Material,
-                    ShaderName = ShaderNameOf(pair.Material)
+                    Name = pair.Renderer.name
                 }));
             return problems.ToArray();
         }
 
-        // Unity keeps no name of a missing shader, only its GUID. lilToon writes its version into every
-        // material, so that one can be told; the others stay unknown.
-        internal static string ShaderNameOf(Material material)
+        private static bool IsEditorOnly(Transform item, Transform avatar)
         {
-            if (material == null) return null;
+            for (; item != null && item != avatar; item = item.parent) if (item.CompareTag("EditorOnly")) return true;
+            return false;
+        }
+
+        // Unity keeps no name of a missing shader, only its GUID. lilToon and the shaders based on it write
+        // its version into every material, so those can be told; the others stay unknown.
+        internal static bool MadeForLilToon(Material material)
+        {
+            if (material == null) return false;
             using (var saved = new SerializedObject(material))
             {
                 foreach (var list in new[] { "m_SavedProperties.m_Floats", "m_SavedProperties.m_Ints" })
                 {
                     var values = saved.FindProperty(list);
                     for (var i = 0; values != null && i < values.arraySize; i++)
-                        if (values.GetArrayElementAtIndex(i).FindPropertyRelative("first")?.stringValue == "_lilToonVersion") return "lilToon";
+                        if (values.GetArrayElementAtIndex(i).FindPropertyRelative("first")?.stringValue == "_lilToonVersion") return true;
                 }
             }
-            return null;
+            return false;
         }
 
         // The vertices drawn with material, in the avatar's own axes (as ExcludedObjectsPreview.BodyBounds).

@@ -458,6 +458,7 @@ namespace VRVlog.LilToonExporter
         internal const string MissingShaderWarningFormat = "シェーダーが見つからないマテリアルが{0}個あります。VRMは保存しましたが、見た目を正しく再現できていません。アバターに必要なシェーダーをUnityプロジェクトに追加して、もう一度書き出してください。対象: ";
 
         const string MissingShaderName = "Hidden/InternalErrorShader";
+        internal static bool LacksShader(Material material) => material.shader == null || material.shader.name == MissingShaderName;
 
         // Materials whose shader is missing from the project (Unity draws them
         // pink), each with the first renderer that uses it. Only renderers that
@@ -474,7 +475,7 @@ namespace VRVlog.LilToonExporter
                 if (skip != null && skip(renderer)) continue;
                 foreach (var slot in renderer.sharedMaterials)
                 {
-                    if (slot == null || slot.shader != null && slot.shader.name != MissingShaderName) continue;
+                    if (slot == null || !LacksShader(slot)) continue;
                     var material = original?.Invoke(slot) ?? slot;
                     if (!found.Any(pair => pair.Material == material)) found.Add((material, renderer));
                 }

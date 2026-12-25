@@ -41,6 +41,9 @@ namespace VRVlog.LilToonExporter
         internal static string Note(LightweightLevel level, bool optimizerInstalled) =>
             ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightNote(level, optimizerInstalled));
 
+        internal static string Tooltip(LightweightLevel level, bool optimizerInstalled) =>
+            Note(level, optimizerInstalled) + (level == LightweightLevel.Max && optimizerInstalled ? "\n" + ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightMaxTooltip) : "");
+
         // The buttons, each name clipped to the button and the note of its level as the tooltip.
         internal static GUIContent[] Buttons(bool optimizerInstalled, GUIStyle style)
         {
@@ -48,10 +51,7 @@ namespace VRVlog.LilToonExporter
             var levels = new GUIContent[names.Length];
             for (var i = 0; i < levels.Length; i++)
             {
-                var level = (LightweightLevel)i;
-                var tip = Note(level, optimizerInstalled);
-                if (level == LightweightLevel.Max && optimizerInstalled) tip += "\n" + ExporterLocalization.T(ExperimentalExpressionCaptureWindow.LightweightMaxTooltip);
-                levels[i] = new GUIContent(Fit(ExporterLocalization.T(names[i]), style, ButtonWidth - 12), tip);
+                levels[i] = new GUIContent(Fit(ExporterLocalization.T(names[i]), style, ButtonWidth - 12), Tooltip((LightweightLevel)i, optimizerInstalled));
             }
             return levels;
         }

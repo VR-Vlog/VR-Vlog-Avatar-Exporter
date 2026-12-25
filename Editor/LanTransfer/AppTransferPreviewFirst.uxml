@@ -51,6 +51,7 @@
                                     <ui:Label name="name-label" class="t pf-label" />
                                     <ui:TextField name="name-field" class="pf-field" />
                                 </ui:VisualElement>
+                                <ui:Label name="name-hint" class="t mini pf-name-hint" />
                                 <ui:VisualElement class="pf-row">
                                     <ui:VisualElement class="pf-label pf-label--author">
                                         <ui:Label name="pf-author-label" class="t" />
@@ -173,7 +174,6 @@
         <ui:Label name="version" />
         <ui:VisualElement name="avatar-row"><ui:Label name="avatar-label" /><uie:ObjectField name="avatar-field" /></ui:VisualElement>
         <ui:VisualElement name="summary"><ui:Label name="summary-text" /><ui:Button name="summary-button" /></ui:VisualElement>
-        <ui:Label name="name-hint" />
         <ui:Label name="lightweight-note" />
         <ui:IMGUIContainer name="lightweight" />
         <ui:Label name="terms-label" />

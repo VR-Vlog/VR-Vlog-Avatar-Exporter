@@ -107,6 +107,18 @@ namespace VRVlog.LilToonExporter
         // The name of the avatar's last successful transfer, or null.
         public string RememberedName(GameObject avatar) => ExportSettingsStore.LoadTransferName(avatar);
 
+        public int ExcludedCount(GameObject avatar)
+        {
+            if (avatar == null) return 0;
+            if (avatar != countedAvatar || countedRevision != ExportSettingsStore.Revision)
+            {
+                countedAvatar = avatar;
+                countedRevision = ExportSettingsStore.Revision;
+                excludedCount = ExportSettingsStore.Load(avatar).Exclusions().Length;
+            }
+            return excludedCount;
+        }
+
         // The line above the form: what the export takes from elsewhere.
         // Detailed without a board says nothing here; the reason line says why.
         public string SettingsSummary(GameObject avatar, bool detailed)
@@ -114,15 +126,9 @@ namespace VRVlog.LilToonExporter
             if (avatar == null) return "";
             if (!detailed)
             {
-                if (avatar != countedAvatar || countedRevision != ExportSettingsStore.Revision)
-                {
-                    countedAvatar = avatar;
-                    countedRevision = ExportSettingsStore.Revision;
-                    excludedCount = ExportSettingsStore.Load(avatar).Exclusions().Length;
-                }
                 // The quick transfer prepares the board as "通常" opens it: the
                 // avatar's last assignment, automatic where there is none.
-                return string.Format(ExporterLocalization.T("表情は前回の割り当て（なければ自動）\n書き出さないオブジェクト{0}件"), excludedCount);
+                return string.Format(ExporterLocalization.T("表情は前回の割り当て（なければ自動）\n書き出さないオブジェクト{0}件"), ExcludedCount(avatar));
             }
             var board = ExperimentalExpressionCaptureWindow.ForTransfer(avatar);
             return board == null ? "" : string.Format(ExporterLocalization.T("VRMの表情{0}/{1}\n書き出さないオブジェクト{2}件"),
@@ -379,7 +385,16 @@ namespace VRVlog.LilToonExporter
         public void ReleaseQuickPreview() => quickPreview.Dispose();
 
         // The preview-first window (IPreviewFirstTransferExport).
-        public TransferProblem[] Problems(GameObject avatar) => TransferPreflight.Check(avatar, quickPreview.Hides);
+        public TransferProblem[] Problems(GameObject avatar)
+        {
+            // The preview knows what the saved choices leave out.
+            quickPreview.Update(avatar);
+            return TransferPreflight.Check(avatar, quickPreview.Hides);
+        }
+
+        public bool LacksShader(Material material) => material != null && UniVrmOneClickExporter.LacksShader(material);
+
+        public bool MadeForLilToon(Material material) => TransferPreflight.MadeForLilToon(material);
 
         public void LookAt(TransferPreviewView view, TransferProblem problem) => quickPreview.LookAt(view, problem);
 
@@ -390,7 +405,7 @@ namespace VRVlog.LilToonExporter
         public string[] LightweightLevelNotes()
         {
             var notes = new string[ExperimentalExpressionCaptureWindow.LightweightLevelNames.Length];
-            for (var i = 0; i < notes.Length; i++) notes[i] = LightweightChoice.Note((LightweightLevel)i, ExportMeshMerge.Available);
+            for (var i = 0; i < notes.Length; i++) notes[i] = LightweightChoice.Tooltip((LightweightLevel)i, ExportMeshMerge.Available);
             return notes;
         }
 
@@ -398,6 +413,5 @@ namespace VRVlog.LilToonExporter
 
         public void ChooseLightweightLevel(GameObject avatar, int level) => LightweightChoice.Choose(avatar, (LightweightLevel)level);
 
-        public int ExcludedCount(GameObject avatar) => avatar == null ? 0 : ExportSettingsStore.Load(avatar).Exclusions().Length;
     }
 }

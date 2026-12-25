@@ -128,10 +128,51 @@ namespace VRVlog.LilToonExporter.LanTransfer.Tests
             Assert.That(found.Select(problem => problem.Kind), Is.EqualTo(new[] { TransferProblemKind.NotHumanoid, TransferProblemKind.MissingShader }));
             Assert.That(found[1].Material, Is.SameAs(material));
             Assert.That(found[1].Renderer.name, Is.EqualTo("Item_Bag"));
-            Assert.That(found[1].ShaderName, Is.Null);
+            Assert.That(found[1].Name, Is.EqualTo("Item_Bag"));
+            Assert.That(new AppTransferExport().LacksShader(material), Is.True);
+            Assert.That(new AppTransferExport().MadeForLilToon(material), Is.False);
 
             material.shader = Shader.Find("Standard");
             Assert.That(new AppTransferExport().Problems(avatar).Select(problem => problem.Kind), Is.EqualTo(new[] { TransferProblemKind.NotHumanoid }));
+        }
+
+        // The list of problems is read again only twice a second, and not at all while a transfer runs.
+        [Test]
+        public void DeletingThePartWithTheProblemKeepsTheWindowWorking()
+        {
+            RequireExporter();
+            AppTransferWindow.PreviewFirst = true;
+            var avatar = Avatar(out _);
+            var panel = Panel(avatar);
+            Object.DestroyImmediate(avatar.transform.GetChild(0).gameObject);
+            Assert.DoesNotThrow(panel.Refresh);
+            Assert.That(Shown("pf-alert"), Is.True);
+        }
+
+        [Test]
+        public void TheProblemPageClosesWhenItsPartIsDeletedAndSaysLoadedOnlyWithAShader()
+        {
+            RequireExporter();
+            AppTransferWindow.PreviewFirst = true;
+            var avatar = Avatar(out var material);
+            var panel = Panel(avatar);
+            var part = avatar.transform.GetChild(0).gameObject;
+            var type = typeof(AppTransferPanel);
+            type.GetField("problemRenderer", Instance).SetValue(panel, part.GetComponent<Renderer>());
+            type.GetField("problemMaterial", Instance).SetValue(panel, material);
+            type.GetField("problemName", Instance).SetValue(panel, part.name);
+            type.GetMethod("Turn", Instance).Invoke(panel, new object[] { AppTransferPanel.PreviewFirstPage.Fix });
+            Assert.That(Shown("pf-problem"), Is.True);
+            Assert.That(Shown("pf-fixed"), Is.False);
+
+            material.shader = Shader.Find("Standard");
+            panel.Refresh();
+            Assert.That(Shown("pf-fixed"), Is.True);
+
+            Object.DestroyImmediate(part);
+            panel.Refresh();
+            Assert.That(Shown("pf-problem"), Is.False);
+            Assert.That(Shown("form"), Is.True);
         }
 
         [Test]
