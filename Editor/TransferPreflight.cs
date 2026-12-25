@@ -101,7 +101,6 @@ namespace VRVlog.LilToonExporter
                 {
                     skinned.BakeMesh(baked, true);
                     mesh = baked;
-                    toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
                 }
                 else mesh = renderer.TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null;
                 if (mesh == null || !mesh.isReadable) return null;
