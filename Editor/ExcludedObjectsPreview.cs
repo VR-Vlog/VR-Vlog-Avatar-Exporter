@@ -184,10 +184,9 @@ namespace VRVlog.LilToonExporter
             var toWorld = renderer.transform.localToWorldMatrix;
             if (renderer is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)
             {
-                // Baked with the scale, so only the position and rotation remain.
+                // Baked with the scale taken out, in the renderer's own space like a MeshFilter's mesh.
                 skinned.BakeMesh(baked, true);
                 vertices = baked.vertices;
-                toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
             }
             else if (renderer is MeshRenderer && renderer.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh != null)
                 vertices = filter.sharedMesh.vertices;

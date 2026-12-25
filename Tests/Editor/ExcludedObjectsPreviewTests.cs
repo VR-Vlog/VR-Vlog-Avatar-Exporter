@@ -196,6 +196,24 @@ namespace VRVlog.LilToonExporter.Tests
             finally { preview?.Dispose(); fixture.Dispose(); }
         }
 
+        // An avatar made larger or smaller in the scene fits as well as it does at its own size.
+        [Test]
+        public void TheFitGrowsWithAScaledAvatar()
+        {
+            var fixture = new AttachmentConnectionTests.Fixture();
+            try
+            {
+                fixture.Source.transform.position = Vector3.zero;
+                var plain = ExcludedObjectsPreview.BodyBounds(fixture.Source).Value;
+                fixture.Source.transform.localScale *= 1.25f;
+                var scaled = ExcludedObjectsPreview.BodyBounds(fixture.Source).Value;
+                Assert.That(scaled.min.y, Is.EqualTo(plain.min.y * 1.25f).Within(.01f));
+                Assert.That(scaled.max.y, Is.EqualTo(plain.max.y * 1.25f).Within(.01f));
+                Assert.That(scaled.size.x, Is.EqualTo(plain.size.x * 1.25f).Within(.01f));
+            }
+            finally { fixture.Dispose(); }
+        }
+
         // Without a humanoid skeleton every mesh counts, by its vertices, in the
         // avatar's own axes when it is turned in the scene; when everything lies
         // out of the skeleton's reach every mesh counts again.
