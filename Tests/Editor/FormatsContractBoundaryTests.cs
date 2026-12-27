@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using VRVlog.AvatarAnimator;
 using VRVlog.AvatarFormats;
 using VRVlog.Expressions;
 using VRVlog.ObjectToggles;
@@ -21,6 +22,8 @@ namespace VRVlog.LilToonExporter.Tests
         const string AnimationObject = "Invalid expression animation object.";
         const string AnimationArray = "Invalid expression animation array.";
         const string AnimationName = "Invalid expression animation name.";
+        const string SemanticsInvalid = "Avatar animator semantics data is invalid or exceeds the supported limits.";
+        const string RequirementsInvalid = "Avatar requirements data is invalid or exceeds the supported limits.";
 
         static readonly string Long = new string('a', 1024);
         static readonly string TooLong = new string('a', 1025);
@@ -398,6 +401,113 @@ namespace VRVlog.LilToonExporter.Tests
             Rejects(AnimationInvalid, () => ExpressionAnimationData.Read(SchemaOne("Smile_1")));
             Rejects(AnimationObject, () => ExpressionAnimationData.Read("schema 1"));
             Rejects(AnimationArray, () => ExpressionAnimationData.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L, ["animations"] = "Smile" }));
+        }
+
+        static Dictionary<string, object> Semantics(params object[] names) =>
+            new Dictionary<string, object> { ["schemaVersion"] = 1L, ["semantics"] = names.ToList() };
+
+        // The exporter writes exactly the reference mark, and Write's result
+        // is what Read takes back.
+        [Test]
+        public void AvatarAnimatorSemanticsWriteIsWhatReadTakes()
+        {
+            var written = AvatarAnimatorSemantics.Write(new[] { AvatarAnimatorSemantics.Reference });
+            Assert.That(JsonDom.Serialize(written), Is.EqualTo("{\"schemaVersion\":1,\"semantics\":[\"reference\"]}"));
+            Assert.That(AvatarAnimatorSemantics.Read(JsonDom.Parse(JsonDom.Serialize(written))), Is.EqualTo(new[] { "reference" }));
+            Assert.That(AvatarAnimatorSemantics.Read(AvatarAnimatorSemantics.Write(new[] { "b", "a" })), Is.EqualTo(new[] { "b", "a" }), "In the order written.");
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Write(null));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Write(new string[0]));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Write(new[] { "reference", "reference" }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Write(new string[] { null }));
+        }
+
+        // Names a reader does not know are kept for later marks; the shape
+        // around them is strict.
+        [Test]
+        public void AvatarAnimatorSemanticsBoundaries()
+        {
+            Assert.That(AvatarAnimatorSemantics.Read(Semantics("reference", "later")), Is.EqualTo(new[] { "reference", "later" }));
+            Assert.That(AvatarAnimatorSemantics.Read(Semantics("later")), Is.EqualTo(new[] { "later" }), "Unknown names alone are kept too.");
+            var most = Enumerable.Range(0, AvatarAnimatorSemantics.MaximumNames).Select(i => (object)("m" + i)).ToArray();
+            Assert.That(AvatarAnimatorSemantics.Read(Semantics(most)).Count, Is.EqualTo(64));
+            Assert.That(AvatarAnimatorSemantics.Read(Semantics(new string('a', 64))).Single().Length, Is.EqualTo(64));
+            Assert.DoesNotThrow(() => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 1.0, ["semantics"] = new List<object> { "reference" } }));
+            Assert.That(AvatarAnimatorSemantics.Read(Semantics("Reference", "reference")).Count, Is.EqualTo(2), "Names differ by case.");
+
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 2L, ["semantics"] = new List<object> { "reference" } }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 0L, ["semantics"] = new List<object> { "reference" } }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = "1", ["semantics"] = new List<object> { "reference" } }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 1.5, ["semantics"] = new List<object> { "reference" } }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L, ["semantics"] = new List<object> { "reference" }, ["extra"] = 1L }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["semantics"] = new List<object> { "reference" } }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics()));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics("reference", "reference")));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics(1L)));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics("reference", null)));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics(new List<object> { "reference" })));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics("")));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics(new string('a', 65))));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(Semantics(most.Append("one more").ToArray())));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L, ["semantics"] = "reference" }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(new List<object> { "reference" }));
+            Rejects(SemanticsInvalid, () => AvatarAnimatorSemantics.Read(null));
+        }
+
+        static Dictionary<string, object> Requirements(params object[] names) =>
+            new Dictionary<string, object> { ["schemaVersion"] = 1L, ["features"] = names.ToList() };
+
+        // The exporter writes exactly the FX reference feature, and Write's
+        // result is what Read takes back.
+        [Test]
+        public void AvatarRequirementsWriteIsWhatReadTakes()
+        {
+            var written = AvatarRequirements.Write(new[] { AvatarRequirements.FxReference });
+            Assert.That(JsonDom.Serialize(written), Is.EqualTo("{\"schemaVersion\":1,\"features\":[\"avatar_fx_reference\"]}"));
+            Assert.That(AvatarRequirements.Read(JsonDom.Parse(JsonDom.Serialize(written))), Is.EqualTo(new[] { "avatar_fx_reference" }));
+            Assert.That(AvatarRequirements.Read(AvatarRequirements.Write(new[] { "b", "a" })), Is.EqualTo(new[] { "b", "a" }), "In the order written.");
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Write(null));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Write(new string[0]));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Write(new[] { "avatar_fx_reference", "avatar_fx_reference" }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Write(new string[] { null }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Write(new[] { "Avatar_fx_reference" }));
+        }
+
+        // Feature names a reader does not know are kept, for the reader to
+        // tell the user to update the app; the shape around them is strict.
+        [Test]
+        public void AvatarRequirementsBoundaries()
+        {
+            Assert.That(AvatarRequirements.Read(Requirements("avatar_fx_reference", "later.feature_2")), Is.EqualTo(new[] { "avatar_fx_reference", "later.feature_2" }));
+            Assert.That(AvatarRequirements.Read(Requirements("later")), Is.EqualTo(new[] { "later" }), "Unknown names alone are kept too.");
+            var most = Enumerable.Range(0, AvatarRequirements.MaximumFeatures).Select(i => (object)("f" + i)).ToArray();
+            Assert.That(AvatarRequirements.Read(Requirements(most)).Count, Is.EqualTo(64));
+            Assert.That(AvatarRequirements.Read(Requirements(new string('a', 64))).Single().Length, Is.EqualTo(64));
+            Assert.That(AvatarRequirements.Read(Requirements("abcdefghijklmnopqrstuvwxyz0123456789_.")).Single(), Is.EqualTo("abcdefghijklmnopqrstuvwxyz0123456789_."));
+            Assert.DoesNotThrow(() => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 1.0, ["features"] = new List<object> { "a" } }));
+
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 2L, ["features"] = new List<object> { "a" } }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 0L, ["features"] = new List<object> { "a" } }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = "1", ["features"] = new List<object> { "a" } }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 1.5, ["features"] = new List<object> { "a" } }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L, ["features"] = new List<object> { "a" }, ["extra"] = 1L }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["features"] = new List<object> { "a" } }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L, ["semantics"] = new List<object> { "a" } }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements()));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements("a", "a")));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements(most.Append("one_more").ToArray())));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements(new string('a', 65))));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements("")));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements(1L)));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements("a", null)));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements(new List<object> { "a" })));
+            foreach (var bad in new[] { "Avatar", "a b", "a-b", "a/b", "a:b", "\u00e9", "\uff41", "\u0430", "a\n" })
+                Rejects(RequirementsInvalid, () => AvatarRequirements.Read(Requirements(bad)));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new Dictionary<string, object> { ["schemaVersion"] = 1L, ["features"] = "a" }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(new List<object> { "a" }));
+            Rejects(RequirementsInvalid, () => AvatarRequirements.Read(null));
+            Assert.That(AvatarRequirements.IsFeatureName(null), Is.False);
         }
     }
 }
