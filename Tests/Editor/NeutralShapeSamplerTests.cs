@@ -1585,7 +1585,11 @@ namespace VRVlog.LilToonExporter.Tests
             if (reachable)
                 Assert.That(Assert.Throws<InvalidOperationException>(() => NeutralShapeSampler.Sample(avatar)).Message, Does.Contain(message));
             else
+            {
+                // Unity itself reports the dangling name when the evaluation copy starts.
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("uses parameter .Gone. which does not exist"));
                 Assert.That(NeutralShapeSampler.Sample(avatar).Single(value => value.Shape == "Open").Weight, Is.EqualTo(65).Within(.01));
+            }
         }
 
         [Test]
