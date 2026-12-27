@@ -1477,8 +1477,7 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(expected.Single(value => value.Shape == "Open").Weight, Is.EqualTo(65).Within(.01));
             var expectedHeld = Held();
             Assert.That(expectedHeld, Does.Contain(1));
-            ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Old lottery"),
-                ParameterDriverExpressionTests.Op("Set", ""), ParameterDriverExpressionTests.Op("Copy", "  "));
+            ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Old lottery"));
             var warnings = new List<string>();
             var actual = NeutralShapeSampler.Sample(avatar, warnings: warnings);
             Assert.That(actual.Select(value => (value.Path, value.Shape, value.Weight)),
@@ -1494,6 +1493,19 @@ namespace VRVlog.LilToonExporter.Tests
             SetAdditional(other, "Base");
             var error = Assert.Throws<InvalidOperationException>(() => Held());
             Assert.That(error.Message, Does.Contain("Old lottery").And.Contain("Parameter Driver の書き込み先の型が不正です。"));
+        }
+
+        [TestCase("")]
+        [TestCase(" ")]
+        public void BlankDriverDestinationsRemainInvalidWithOrWithoutDeclarations(string destination)
+        {
+            Open();
+            var driver = ParameterDriverExpressionTests.Driver(AddBlinkAndViseme(), ParameterDriverExpressionTests.Op("Random", destination));
+            Assert.That(VrChatParameterDriver.Read(driver, "Blink").Error, Is.Not.Null);
+            var readable = VrChatExpressionMenu.Read(avatar).ReadableNames(controller);
+            Assert.That(VrChatParameterDriver.Read(driver, "Blink", readable).Error, Is.Not.Null);
+            Assert.That(Assert.Throws<InvalidOperationException>(() => NeutralShapeSampler.Sample(avatar)).Message,
+                Does.Contain("Parameter Driver"));
         }
 
         [Test]
@@ -1518,30 +1530,48 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(analysis.Hits, Is.EqualTo(1));
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void AnIgnoredDriverCannotHideADanglingControlReadOnAnotherLayer(bool blendTree)
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        public void AnIgnoredDriverCannotHideADanglingControlReadOnAnotherLayer(bool blendTree, bool reachable)
         {
-            var rest = Open();
+            var rest = Open(65);
             var blink = AddBlinkAndViseme();
             ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Gone"));
+            controller.AddParameter("Select", AnimatorControllerParameterType.Bool);
+            var menu = State(controller.layers[0].stateMachine, FxGraph.Clip(controller, "Selected face", ("Open", 0)));
+            FxGraph.Transition(rest, menu, "Select", reachable ? AnimatorConditionMode.IfNot : AnimatorConditionMode.If, 0);
             if (blendTree)
             {
                 var tree = new BlendTree { blendType = BlendTreeType.Simple1D, blendParameter = "Gone" };
                 AssetDatabase.AddObjectToAsset(tree, controller);
-                tree.AddChild(rest.motion);
-                rest.motion = tree;
+                tree.AddChild(menu.motion);
+                menu.motion = tree;
             }
-            else FxGraph.Transition(rest, State(controller.layers[0].stateMachine), "Gone", AnimatorConditionMode.Greater, 0);
+            else FxGraph.Transition(menu, rest, "Gone", AnimatorConditionMode.Greater, 0);
             var source = VrChatExpressionMenu.Read(avatar);
             var analysis = new FxAnalysis();
+            var readable = source.ReadableNames(controller);
+            var unknown = new List<string>();
+            ExpressionDependencies.Layer[] Inspect(Dictionary<string, float> inputs) => ExpressionDependencies.Inspect(controller, null,
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, inputs, analysis: analysis, readable: readable);
+            var raw = Inspect(null);
+            Assert.That(raw[0].ControlReads, Does.Contain("Gone"));
+            Assert.That(unknown, Is.Empty);
+            var fixedValues = ExpressionDependencies.FixedNeutralValues(controller, source, raw, null, analysis: analysis);
+            var message = ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + "Gone";
+            Inspect(fixedValues);
+            Assert.That(unknown, Is.EqualTo(reachable ? new[] { message } : Array.Empty<string>()));
             var automatic = NeutralShapeSampler.AutomaticChannels(avatar);
             var plan = NeutralShapePlan.CreateProjection(avatar, Array.Empty<EditorCurveBinding>(), Array.Empty<AnimationClip>());
-            void Reject(TestDelegate run) => Assert.That(Assert.Throws<InvalidOperationException>(run).Message,
-                Is.EqualTo(ExporterLocalization.T("FX が参照するパラメーターに宣言がありません: ") + "Gone"));
-            Reject(() => HeldAutomaticExpressionLayers.Find(controller, source, automatic, 0, automatic, analysis));
-            Reject(() => ExpressionDependencies.Analyze(controller, Array.Empty<string>(), null, source, analysis: analysis));
-            Reject(() => NeutralRandomRest.Preserve(controller, source, plan, null, null, analysis: analysis));
+            Assert.DoesNotThrow(() => HeldAutomaticExpressionLayers.Find(controller, source, automatic, 0, automatic, analysis));
+            Assert.That(ExpressionDependencies.Analyze(controller, new[] { "Select" }, null, source, analysis: analysis).Layers, Does.Contain(0));
+            Assert.That(NeutralRandomRest.Preserve(controller, source, plan, null, null, analysis: analysis), Is.Empty);
+            if (reachable)
+                Assert.That(Assert.Throws<InvalidOperationException>(() => NeutralShapeSampler.Sample(avatar)).Message, Does.Contain(message));
+            else
+                Assert.That(NeutralShapeSampler.Sample(avatar).Single(value => value.Shape == "Open").Weight, Is.EqualTo(65).Within(.01));
         }
 
         [Test]

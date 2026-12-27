@@ -1888,23 +1888,29 @@ namespace VRVlog.LilToonExporter
                 // Drop no-ops before checking types. An unsupported operation
                 // that remains still excludes the whole driver, counted once.
                 var operations = new List<(object Item, string Name, string Type)>();
+                List<string> ignored = null;
                 foreach (var item in Items(Member(behaviour, "parameters")))
                 {
                     var name = Member(item, "name") as string;
+                    // Only capture skips an empty field. A missing field still counts.
+                    if (name == "") continue;
                     if (VrChatParameterDriver.Unread(name, readable))
                     {
                         if (warnings != null && layerName != null && !string.IsNullOrWhiteSpace(name))
-                        {
-                            var warning = ExporterLocalization.T("どこにも宣言されていない名前への Parameter Driver の操作を無視しました: ") +
-                                (layerName + " / " + stateName + " → " + name).Replace('\r', ' ').Replace('\n', ' ');
-                            if (!warnings.Contains(warning)) warnings.Add(warning);
-                        }
+                            (ignored ??= new List<string>()).Add(name);
                         continue;
                     }
                     var type = OperationType(item);
                     if (type == null) return null;
                     operations.Add((item, name, type));
                 }
+                if (ignored != null)
+                    foreach (var name in ignored)
+                    {
+                        var warning = ExporterLocalization.T("どこにも宣言されていない名前への Parameter Driver の操作を無視しました: ") +
+                            (layerName + " / " + stateName + " → " + name).Replace('\r', ' ').Replace('\n', ' ');
+                        if (!warnings.Contains(warning)) warnings.Add(warning);
+                    }
                 foreach (var (operation, name, type) in operations)
                 {
                     // A destination read only by another playable still counts.

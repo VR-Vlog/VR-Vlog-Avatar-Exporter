@@ -2734,15 +2734,30 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         [Test]
+        public void ADeclaredWhitespaceDestinationIsWritten()
+        {
+            using var avatar = new AnimatorAvatar();
+            avatar.Fx.AddParameter(" ", AnimatorControllerParameterType.Float);
+            var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
+            ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Set", " ", 1));
+            var data = Captured(avatar);
+            var driver = data.Controllers.Single().Layers.Single(l => l.Name == "Nested").States.Single().Behaviours[1];
+            var operation = driver.Operations.Single();
+            Assert.That(data.Parameters[operation.Parameter].Name, Is.EqualTo(" "));
+            Assert.That(operation.Value, Is.EqualTo(1));
+        }
+
+        [Test]
         public void AnUnsupportedOperationOnlyExcludesTheDriverWhenItsDestinationIsRead()
         {
             using var avatar = new AnimatorAvatar();
             var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
-            var driver = ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Set", "Gone"),
+            var driver = ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Set", "Never declared"),
+                ParameterDriverExpressionTests.Op("Set", "Gone"),
                 ParameterDriverExpressionTests.Op("Add", "BlendX", 2));
             using (var data = new SerializedObject(driver))
             {
-                data.FindProperty("parameters").GetArrayElementAtIndex(0).FindPropertyRelative("type").intValue = 999;
+                data.FindProperty("parameters").GetArrayElementAtIndex(1).FindPropertyRelative("type").intValue = 999;
                 data.ApplyModifiedPropertiesWithoutUndo();
             }
             var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
@@ -2750,7 +2765,9 @@ namespace VRVlog.LilToonExporter.Tests
             var program = VrChatParameterDriver.Read(driver, "Inner", VrChatExpressionMenu.Read(avatar.Source).ReadableNames(avatar.Fx));
             Assert.That(program.Operations.Single().Kind, Is.EqualTo("Add"));
             avatar.Fx.AddParameter("Gone", AnimatorControllerParameterType.Float);
-            Assert.That(AvatarAnimatorCapture.Capture(avatar.Source, null).ReadRunningBehaviour(driver), Is.Null);
+            var warnings = new List<string>();
+            Assert.That(AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings).ReadRunningBehaviour(driver), Is.Null);
+            Assert.That(warnings, Is.Empty);
         }
 
         // A Parameter Driver sets only what Expression Parameters or the FX

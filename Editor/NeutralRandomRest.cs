@@ -25,7 +25,7 @@ namespace VRVlog.LilToonExporter
             if (unknown.Count != 0) return result;
             var fixedValues = ExpressionDependencies.FixedNeutralValues(runtime, metadata, layers, excludedPath, fixedContext, analysis: analysis);
             var reachable = ExpressionDependencies.Inspect(runtime, excludedPath,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, fixedValues, analysis: analysis, readable: readable);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, fixedValues, analysis: analysis, readable: readable);
             var other = new List<ExpressionDependencies.Layer>();
             foreach (var controller in metadata.OtherControllers.Where(value => value != null))
                 other.AddRange(ExpressionDependencies.Inspect(controller, null,

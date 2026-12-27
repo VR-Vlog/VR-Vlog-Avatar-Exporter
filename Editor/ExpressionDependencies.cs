@@ -1385,7 +1385,7 @@ namespace VRVlog.LilToonExporter
                         var program = VrChatParameterDriver.Read(behaviour, path, readable);
                         // The evaluation copy must still recognize this callback.
                         Driver(behaviour, program);
-                        if (program.IgnoredDestinations != null)
+                        if (neutralFixed != null && program.IgnoredDestinations != null)
                             (ignored ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(program.IgnoredDestinations);
                         if (program.IgnoredOnly) continue;
                         info.DriverPrograms.Add(program);
@@ -1466,12 +1466,12 @@ namespace VRVlog.LilToonExporter
                 }
                 Visit(layers[sourceIndex].stateMachine, layers[index].name);
             }
-            // Check all layers of this walk before caching it. A discarded
-            // write must not hide a transition or motion reading the same name.
+            // Only a reachable write and read in the same fixed-input walk
+            // indicate a dangling reference. Raw walks include dormant menus.
             if (ignored != null)
                 foreach (var name in result.SelectMany(layer => layer.ControlReads))
-                    if (!string.IsNullOrWhiteSpace(name) && ignored.Contains(name))
-                        throw new InvalidOperationException(ExporterLocalization.T("FX が参照するパラメーターに宣言がありません: ") + name);
+                    if (ignored.Remove(name))
+                        unknown.Add(ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + name);
             return result;
         }
 

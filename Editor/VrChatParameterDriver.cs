@@ -64,9 +64,8 @@ namespace VRVlog.LilToonExporter
                     if (parameter != null) yield return parameter.name;
         }
 
-        // A blank field is a no-op. A missing field (null) is malformed.
         internal static bool Unread(string destination, ISet<string> readable) =>
-            destination != null && (string.IsNullOrWhiteSpace(destination) || readable != null && !readable.Contains(destination));
+            !string.IsNullOrEmpty(destination) && readable != null && !readable.Contains(destination);
 
         internal static bool IsDriver(StateMachineBehaviour value) => VrChatSdkTypes.Is(value, VrChatSdkTypes.ParameterDriver);
 
@@ -135,6 +134,7 @@ namespace VRVlog.LilToonExporter
                     try
                     {
                         op.Destination = Required(item, "name") as string;
+                        if (string.IsNullOrWhiteSpace(op.Destination)) throw new InvalidOperationException("書き込み先がありません。");
                         // A discarded Copy does not read its source, even if it is missing.
                         if (Unread(op.Destination, readable))
                         {
@@ -142,7 +142,6 @@ namespace VRVlog.LilToonExporter
                             continue;
                         }
                         op.Kind = Required(item, "type").ToString();
-                        if (string.IsNullOrEmpty(op.Destination)) throw new InvalidOperationException("書き込み先がありません。");
                         switch (op.Kind)
                         {
                             case "Set": case "Add": op.Value = Number(item, "value"); break;
@@ -173,7 +172,7 @@ namespace VRVlog.LilToonExporter
                     catch (Exception error) when (error is InvalidOperationException || error is FormatException || error is InvalidCastException || error is OverflowException)
                     { op.Error = error.Message; }
                     result.Operations.Add(op);
-                    if (string.IsNullOrEmpty(op.Destination)) result.Error = "Driverの書き込み先を特定できません。";
+                    if (string.IsNullOrWhiteSpace(op.Destination)) result.Error = "Driverの書き込み先を特定できません。";
                 }
             }
             catch (InvalidOperationException error) { result.Error = error.Message; }
