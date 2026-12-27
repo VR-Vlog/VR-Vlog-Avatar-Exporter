@@ -82,6 +82,21 @@ namespace VRVlog.LilToonExporter
 
         public bool HasAuthor() => ExportAuthor.IsValid(author);
 
+        // Keep the values, including free text, inside the editor assembly.
+        public int CountTransferTerms(out bool matchDefaults)
+        {
+            var fields = typeof(AvatarLicenseOptions).GetFields(
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            var defaults = new AvatarLicenseOptions();
+            matchDefaults = license != null && string.IsNullOrEmpty(ExportSettingsStore.Problem);
+            foreach (var field in fields)
+                if (license == null || !Equals(field.GetValue(license), field.GetValue(defaults)))
+                    matchDefaults = false;
+            return fields.Length;
+        }
+
+        public static bool TransferSettingsReadable => string.IsNullOrEmpty(ExportSettingsStore.Problem);
+
         // The number of materials whose shader was missing in the export last saved
         // by Export or ExportDetailed. 0 before a save and after a clean one.
         public int LastMissingShaderCount() => lastMissingShaderCount;

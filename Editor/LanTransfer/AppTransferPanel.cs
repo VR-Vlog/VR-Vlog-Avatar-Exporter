@@ -67,6 +67,10 @@ namespace VRVlog.LilToonExporter.LanTransfer
         [NonSerialized] internal AppTransferWindow Window;
         // On the expression board, which already shows the header and the avatar.
         [NonSerialized] private bool embedded;
+        // Unity restores the window's serialized name even when its scene reference is gone.
+        // Only a still untouched, unbound quick window may be reused by the review menu.
+        [NonSerialized] private bool unboundOnEnable;
+        [NonSerialized] private string initialTerms;
         // On the board: its "戻る" to the objects page, which asks first while this transfers.
         [NonSerialized] private Action back;
         // On the board: whether "VRMを保存" is the blue button instead of "QRコードを作る". The board
@@ -181,6 +185,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
                 if (exporter != null) exporter.SelectAvatar(avatar);
                 else exporterProblem = DependencyDiagnostics.StartupError(installed)
                     ?? DependencyDiagnostics.NotReadyText;
+                if (unboundOnEnable) initialTerms = exporter?.TermsKey();
                 return exporter;
             }
         }
@@ -199,6 +204,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         internal void Select(GameObject target, bool opened)
         {
+            unboundOnEnable = false;
+            initialTerms = null;
             // A recovery still pending for the previous avatar must not start an upload.
             exportAttempt++;
             flow?.Stop();
@@ -223,6 +230,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         internal void Enable()
         {
+            unboundOnEnable = Window != null && !embedded && !detailed && avatar == null && !exporterResolved;
             if (!Live.Contains(this)) Live.Add(this);
             EditorApplication.update += Poll;
             EditorApplication.quitting += StopAndClean;
@@ -981,6 +989,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             });
             nameField.RegisterValueChangedCallback(changed =>
             {
+                unboundOnEnable = false;
                 avatarName = changed.newValue ?? "";
                 nameFits = null;
                 Refresh();
