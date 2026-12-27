@@ -30,4 +30,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+同梱しているコードのうち、次のものは上流の同じ版で著作権表示が別に付いています。
+
+- UniGLTF（上流の [`Packages/UniGLTF/LICENSE.md`](https://github.com/vrm-c/UniVRM/blob/v0.131.4/Packages/UniGLTF/LICENSE.md)）：Copyright (c) 2018 ousttrue。MIT（本文は上と同じ）
+- `UniGLTF/Runtime/UniGLTF/IO/NativeFile.cs`：[Unio](https://github.com/hadashiA/Unio) からの移植。Copyright (c) 2024 hadashiA。MIT — [ライセンス全文](Unio-LICENSE.txt)
+
 以前のバージョンが依存パッケージとして配布した `com.vrmc.gltf`・`com.vrmc.vrm` は公式UniVRMの内容で、各配布ZIPにライセンス全文を `UPSTREAM-LICENSE.txt` として同梱しています。

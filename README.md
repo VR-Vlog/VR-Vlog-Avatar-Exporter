@@ -106,7 +106,7 @@ VCC・ALCOMのパッケージ管理画面から更新することもできます
 
 ## 使い方
 
-安定版2.3.1の手順です。
+安定版3.0.0の手順です。
 
 ### 1. アバターを準備
 
@@ -354,6 +354,8 @@ VR Vlogアプリ内の問い合わせも利用できます。
 
 - [lilToon由来のシェーダー処理](ThirdPartyNotices/lilToon.md)
 - [UniVRM／UniGLTF](ThirdPartyNotices/UniVRM.md)
+- [Unio](ThirdPartyNotices/Unio-LICENSE.txt)（UniVRMの中の移植コード）
+- [インストーラーのVPMPackageAutoInstaller](ThirdPartyNotices/VPMPackageAutoInstaller.txt)
 - [転送用のZXing.Net](ThirdPartyNotices/LanTransfer.md)（安定版の0.11.15と1.0.0以降にも同梱）
 - [Avatar Optimizerの明示的な修正パッチ](Documentation~/DependencyPatches/README.md)・[同梱ライセンス](Documentation~/DependencyPatches/AAO-LICENSE.txt)
 

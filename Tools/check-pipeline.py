@@ -209,8 +209,15 @@ def check_automatic_beta(workflow, jobs):
     package_run = package.get("run", "")
     require(package_run.find("Tools/build-installer.py") < package_run.find("Tools/build-package.py"),
             "Build the installer before the exporter ZIP that is checked against the candidate")
-    require(steps.index(version_step) < steps.index(receipt) < steps.index(package) < steps.index(publish),
-            "Keep version policy, candidate receipt, reproducible build and publication ordered")
+    notices = require_release_step(steps, "Check third-party notices", release_environment("VERSION"))
+    require(notices.get("run", "").strip() == (
+        "python3 Tools/oss_notices.py check \\\n"
+        '  --artifact "artifacts/com.vrvlog.liltoon-vrm-exporter-${VERSION}.zip" \\\n'
+        '  --artifact "artifacts/com.vrvlog.liltoon-vrm-exporter-installer-${VERSION}.unitypackage"'),
+        "Check the third-party notices of every published file without a warning-only mode")
+    require(steps.index(version_step) < steps.index(receipt) < steps.index(package)
+            < steps.index(notices) < steps.index(publish),
+            "Keep version policy, candidate receipt, reproducible build, notice check and publication ordered")
     # UniVRM is bundled inside the exporter: no input, output, build or asset may bring back its packages.
     require(not re.search(r"(?i)univrm|com\.vrmc", json.dumps(workflow)),
             "Release only the exporter ZIP; UniVRM is bundled, not a dependency package")

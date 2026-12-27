@@ -120,6 +120,13 @@ jobs:
           if not re.fullmatch(r"[0-9a-f]{64}", expected) or actual != expected:
               raise SystemExit("Built ZIP differs from the validated release candidate: " + actual)
           PY
+      - name: Check third-party notices
+        env:
+          VERSION: ${{ github.event_name == 'workflow_run' && needs.resolve-candidate.outputs.version || inputs.version }}
+        run: |
+          python3 Tools/oss_notices.py check \
+            --artifact "artifacts/com.vrvlog.liltoon-vrm-exporter-${VERSION}.zip" \
+            --artifact "artifacts/com.vrvlog.liltoon-vrm-exporter-installer-${VERSION}.unitypackage"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

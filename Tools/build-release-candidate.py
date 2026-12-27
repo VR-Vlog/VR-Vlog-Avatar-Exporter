@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
@@ -70,6 +71,14 @@ def check_zip_links(path):
                     raise ValueError("Missing ZIP link target in " + name + ": " + resolved)
 
 
+def check_notices(root, path):
+    # Third-party code in the delivered ZIP must have a visible notice (ThirdPartyNotices/catalog.json).
+    result = subprocess.run([sys.executable, str(root / "Tools/oss_notices.py"), "check", "--root", str(root),
+                             "--artifact", str(path)], check=False)
+    if result.returncode:
+        raise ValueError("Third-party notices are incomplete; see the list above")
+
+
 def build(root, output, report, expected_sha, run_id=None):
     output = output if output.is_absolute() else root / output
     component = output
@@ -98,6 +107,7 @@ def build(root, output, report, expected_sha, run_id=None):
     if path.stat().st_size > MAX_PACKAGE_BYTES:
         raise ValueError("Candidate exceeds the reviewed 20 MiB package budget")
     check_zip_links(path)
+    check_notices(root, path)
     metadata = {"schema": 1, "repository": REPOSITORY, "commit": sha,
                 "run_id": run_id, "version": version, "package": filename,
                 "package_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),

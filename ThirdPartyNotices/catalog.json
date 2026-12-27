@@ -1,0 +1,96 @@
+{
+  "check": {
+    "product": "VR Vlog lilToon VRM Exporter",
+    "folder": "ThirdPartyNotices",
+    "source": {
+      "folders": [
+        "Editor/Vendor"
+      ]
+    },
+    "shown": [
+      {
+        "folder": "ThirdPartyNotices"
+      }
+    ]
+  },
+  "notices": [
+    {
+      "title": "UniVRM 0.131.4（UniGLTF・VRM10・MToon10）",
+      "license": "MIT",
+      "file": "UniVRM.md",
+      "spdx": [
+        "MIT"
+      ],
+      "covers": [
+        "source:Editor/Vendor/UniVRM",
+        "source:Editor/Vendor/UniVRM/UniGLTF/Runtime/UniGLTF/Format/glEnum.cs"
+      ]
+    },
+    {
+      "title": "Unio",
+      "license": "MIT",
+      "file": "Unio-LICENSE.txt",
+      "spdx": [
+        "MIT"
+      ],
+      "covers": [
+        "source:Editor/Vendor/UniVRM/UniGLTF/Runtime/UniGLTF/IO/NativeFile.cs"
+      ]
+    },
+    {
+      "title": "lilToon 2.3.4",
+      "license": "MIT",
+      "files": [
+        "lilToon-LICENSE.txt",
+        "lilToon.md"
+      ],
+      "spdx": [
+        "MIT"
+      ],
+      "covers": [
+        "source:Editor/AlphaMaskBaker.shader",
+        "source:Editor/EmissionMaskBaker.shader",
+        "source:Editor/LayerAlphaBakerSource.cs",
+        "source:Editor/MatcapApproximation.shader"
+      ]
+    },
+    {
+      "title": "Avatar Optimizer 1.9.20",
+      "license": "MIT",
+      "file": "../Documentation~/DependencyPatches/AAO-LICENSE.txt",
+      "spdx": [
+        "MIT"
+      ],
+      "covers": [
+        "source:Documentation~/DependencyPatches/aao-1.9.20-dispose-vertex-buffer.patch",
+        "source:Editor/AvatarOptimizer/ExportVrm10Information.cs"
+      ]
+    },
+    {
+      "title": "ZXing.Net 0.16.11",
+      "license": "Apache License 2.0",
+      "files": [
+        "ZXing-LICENSE.txt",
+        "LanTransfer.md"
+      ],
+      "spdx": [
+        "Apache-2.0"
+      ],
+      "covers": [
+        "file:Editor/LanTransfer/Dependencies/zxing.dll"
+      ]
+    },
+    {
+      "title": "VPMPackageAutoInstaller 1.1.6",
+      "license": "MIT",
+      "file": "VPMPackageAutoInstaller.txt",
+      "spdx": [
+        "MIT"
+      ],
+      "covers": [
+        "file:Assets/com.anatawa12.vpm-package-auto-installer/com.anatawa12.vpm-package-auto-installer.dll"
+      ]
+    }
+  ],
+  "excluded": []
+}
