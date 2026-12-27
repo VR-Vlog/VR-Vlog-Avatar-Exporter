@@ -1495,17 +1495,31 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(error.Message, Does.Contain("Old lottery").And.Contain("Parameter Driver の書き込み先の型が不正です。"));
         }
 
-        [TestCase("")]
-        [TestCase(" ")]
-        public void BlankDriverDestinationsRemainInvalidWithOrWithoutDeclarations(string destination)
+        // An empty destination is an invalid configuration with or without the declarations, as before. A
+        // whitespace-only name is a name: undeclared it is ignored like any other undeclared name, and read
+        // without the declarations it is treated as a name as in 3.0.0-alpha.1.
+        [Test]
+        public void AnEmptyDriverDestinationRemainsInvalidWithOrWithoutDeclarations()
         {
             Open();
-            var driver = ParameterDriverExpressionTests.Driver(AddBlinkAndViseme(), ParameterDriverExpressionTests.Op("Random", destination));
+            var driver = ParameterDriverExpressionTests.Driver(AddBlinkAndViseme(), ParameterDriverExpressionTests.Op("Random", ""));
             Assert.That(VrChatParameterDriver.Read(driver, "Blink").Error, Is.Not.Null);
             var readable = VrChatExpressionMenu.Read(avatar).ReadableNames(controller);
             Assert.That(VrChatParameterDriver.Read(driver, "Blink", readable).Error, Is.Not.Null);
             Assert.That(Assert.Throws<InvalidOperationException>(() => NeutralShapeSampler.Sample(avatar)).Message,
                 Does.Contain("Parameter Driver"));
+        }
+
+        [Test]
+        public void AWhitespaceOnlyDriverDestinationIsANameNotAnError()
+        {
+            Open();
+            var driver = ParameterDriverExpressionTests.Driver(AddBlinkAndViseme(), ParameterDriverExpressionTests.Op("Random", " "));
+            Assert.That(VrChatParameterDriver.Read(driver, "Blink").Error, Is.Null, "without the declarations it is a name, as before");
+            var readable = VrChatExpressionMenu.Read(avatar).ReadableNames(controller);
+            var program = VrChatParameterDriver.Read(driver, "Blink", readable);
+            Assert.That(program.Error, Is.Null);
+            Assert.That(program.Operations, Is.Empty, "undeclared, it is ignored like any undeclared name");
         }
 
         [Test]
