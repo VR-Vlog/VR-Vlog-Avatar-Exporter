@@ -251,6 +251,17 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         [Test]
+        public void UnreadOperationsDoNotHideARealRandomRestOrReadACopySource()
+        {
+            UnownedRandomFixture();
+            ParameterDriverExpressionTests.Driver(condition, ParameterDriverExpressionTests.Op("Random", "Old lottery"),
+                ParameterDriverExpressionTests.Op("Copy", "Old target", source: "Missing"));
+            ParameterDriverExpressionTests.Driver(selected, ParameterDriverExpressionTests.Op("Copy", "Old target", source: "Lottery"));
+            Assert.That(UnownedRest(out var preserved), Is.EquivalentTo(new[] { 2 }));
+            Assert.That(preserved, Is.EquivalentTo(new[] { FxGraph.Binding("Blink"), FxGraph.Binding("Recovery channel") }));
+        }
+
+        [Test]
         public void HeldProbeReportsTheUnownedRandomRestOnce()
         {
             UnownedRandomFixture();

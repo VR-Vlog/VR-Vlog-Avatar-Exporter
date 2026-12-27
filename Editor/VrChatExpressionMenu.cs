@@ -83,6 +83,13 @@ namespace VRVlog.LilToonExporter
         internal sealed class Source
         {
             internal RuntimeAnimatorController Controller;
+            internal HashSet<string> DriverTargets;
+
+            // A source supplied without a descriptor still has the FX and
+            // the other playables. Keep the original inventory for FX probes.
+            internal HashSet<string> ReadableNames(RuntimeAnimatorController fx) =>
+                DriverTargets ?? VrChatParameterDriver.ReadableNames(ExpressionParameters, OtherControllers.Append(Controller).Append(fx).Distinct());
+
             internal readonly Dictionary<string, float> Defaults = new Dictionary<string, float>(StringComparer.Ordinal);
             internal readonly HashSet<string> ExpressionParameters = new HashSet<string>(StringComparer.Ordinal);
             // Neutral appearance ownership needs complete input metadata even
@@ -103,6 +110,16 @@ namespace VRVlog.LilToonExporter
 
         internal static Component Descriptor(GameObject avatar) => avatar.GetComponents<Component>().FirstOrDefault(c => c != null &&
             c.GetType().FullName == "VRC.SDK3.Avatars.Components.VRCAvatarDescriptor");
+
+        internal static HashSet<string> ReadableNames(object descriptor)
+        {
+            var expressions = Member(descriptor, "customExpressions") is bool enabled && enabled
+                ? Member(descriptor, "expressionParameters") : null;
+            var layers = Items(Member(descriptor, "baseAnimationLayers")).Concat(Items(Member(descriptor, "specialAnimationLayers")));
+            return VrChatParameterDriver.ReadableNames(
+                Items(Member(expressions, "parameters")).Select(parameter => Member(parameter, "name") as string),
+                layers.Select(layer => Member(layer, "animatorController") as RuntimeAnimatorController));
+        }
 
         internal static Source ReadMenu(object menu, VrChatMenuImportPolicy policy = null)
         {
@@ -138,6 +155,7 @@ namespace VRVlog.LilToonExporter
                     if (Member(layer, "type")?.ToString() == "FX") result.Controller = runtime;
                     else if (runtime != null) result.OtherControllers.Add(runtime);
                 }
+            if (result.Controller != null) result.DriverTargets = ReadableNames(descriptor);
             foreach (var component in avatar.GetComponentsInChildren<Component>(true))
             {
                 if (component == null) continue;

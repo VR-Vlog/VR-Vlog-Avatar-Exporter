@@ -174,6 +174,7 @@ namespace VRVlog.LilToonExporter
         // controller, and VRChat's built-in names. Null when not known (an
         // operation is then judged by declared alone).
         HashSet<string> readable;
+        ICollection<string> warnings;
         // The clips the controller read now overrides.
         Dictionary<AnimationClip, AnimationClip> overrides;
         // The motions and clips of the controller read now, and its blend
@@ -282,27 +283,6 @@ namespace VRVlog.LilToonExporter
         // The same FX layer VrChatExpressionMenu.Read takes.
         static RuntimeAnimatorController Fx(object descriptor) => Playable(descriptor, "FX");
 
-        // The names a value set on the avatar can reach: Expression Parameters,
-        // the parameters every controller of the base and special playable
-        // layers declares, and the built-in names the default controllers
-        // read. A driver that sets any other name sets something no
-        // transition, blend tree or menu reads, as in the reference
-        // implementation, where the operation does nothing.
-        static HashSet<string> ReadableNames(object descriptor, object expressionParameters)
-        {
-            var names = new HashSet<string>(VrChatParameterDriver.BuiltIn, StringComparer.Ordinal);
-            foreach (var parameter in Items(Member(expressionParameters, "parameters")))
-                if (Member(parameter, "name") is string name && name.Length > 0) names.Add(name);
-            foreach (var layer in Items(Member(descriptor, "baseAnimationLayers")).Concat(Items(Member(descriptor, "specialAnimationLayers"))))
-            {
-                var runtime = Member(layer, "animatorController") as RuntimeAnimatorController;
-                if ((runtime is AnimatorOverrideController overridden ? overridden.runtimeAnimatorController : runtime) is AnimatorController controller)
-                    foreach (var parameter in controller.parameters)
-                        if (parameter != null) names.Add(parameter.name);
-            }
-            return names;
-        }
-
         // The custom controller of a playable layer of the descriptor (FX,
         // Gesture or Action), or null when it keeps the SDK's default.
         static RuntimeAnimatorController Playable(object descriptor, string type)
@@ -344,7 +324,7 @@ namespace VRVlog.LilToonExporter
         // parts are those the effects, contacts and PhysBones tables may write
         // (AvatarAnimatorParts.cs), read before the export removed objects.
         internal static AvatarAnimatorCapture Capture(GameObject clone, IReadOnlyDictionary<GameObject, bool> rest,
-            IReadOnlyDictionary<Renderer, bool> enabledRest = null, IEnumerable<Part> parts = null)
+            IReadOnlyDictionary<Renderer, bool> enabledRest = null, IEnumerable<Part> parts = null, ICollection<string> warnings = null)
         {
             var descriptor = VrChatExpressionMenu.Descriptor(clone);
             if (descriptor == null) return null;
@@ -356,7 +336,8 @@ namespace VRVlog.LilToonExporter
             capture.ReadParts(parts);
             var expressions = Member(descriptor, "customExpressions") is bool enabled && enabled;
             capture.ReadParameters(expressions ? Member(descriptor, "expressionParameters") : null, controller);
-            capture.readable = ReadableNames(descriptor, expressions ? Member(descriptor, "expressionParameters") : null);
+            capture.readable = VrChatExpressionMenu.ReadableNames(descriptor);
+            capture.warnings = warnings;
             capture.data.Controllers.Add(capture.ReadController(controller, "fx"));
             // Then the Gesture and the Action, each with its own parameters,
             // overrides, motions and clips; the FX's are kept for the faces.
@@ -1773,7 +1754,7 @@ namespace VRVlog.LilToonExporter
                 Transitions(AnimatorConditions.Enabled(machine.entryTransitions), entry.EntryTransitions, stateIndex, machineIndex);
                 if (parent == null) Transitions(AnimatorConditions.Enabled(machine.anyStateTransitions), entry.AnyStateTransitions, stateIndex, machineIndex);
                 else Transitions(parent.GetStateMachineTransitions(machine), entry.ExitTransitions, stateIndex, machineIndex);
-                Behaviours(machine.behaviours, entry.Behaviours);
+                Behaviours(machine.behaviours, entry.Behaviours, layer.name, machine.name);
                 result.Machines.Add(entry);
             }
             foreach (var (state, machine) in states)
@@ -1789,7 +1770,7 @@ namespace VRVlog.LilToonExporter
                     TimeParameter = StateParameter(state.timeParameterActive, state.timeParameter, "float")
                 };
                 Transitions(AnimatorConditions.Enabled(state.transitions), entry.Transitions, stateIndex, machineIndex);
-                Behaviours(synced != null ? layer.GetOverrideBehaviours(state) : state.behaviours, entry.Behaviours);
+                Behaviours(synced != null ? layer.GetOverrideBehaviours(state) : state.behaviours, entry.Behaviours, layer.name, state.name);
                 result.States.Add(entry);
             }
             return result;
@@ -1888,18 +1869,18 @@ namespace VRVlog.LilToonExporter
         }
 
         // The VRChat behaviours the app can run; the rest are counted.
-        void Behaviours(IEnumerable<StateMachineBehaviour> behaviours, List<AvatarAnimatorData.Behaviour> into)
+        void Behaviours(IEnumerable<StateMachineBehaviour> behaviours, List<AvatarAnimatorData.Behaviour> into, string layer, string state)
         {
             if (behaviours == null) return;
             foreach (var behaviour in behaviours)
             {
-                var result = behaviour == null ? null : ReadBehaviour(behaviour);
+                var result = behaviour == null ? null : ReadBehaviour(behaviour, layer, state);
                 if (result != null) into.Add(result);
                 else Omit("behaviour");
             }
         }
 
-        AvatarAnimatorData.Behaviour ReadBehaviour(StateMachineBehaviour behaviour)
+        AvatarAnimatorData.Behaviour ReadBehaviour(StateMachineBehaviour behaviour, string layer = null, string state = null)
         {
             if (VrChatSdkTypes.Is(behaviour, VrChatSdkTypes.ParameterDriver))
             {
@@ -1925,7 +1906,13 @@ namespace VRVlog.LilToonExporter
                     var name = Member(operation, "name") as string;
                     if (name == null || !declared.Contains(name) || type == "copy" && (source == null || !declared.Contains(source)))
                     {
-                        if (name == null || readable == null || readable.Contains(name)) Omit("operation");
+                        if (!VrChatParameterDriver.Unread(name, readable)) Omit("operation");
+                        else if (warnings != null && layer != null)
+                        {
+                            var warning = ExporterLocalization.T("どこにも宣言されていない名前への Parameter Driver の操作を無視しました: ") +
+                                (layer + " / " + state + " → " + name).Replace('\r', ' ').Replace('\n', ' ');
+                            if (!warnings.Contains(warning)) warnings.Add(warning);
+                        }
                         continue;
                     }
                     result.Operations.Add(new AvatarAnimatorData.Operation

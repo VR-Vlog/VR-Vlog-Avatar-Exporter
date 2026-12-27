@@ -2712,6 +2712,26 @@ namespace VRVlog.LilToonExporter.Tests
                 "The layer, how many behaviours Unity reports as effective for the state on it, and the parameters the written ones set.");
         }
 
+        [Test]
+        public void AnUnreadDriverDestinationIsReportedOnceWithItsLayerAndState()
+        {
+            using var avatar = new AnimatorAvatar();
+            var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
+            ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Random", "Gone"));
+            var warnings = new List<string>();
+            AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
+            AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
+            var expected = ExporterLocalization.T("どこにも宣言されていない名前への Parameter Driver の操作を無視しました: ") + "Nested / Inner → Gone";
+            Assert.That(warnings, Is.EqualTo(new[] { expected }));
+
+            var reading = avatar.Controller("Base");
+            reading.AddParameter("Gone", AnimatorControllerParameterType.Float);
+            avatar.Playables(("Base", reading), ("FX", avatar.Fx));
+            warnings.Clear();
+            AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
+            Assert.That(warnings, Is.Empty);
+        }
+
         // A Parameter Driver sets only what Expression Parameters or the FX
         // controller declare. The same operations are read without Gone
         // declared anywhere, with Gone declared by the Base controller

@@ -25,13 +25,15 @@ namespace VRVlog.LilToonExporter
             internal string[] Unknown;
         }
 
-        private readonly Dictionary<(string Key, Func<string, bool> Excluded), Walk> walks = new Dictionary<(string Key, Func<string, bool> Excluded), Walk>();
+        private readonly Dictionary<(string Key, Func<string, bool> Excluded, HashSet<string> Readable), Walk> walks =
+            new Dictionary<(string Key, Func<string, bool> Excluded, HashSet<string> Readable), Walk>();
         private readonly Dictionary<int, bool> persistent = new Dictionary<int, bool>();
         private readonly Dictionary<int, Dictionary<string, AnimatorControllerParameterType>> types =
             new Dictionary<int, Dictionary<string, AnimatorControllerParameterType>>();
         private readonly Dictionary<int, EditorCurveBinding[]> bindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<(int Clip, EditorCurveBinding Binding), bool?> dynamic = new Dictionary<(int Clip, EditorCurveBinding Binding), bool?>();
-        private readonly Dictionary<int, (int Index, AnimationClip Clip)[]> stationary = new Dictionary<int, (int Index, AnimationClip Clip)[]>();
+        private readonly Dictionary<(int Runtime, HashSet<string> Readable), (int Index, AnimationClip Clip)[]> stationary =
+            new Dictionary<(int Runtime, HashSet<string> Readable), (int Index, AnimationClip Clip)[]>();
         private readonly Dictionary<int, EditorCurveBinding[]> curveBindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<int, EditorCurveBinding[]> objectBindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<(int Clip, EditorCurveBinding Binding), bool> constant = new Dictionary<(int Clip, EditorCurveBinding Binding), bool>();
@@ -109,22 +111,23 @@ namespace VRVlog.LilToonExporter
                     .Append(Bits(values[name]).ToString(CultureInfo.InvariantCulture)).Append(';');
         }
 
+        // Share only within one immutable avatar declaration snapshot.
         // A kept walk is reused only with the same path exclusion: its
         // layers' bindings and morphs already left the excluded paths out.
         // The caller gets its own array, and the walk's drivers and unknown
         // callbacks in their original order, as a fresh walk would add them.
-        internal ExpressionDependencies.Layer[] Inspect(string key, Func<string, bool> excludedPath,
+        internal ExpressionDependencies.Layer[] Inspect(string key, Func<string, bool> excludedPath, HashSet<string> readable,
             Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program> drivers, List<string> unknown,
             Func<Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>, List<string>, ExpressionDependencies.Layer[]> walk)
         {
-            if (walks.TryGetValue((key, excludedPath), out var kept)) Hits++;
+            if (walks.TryGetValue((key, excludedPath, readable), out var kept)) Hits++;
             else
             {
                 Misses++;
                 var walkDrivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
                 var walkUnknown = new List<string>();
                 var layers = walk(walkDrivers, walkUnknown);
-                walks.Add((key, excludedPath), kept = new Walk { Layers = layers, Drivers = walkDrivers.ToArray(), Unknown = walkUnknown.ToArray() });
+                walks.Add((key, excludedPath, readable), kept = new Walk { Layers = layers, Drivers = walkDrivers.ToArray(), Unknown = walkUnknown.ToArray() });
             }
             foreach (var pair in kept.Drivers)
                 if (!drivers.ContainsKey(pair.Key)) drivers.Add(pair.Key, pair.Value);
@@ -160,11 +163,11 @@ namespace VRVlog.LilToonExporter
         // Every expression probe proves the same stationary FX layers again.
         // Their graph checks only read the persistent controller; the binding
         // checks that depend on the caller's path exclusion run on each call.
-        internal (int Index, AnimationClip Clip)[] StationaryCandidates(RuntimeAnimatorController runtime)
+        internal (int Index, AnimationClip Clip)[] StationaryCandidates(RuntimeAnimatorController runtime, HashSet<string> readable = null)
         {
-            if (!Saved(runtime)) return ExpressionDependencies.StationaryCandidates(runtime);
-            var id = runtime.GetInstanceID();
-            if (!stationary.TryGetValue(id, out var result)) stationary.Add(id, result = ExpressionDependencies.StationaryCandidates(runtime));
+            if (!Saved(runtime)) return ExpressionDependencies.StationaryCandidates(runtime, readable);
+            var id = (runtime.GetInstanceID(), readable);
+            if (!stationary.TryGetValue(id, out var result)) stationary.Add(id, result = ExpressionDependencies.StationaryCandidates(runtime, readable));
             return ((int Index, AnimationClip Clip)[])result.Clone();
         }
 

@@ -84,11 +84,20 @@ namespace VRVlog.LilToonExporter
             // parameter curve or event later in the same native support graph.
             if (allRoots.Count > 0)
             {
+                var readable = metadata.ReadableNames(metadata.Controller);
                 var layers = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true);
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, readable: readable);
                 var fixedValues = ExpressionDependencies.FixedNeutralValues(metadata.Controller, metadata, layers, excludedPath, fixedContext);
-                var reachable = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, fixedValues);
+                var drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
+                var reachable = ExpressionDependencies.Inspect(metadata.Controller, excludedPath, drivers,
+                    new List<string>(), true, fixedValues, readable: readable);
+                // Dropping a write must not hide a broken transition or motion
+                // that still refers to the deleted parameter.
+                var ignored = drivers.Values.Where(program => program.IgnoredDestinations != null)
+                    .SelectMany(program => program.IgnoredDestinations);
+                var dangling = ignored.Intersect(reachable.SelectMany(layer => layer.ControlReads), StringComparer.Ordinal).FirstOrDefault();
+                if (dangling != null)
+                    throw new InvalidOperationException(ExporterLocalization.T("FX が参照するパラメーターに宣言がありません: ") + dangling);
                 var needed = new HashSet<string>(reachable.SelectMany(layer => layer.Reads), StringComparer.Ordinal);
                 var types = ExpressionDependencies.UniqueParameters(metadata.Controller)
                     .ToDictionary(parameter => parameter.name, parameter => parameter.type, StringComparer.Ordinal);
@@ -98,7 +107,7 @@ namespace VRVlog.LilToonExporter
                     // native evaluation and retain the authored rest component.
                     VrChatParameterDriver.ValidateTargets(program, types, needed);
                 }
-                var clips = ExpressionDependencies.NeutralClips(metadata.Controller, fixedValues, excludedPath);
+                var clips = ExpressionDependencies.NeutralClips(metadata.Controller, fixedValues, excludedPath, readable: readable);
                 plan.ValidateBindings(clips, excludedPath);
                 foreach (var clip in clips)
                     if (AnimationUtility.GetAnimationEvents(clip).Length != 0)

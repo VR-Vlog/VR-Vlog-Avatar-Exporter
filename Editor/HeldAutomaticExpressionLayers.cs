@@ -133,13 +133,14 @@ namespace VRVlog.LilToonExporter
             out Dictionary<string, AnimatorControllerParameterType> types, FxAnalysis analysis = null)
         {
             var unknown = new List<string>();
+            var readable = source.ReadableNames(runtime);
             layers = ExpressionDependencies.Inspect(runtime, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, analysis: analysis);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, analysis: analysis, readable: readable);
             others = new List<ExpressionDependencies.Layer>();
             foreach (var other in source.OtherControllers.Where(value => value != null))
                 others.AddRange(ExpressionDependencies.Inspect(other, null,
                     new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown,
-                    typedConditions: true, fxLayerCount: layers.Length, analysis: analysis));
+                    typedConditions: true, fxLayerCount: layers.Length, analysis: analysis, readable: readable));
             types = null;
             if (unknown.Count != 0) return false;
             types = ExpressionDependencies.ParameterTypes(runtime, analysis);
@@ -306,8 +307,9 @@ namespace VRVlog.LilToonExporter
                 }
                 return EveryCell(0) && conditionChecks <= 65536;
             }
+            var readable = source.ReadableNames(runtime);
             bool RandomBoundary(IEnumerable<StateMachineBehaviour> behaviours) => behaviours.Where(VrChatParameterDriver.IsDriver)
-                .Any(behaviour => VrChatParameterDriver.Read(behaviour, machine.name).Operations.Any(operation => operation.Kind == "Random"));
+                .Any(behaviour => VrChatParameterDriver.Read(behaviour, machine.name, readable).Operations.Any(operation => operation.Kind == "Random"));
             bool Destinations(AnimatorTransitionBase transition, AnimatorStateMachine owner,
                 HashSet<AnimatorState> destinations, HashSet<AnimatorStateMachine> visited, bool allowRestart, ref bool restart)
             {

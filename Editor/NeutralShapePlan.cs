@@ -75,9 +75,16 @@ namespace VRVlog.LilToonExporter
             // The clips the neutral probe reaches with fixed inputs, computed
             // as the sampler does: their explicit holds define each layer's rest.
             // Kept per layer, aligned with ownershipLayers (both come from Inspect).
-            var restClips = fixedContext == null ? null : ExpressionDependencies.NeutralLayerClips(runtime,
-                ExpressionDependencies.FixedNeutralValues(runtime, source, ExpressionDependencies.Inspect(runtime, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, analysis: analysis), excludedPath, fixedContext, analysis: analysis), excludedPath, analysis: analysis);
+            HashSet<AnimationClip>[] restClips = null;
+            if (fixedContext != null)
+            {
+                var readable = source?.ReadableNames(runtime);
+                var raw = ExpressionDependencies.Inspect(runtime, excludedPath,
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true,
+                    analysis: analysis, readable: readable);
+                var fixedValues = ExpressionDependencies.FixedNeutralValues(runtime, source, raw, excludedPath, fixedContext, analysis: analysis);
+                restClips = ExpressionDependencies.NeutralLayerClips(runtime, fixedValues, excludedPath, analysis: analysis, readable: readable);
+            }
             var definitions = ExpressionDependencies.Controller(runtime).layers;
             // Validate before any appearance group is preserved. A recoverable
             // unsupported binding must not conceal malformed data in another

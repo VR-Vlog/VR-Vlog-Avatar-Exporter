@@ -58,12 +58,12 @@ namespace VRVlog.LilToonExporter.Tests
 
         private void SetFx(RuntimeAnimatorController runtime) => VrcAvatar.SetFx(descriptor, runtime);
 
-        private void SetAction(RuntimeAnimatorController runtime)
+        private void SetAdditional(RuntimeAnimatorController runtime, string playable = "Action")
         {
             using var data = new SerializedObject(descriptor);
             var layers = data.FindProperty("baseAnimationLayers"); layers.arraySize = 2;
             var layer = layers.GetArrayElementAtIndex(1);
-            var type = layer.FindPropertyRelative("type"); type.enumValueIndex = Array.IndexOf(type.enumNames, "Action");
+            var type = layer.FindPropertyRelative("type"); type.enumValueIndex = Array.IndexOf(type.enumNames, playable);
             layer.FindPropertyRelative("isDefault").boolValue = false;
             layer.FindPropertyRelative("animatorController").objectReferenceValue = runtime;
             data.ApplyModifiedPropertiesWithoutUndo();
@@ -616,7 +616,7 @@ namespace VRVlog.LilToonExporter.Tests
                 var state = other.layers[0].stateMachine.AddState("Writes shared external input");
                 other.layers[0].stateMachine.defaultState = state; state.writeDefaultValues = false;
                 ParameterDriverExpressionTests.Driver(state, ParameterDriverExpressionTests.Op("Set", "AFK", 1));
-                SetAction(other);
+                SetAdditional(other);
             }
             var required = new[] { EditorCurveBinding.FloatCurve("Body", typeof(SkinnedMeshRenderer), "blendShape.Open") };
             var warnings = new List<string>();
@@ -1435,10 +1435,8 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(warnings.Any(warning => warning.Contains("時間で変わる") && warning.Contains("blendShape.Open")), Is.True);
         }
 
-        [Test]
-        public void IndependentAutomaticBlinkAndVisemeDoNotBecomeTheRestFace()
+        private AnimatorState AddBlinkAndViseme()
         {
-            Open();
             var blink = FxGraph.Layer(controller, "Automatic blinking");
             blink.defaultState = State(blink, Clip("Blink", AnimationCurve.Linear(0, 0, 10, 100)));
             controller.AddParameter("Viseme", AnimatorControllerParameterType.Int);
@@ -1447,9 +1445,54 @@ namespace VRVlog.LilToonExporter.Tests
             var spoken = State(mouth, Clip("vrc.v.aa", AnimationCurve.Constant(0, 1, 100)));
             var transition = idle.AddTransition(spoken); transition.hasExitTime = false; transition.duration = 0;
             transition.AddCondition(AnimatorConditionMode.Equals, 1, "Viseme");
+            return blink.defaultState;
+        }
+
+        [Test]
+        public void IndependentAutomaticBlinkAndVisemeDoNotBecomeTheRestFace()
+        {
+            Open();
+            AddBlinkAndViseme();
             var values = NeutralShapeSampler.Sample(avatar);
             Assert.That(values.Select(value => value.Shape), Is.EquivalentTo(new[] { "Open" }));
             Assert.That(values[0].Weight, Is.EqualTo(100).Within(.01));
+        }
+
+        [Test]
+        public void UnreadBlinkRandomLeavesTheSameRestAndHeldFaceAsNoDriver()
+        {
+            var rest = Open(65);
+            var blink = AddBlinkAndViseme();
+            controller.AddParameter("Select", AnimatorControllerParameterType.Bool);
+            var face = FxGraph.Clip(controller, "Selected face", ("Open", 0), ("Blink", 0));
+            var selected = State(controller.layers[0].stateMachine, face);
+            FxGraph.Transition(rest, selected, "Select", AnimatorConditionMode.If, 0);
+            var automatic = NeutralShapeSampler.AutomaticChannels(avatar);
+            var bindings = new HashSet<EditorCurveBinding>(AnimationUtility.GetCurveBindings(face));
+            FxAnalysis analysis = null;
+            HashSet<int> Held() => HeldAutomaticExpressionLayers.Find(controller, VrChatExpressionMenu.Read(avatar),
+                automatic, 0, bindings, analysis: analysis);
+
+            var expected = NeutralShapeSampler.Sample(avatar);
+            Assert.That(expected.Single(value => value.Shape == "Open").Weight, Is.EqualTo(65).Within(.01));
+            var expectedHeld = Held();
+            Assert.That(expectedHeld, Does.Contain(1));
+            ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Old lottery"));
+            var warnings = new List<string>();
+            var actual = NeutralShapeSampler.Sample(avatar, warnings: warnings);
+            Assert.That(actual.Select(value => (value.Path, value.Shape, value.Weight)),
+                Is.EquivalentTo(expected.Select(value => (value.Path, value.Shape, value.Weight))));
+            analysis = new FxAnalysis();
+            Assert.That(Held(), Is.EquivalentTo(expectedHeld));
+            Assert.That(warnings.Any(message => message.Contains("Random")), Is.False);
+
+            // Only the declaration changes. The same FX must not reuse a
+            // filtered walk once another playable declares this destination.
+            var other = AnimatorController.CreateAnimatorControllerAtPath(folder + "/Base.controller");
+            other.AddParameter("Old lottery", AnimatorControllerParameterType.Float);
+            SetAdditional(other, "Base");
+            var error = Assert.Throws<InvalidOperationException>(() => Held());
+            Assert.That(error.Message, Does.Contain("Old lottery").And.Contain("Parameter Driver の書き込み先の型が不正です。"));
         }
 
         [Test]
@@ -1603,7 +1646,7 @@ namespace VRVlog.LilToonExporter.Tests
             var transition = idle.AddTransition(afk); transition.hasExitTime = false; transition.duration = 0;
             transition.AddCondition(reachable ? AnimatorConditionMode.IfNot : AnimatorConditionMode.If, 0, "AFK");
             if (driver) ParameterDriverExpressionTests.Driver(afk, ParameterDriverExpressionTests.Op("Set", "AFK_Step", 1));
-            SetAction(other); return afk;
+            SetAdditional(other); return afk;
         }
 
         private AnimationClip TransientOwnershipFixture(string scenario, bool networkSynced = true)
@@ -1635,7 +1678,7 @@ namespace VRVlog.LilToonExporter.Tests
             if (scenario == "fxcurve") AnimationUtility.SetEditorCurve((AnimationClip)idle.motion,
                 EditorCurveBinding.FloatCurve("", typeof(Animator), signal), AnimationCurve.Constant(0, 1, 0));
             if (scenario == "external") Contact(signal);
-            SetAction(other);
+            SetAdditional(other);
             ConfigureTransientInputMetadata(signal, scenario, networkSynced);
             return visual;
         }
@@ -1924,7 +1967,7 @@ namespace VRVlog.LilToonExporter.Tests
             var rest = State(machine); machine.defaultState = rest;
             var active = State(machine, Clip("Open", AnimationCurve.Constant(0, 1, 0)));
             var transition = rest.AddTransition(active); transition.hasExitTime = false; transition.duration = 0;
-            transition.AddCondition(AnimatorConditionMode.Greater, .25f, "Pet"); SetAction(other);
+            transition.AddCondition(AnimatorConditionMode.Greater, .25f, "Pet"); SetAdditional(other);
             var warnings = new List<string>(); var before = ExportSourceFingerprint.Compute(avatar);
             Assert.That(NeutralShapeSampler.Sample(avatar, warnings: warnings), Is.Empty);
             Assert.That(warnings.Any(value => value.Contains("FX以外") && value.Contains("Body/blendShape.Open")), Is.True);

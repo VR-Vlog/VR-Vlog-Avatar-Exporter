@@ -19,6 +19,7 @@ namespace VRVlog.LilToonExporter
         {
             var result = new Dictionary<string, float>(StringComparer.Ordinal);
             if (source == null || source.OtherControllers.Count == 0) return result;
+            var readable = source.ReadableNames(runtime);
             var runtimes = new[] { runtime }.Concat(source.OtherControllers.Where(value => value != null)).Distinct().ToArray();
             var fxParameters = new HashSet<string>(ExpressionDependencies.Controller(runtime).parameters.Where(parameter => parameter != null)
                 .Select(parameter => parameter.name), StringComparer.Ordinal);
@@ -38,7 +39,7 @@ namespace VRVlog.LilToonExporter
                 }
                 var inspected = ExpressionDependencies.Inspect(current, null,
                     new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
-                    typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis);
+                    typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis, readable: readable);
                 raw.AddRange(inspected);
                 if (current != runtime) rawAdditionalWrites.UnionWith(inspected.SelectMany(layer => layer.Writes));
             }
@@ -75,7 +76,7 @@ namespace VRVlog.LilToonExporter
             foreach (var current in runtimes)
                 reachable.AddRange(ExpressionDependencies.Inspect(current, null,
                     new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
-                    invariant, typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis));
+                    invariant, typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis, readable: readable));
             if (unknown.Count != 0 || reachable.SelectMany(layer => layer.Clips)
                 .Any(clip => AnimationUtility.GetAnimationEvents(clip).Length != 0)) return result;
             var curves = new HashSet<string>(reachable.SelectMany(layer => layer.CurveWrites), StringComparer.Ordinal);
