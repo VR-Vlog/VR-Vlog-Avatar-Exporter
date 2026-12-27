@@ -2717,7 +2717,8 @@ namespace VRVlog.LilToonExporter.Tests
         {
             using var avatar = new AnimatorAvatar();
             var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
-            ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Random", "Gone"));
+            ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Random", "Gone"),
+                ParameterDriverExpressionTests.Op("Set", ""), ParameterDriverExpressionTests.Op("Copy", "  "));
             var warnings = new List<string>();
             AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
             AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
@@ -2730,6 +2731,26 @@ namespace VRVlog.LilToonExporter.Tests
             warnings.Clear();
             AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
             Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        public void AnUnsupportedOperationOnlyExcludesTheDriverWhenItsDestinationIsRead()
+        {
+            using var avatar = new AnimatorAvatar();
+            var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
+            var driver = ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Set", "Gone"),
+                ParameterDriverExpressionTests.Op("Add", "BlendX", 2));
+            using (var data = new SerializedObject(driver))
+            {
+                data.FindProperty("parameters").GetArrayElementAtIndex(0).FindPropertyRelative("type").intValue = 999;
+                data.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            Assert.That(capture.ReadRunningBehaviour(driver).Operations.Single().Type, Is.EqualTo("add"));
+            var program = VrChatParameterDriver.Read(driver, "Inner", VrChatExpressionMenu.Read(avatar.Source).ReadableNames(avatar.Fx));
+            Assert.That(program.Operations.Single().Kind, Is.EqualTo("Add"));
+            avatar.Fx.AddParameter("Gone", AnimatorControllerParameterType.Float);
+            Assert.That(AvatarAnimatorCapture.Capture(avatar.Source, null).ReadRunningBehaviour(driver), Is.Null);
         }
 
         // A Parameter Driver sets only what Expression Parameters or the FX
@@ -2746,6 +2767,7 @@ namespace VRVlog.LilToonExporter.Tests
             using var avatar = new AnimatorAvatar();
             var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
             ParameterDriverExpressionTests.Driver(inner,
+                ParameterDriverExpressionTests.Op("Set", ""), ParameterDriverExpressionTests.Op("Copy", "  "),
                 ParameterDriverExpressionTests.Op("Set", "Gone", 1), ParameterDriverExpressionTests.Op("Add", "BlendX", 2),
                 ParameterDriverExpressionTests.Op("Copy", "BlendY", 0, "Gone"), ParameterDriverExpressionTests.Op("Copy", "Gone", 0, "BlendX"),
                 ParameterDriverExpressionTests.Op("Set", "Hat", 1), ParameterDriverExpressionTests.Op("Copy", "BlendX", 0, ""), ParameterDriverExpressionTests.Op("Copy", "BlendX"));

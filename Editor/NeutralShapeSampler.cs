@@ -88,16 +88,8 @@ namespace VRVlog.LilToonExporter
                 var layers = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
                     new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, readable: readable);
                 var fixedValues = ExpressionDependencies.FixedNeutralValues(metadata.Controller, metadata, layers, excludedPath, fixedContext);
-                var drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
-                var reachable = ExpressionDependencies.Inspect(metadata.Controller, excludedPath, drivers,
-                    new List<string>(), true, fixedValues, readable: readable);
-                // Dropping a write must not hide a broken transition or motion
-                // that still refers to the deleted parameter.
-                var ignored = drivers.Values.Where(program => program.IgnoredDestinations != null)
-                    .SelectMany(program => program.IgnoredDestinations);
-                var dangling = ignored.Intersect(reachable.SelectMany(layer => layer.ControlReads), StringComparer.Ordinal).FirstOrDefault();
-                if (dangling != null)
-                    throw new InvalidOperationException(ExporterLocalization.T("FX が参照するパラメーターに宣言がありません: ") + dangling);
+                var reachable = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, fixedValues, readable: readable);
                 var needed = new HashSet<string>(reachable.SelectMany(layer => layer.Reads), StringComparer.Ordinal);
                 var types = ExpressionDependencies.UniqueParameters(metadata.Controller)
                     .ToDictionary(parameter => parameter.name, parameter => parameter.type, StringComparer.Ordinal);

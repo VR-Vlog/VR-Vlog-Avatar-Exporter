@@ -84,11 +84,28 @@ namespace VRVlog.LilToonExporter
         {
             internal RuntimeAnimatorController Controller;
             internal HashSet<string> DriverTargets;
+            private HashSet<string> lastReadable;
 
-            // A source supplied without a descriptor still has the FX and
-            // the other playables. Keep the original inventory for FX probes.
-            internal HashSet<string> ReadableNames(RuntimeAnimatorController fx) =>
-                DriverTargets ?? VrChatParameterDriver.ReadableNames(ExpressionParameters, OtherControllers.Append(Controller).Append(fx).Distinct());
+            // Probes can add FX parameters after Read. Never mutate a snapshot
+            // used as an FxAnalysis key or leak probe names into the original.
+            internal HashSet<string> ReadableNames(RuntimeAnimatorController fx)
+            {
+                var names = DriverTargets;
+                if (names == null)
+                    names = VrChatParameterDriver.ReadableNames(ExpressionParameters, OtherControllers.Append(Controller).Append(fx).Distinct());
+                else
+                {
+                    foreach (var name in VrChatParameterDriver.ControllerNames(fx))
+                    {
+                        if (names.Contains(name)) continue;
+                        if (names == DriverTargets) names = new HashSet<string>(DriverTargets, StringComparer.Ordinal);
+                        names.Add(name);
+                    }
+                    if (names == DriverTargets) return names;
+                }
+                if (lastReadable != null && lastReadable.SetEquals(names)) return lastReadable;
+                return lastReadable = names;
+            }
 
             internal readonly Dictionary<string, float> Defaults = new Dictionary<string, float>(StringComparer.Ordinal);
             internal readonly HashSet<string> ExpressionParameters = new HashSet<string>(StringComparer.Ordinal);

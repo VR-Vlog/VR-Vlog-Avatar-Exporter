@@ -1869,50 +1869,50 @@ namespace VRVlog.LilToonExporter
         }
 
         // The VRChat behaviours the app can run; the rest are counted.
-        void Behaviours(IEnumerable<StateMachineBehaviour> behaviours, List<AvatarAnimatorData.Behaviour> into, string layer, string state)
+        void Behaviours(IEnumerable<StateMachineBehaviour> behaviours, List<AvatarAnimatorData.Behaviour> into, string layerName, string stateName)
         {
             if (behaviours == null) return;
             foreach (var behaviour in behaviours)
             {
-                var result = behaviour == null ? null : ReadBehaviour(behaviour, layer, state);
+                var result = behaviour == null ? null : ReadBehaviour(behaviour, layerName, stateName);
                 if (result != null) into.Add(result);
                 else Omit("behaviour");
             }
         }
 
-        AvatarAnimatorData.Behaviour ReadBehaviour(StateMachineBehaviour behaviour, string layer = null, string state = null)
+        AvatarAnimatorData.Behaviour ReadBehaviour(StateMachineBehaviour behaviour, string layerName = null, string stateName = null)
         {
             if (VrChatSdkTypes.Is(behaviour, VrChatSdkTypes.ParameterDriver))
             {
                 var result = new AvatarAnimatorData.Behaviour { Type = "parameterDriver", LocalOnly = Member(behaviour, "localOnly") is bool local && local };
-                // A driver with an operation of a type this format has no name
-                // for is left out whole, and counted as a behaviour.
-                var operations = Items(Member(behaviour, "parameters")).ToList();
-                if (operations.Any(operation => OperationType(operation) == null)) return null;
-                foreach (var operation in operations)
+                // Drop no-ops before checking types. An unsupported operation
+                // that remains still excludes the whole driver, counted once.
+                var operations = new List<(object Item, string Name, string Type)>();
+                foreach (var item in Items(Member(behaviour, "parameters")))
                 {
-                    var type = OperationType(operation);
-                    // Only copy reads its source; the other types may keep a stale name.
-                    var source = type == "copy" ? Member(operation, "source") as string : null;
-                    // An operation on a name that neither Expression Parameters
-                    // nor the FX controller declare, left behind when the
-                    // parameter was deleted, has nothing to set: it is not
-                    // written. When no layer of the avatar reads that name
-                    // either (readable), the operation does nothing, as in the
-                    // reference implementation, and is not counted, so it does
-                    // not stop the controller; otherwise it is counted. A copy
-                    // whose source is missing is counted unless its target is
-                    // read by nothing.
-                    var name = Member(operation, "name") as string;
-                    if (name == null || !declared.Contains(name) || type == "copy" && (source == null || !declared.Contains(source)))
+                    var name = Member(item, "name") as string;
+                    if (VrChatParameterDriver.Unread(name, readable))
                     {
-                        if (!VrChatParameterDriver.Unread(name, readable)) Omit("operation");
-                        else if (warnings != null && layer != null)
+                        if (warnings != null && layerName != null && !string.IsNullOrWhiteSpace(name))
                         {
                             var warning = ExporterLocalization.T("どこにも宣言されていない名前への Parameter Driver の操作を無視しました: ") +
-                                (layer + " / " + state + " → " + name).Replace('\r', ' ').Replace('\n', ' ');
+                                (layerName + " / " + stateName + " → " + name).Replace('\r', ' ').Replace('\n', ' ');
                             if (!warnings.Contains(warning)) warnings.Add(warning);
                         }
+                        continue;
+                    }
+                    var type = OperationType(item);
+                    if (type == null) return null;
+                    operations.Add((item, name, type));
+                }
+                foreach (var (operation, name, type) in operations)
+                {
+                    // A destination read only by another playable still counts.
+                    // Only Copy needs a declared source.
+                    var source = type == "copy" ? Member(operation, "source") as string : null;
+                    if (name == null || !declared.Contains(name) || type == "copy" && (source == null || !declared.Contains(source)))
+                    {
+                        Omit("operation");
                         continue;
                     }
                     result.Operations.Add(new AvatarAnimatorData.Operation

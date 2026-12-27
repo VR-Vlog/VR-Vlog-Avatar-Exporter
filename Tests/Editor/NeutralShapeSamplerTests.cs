@@ -1477,7 +1477,8 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(expected.Single(value => value.Shape == "Open").Weight, Is.EqualTo(65).Within(.01));
             var expectedHeld = Held();
             Assert.That(expectedHeld, Does.Contain(1));
-            ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Old lottery"));
+            ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Old lottery"),
+                ParameterDriverExpressionTests.Op("Set", ""), ParameterDriverExpressionTests.Op("Copy", "  "));
             var warnings = new List<string>();
             var actual = NeutralShapeSampler.Sample(avatar, warnings: warnings);
             Assert.That(actual.Select(value => (value.Path, value.Shape, value.Weight)),
@@ -1493,6 +1494,54 @@ namespace VRVlog.LilToonExporter.Tests
             SetAdditional(other, "Base");
             var error = Assert.Throws<InvalidOperationException>(() => Held());
             Assert.That(error.Message, Does.Contain("Old lottery").And.Contain("Parameter Driver の書き込み先の型が不正です。"));
+        }
+
+        [Test]
+        public void AParameterAddedAfterReadingTheMenuInvalidatesTheFilteredWalk()
+        {
+            var rest = Open();
+            ParameterDriverExpressionTests.Driver(rest, ParameterDriverExpressionTests.Op("Set", "Late", 1));
+            var source = VrChatExpressionMenu.Read(avatar);
+            var analysis = new FxAnalysis();
+            var original = source.ReadableNames(controller);
+            ExpressionDependencies.Layer Inspect() => ExpressionDependencies.Inspect(controller, null,
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(),
+                typedConditions: true, analysis: analysis, readable: source.ReadableNames(controller)).Single();
+            Assert.That(Inspect().DriverWrites, Does.Not.Contain("Late"));
+            controller.AddParameter("Late", AnimatorControllerParameterType.Float);
+            var updated = source.ReadableNames(controller);
+            Assert.That(original, Does.Not.Contain("Late"));
+            Assert.That(updated, Does.Contain("Late"));
+            Assert.That(Inspect().DriverWrites, Does.Contain("Late"));
+            Assert.That(ExpressionDependencies.ParameterTypes(controller, analysis, updated)["Late"], Is.EqualTo(AnimatorControllerParameterType.Float));
+            Assert.That(Inspect().DriverWrites, Does.Contain("Late"));
+            Assert.That(analysis.Hits, Is.EqualTo(1));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AnIgnoredDriverCannotHideADanglingControlReadOnAnotherLayer(bool blendTree)
+        {
+            var rest = Open();
+            var blink = AddBlinkAndViseme();
+            ParameterDriverExpressionTests.Driver(blink, ParameterDriverExpressionTests.Op("Random", "Gone"));
+            if (blendTree)
+            {
+                var tree = new BlendTree { blendType = BlendTreeType.Simple1D, blendParameter = "Gone" };
+                AssetDatabase.AddObjectToAsset(tree, controller);
+                tree.AddChild(rest.motion);
+                rest.motion = tree;
+            }
+            else FxGraph.Transition(rest, State(controller.layers[0].stateMachine), "Gone", AnimatorConditionMode.Greater, 0);
+            var source = VrChatExpressionMenu.Read(avatar);
+            var analysis = new FxAnalysis();
+            var automatic = NeutralShapeSampler.AutomaticChannels(avatar);
+            var plan = NeutralShapePlan.CreateProjection(avatar, Array.Empty<EditorCurveBinding>(), Array.Empty<AnimationClip>());
+            void Reject(TestDelegate run) => Assert.That(Assert.Throws<InvalidOperationException>(run).Message,
+                Is.EqualTo(ExporterLocalization.T("FX が参照するパラメーターに宣言がありません: ") + "Gone"));
+            Reject(() => HeldAutomaticExpressionLayers.Find(controller, source, automatic, 0, automatic, analysis));
+            Reject(() => ExpressionDependencies.Analyze(controller, Array.Empty<string>(), null, source, analysis: analysis));
+            Reject(() => NeutralRandomRest.Preserve(controller, source, plan, null, null, analysis: analysis));
         }
 
         [Test]

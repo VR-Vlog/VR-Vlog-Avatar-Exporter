@@ -1312,7 +1312,7 @@ namespace VRVlog.LilToonExporter
 
         // The type of each parameter name declared once; repeated names are left out.
         internal static Dictionary<string, AnimatorControllerParameterType> ParameterTypes(RuntimeAnimatorController runtime,
-            FxAnalysis analysis = null) => analysis?.ParameterTypes(runtime) ?? ReadParameterTypes(runtime);
+            FxAnalysis analysis = null, HashSet<string> readable = null) => analysis?.ParameterTypes(runtime, readable) ?? ReadParameterTypes(runtime);
 
         internal static Dictionary<string, AnimatorControllerParameterType> ReadParameterTypes(RuntimeAnimatorController runtime) =>
             UniqueParameters(runtime).GroupBy(parameter => parameter.name, StringComparer.Ordinal)
@@ -1332,7 +1332,8 @@ namespace VRVlog.LilToonExporter
             var replacements = Overrides(runtime);
             var layers = controller.layers;
             var result = new Layer[layers.Length];
-            var conditionTypes = !typedConditions && neutralFixed == null ? null : ParameterTypes(controller, analysis);
+            var conditionTypes = !typedConditions && neutralFixed == null ? null : ParameterTypes(controller, analysis, readable);
+            HashSet<string> ignored = null;
             for (var index = 0; index < layers.Length; index++)
             {
                 var info = result[index] = new Layer();
@@ -1384,6 +1385,8 @@ namespace VRVlog.LilToonExporter
                         var program = VrChatParameterDriver.Read(behaviour, path, readable);
                         // The evaluation copy must still recognize this callback.
                         Driver(behaviour, program);
+                        if (program.IgnoredDestinations != null)
+                            (ignored ??= new HashSet<string>(StringComparer.Ordinal)).UnionWith(program.IgnoredDestinations);
                         if (program.IgnoredOnly) continue;
                         info.DriverPrograms.Add(program);
                         if (program.Error != null) { unknown.Add(path + " / Parameter Driver: " + program.Error); continue; }
@@ -1463,6 +1466,12 @@ namespace VRVlog.LilToonExporter
                 }
                 Visit(layers[sourceIndex].stateMachine, layers[index].name);
             }
+            // Check all layers of this walk before caching it. A discarded
+            // write must not hide a transition or motion reading the same name.
+            if (ignored != null)
+                foreach (var name in result.SelectMany(layer => layer.ControlReads))
+                    if (!string.IsNullOrWhiteSpace(name) && ignored.Contains(name))
+                        throw new InvalidOperationException(ExporterLocalization.T("FX が参照するパラメーターに宣言がありません: ") + name);
             return result;
         }
 

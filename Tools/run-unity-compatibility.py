@@ -363,6 +363,8 @@ BEHAVIOR_CASES = {
         'GeneratedFaceEmoStyleNestedFxSettlesWithQuietVoiceInEitherWaitMode': 2,
         'IndependentAutomaticBlinkAndVisemeDoNotBecomeTheRestFace': 1,
         'UnreadBlinkRandomLeavesTheSameRestAndHeldFaceAsNoDriver': 1,
+        'AParameterAddedAfterReadingTheMenuInvalidatesTheFilteredWalk': 1,
+        'AnIgnoredDriverCannotHideADanglingControlReadOnAnotherLayer': 2,
         'KnownNeutralGestureZeroPrunesAnUnreachableAnimatedExpression': 1,
         'MissingAlternateHairLayoutCannotBindOrClaimTheAccompanyingMorph': 1,
         'NestedExitReachesItsParentDestinationAndPrunesFalseAncestorAnyState': 1,

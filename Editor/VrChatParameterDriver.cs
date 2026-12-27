@@ -53,16 +53,20 @@ namespace VRVlog.LilToonExporter
             var names = new HashSet<string>(BuiltIn, StringComparer.Ordinal);
             foreach (var name in expressions)
                 if (!string.IsNullOrEmpty(name)) names.Add(name);
-            foreach (var runtime in controllers)
-                if ((runtime is AnimatorOverrideController overridden ? overridden.runtimeAnimatorController : runtime) is AnimatorController controller)
-                    foreach (var parameter in controller.parameters)
-                        if (parameter != null) names.Add(parameter.name);
+            foreach (var runtime in controllers) names.UnionWith(ControllerNames(runtime));
             return names;
         }
 
-        // Without an inventory or a destination we cannot prove a no-op.
+        internal static IEnumerable<string> ControllerNames(RuntimeAnimatorController runtime)
+        {
+            if ((runtime is AnimatorOverrideController overridden ? overridden.runtimeAnimatorController : runtime) is AnimatorController controller)
+                foreach (var parameter in controller.parameters)
+                    if (parameter != null) yield return parameter.name;
+        }
+
+        // A blank field is a no-op. A missing field (null) is malformed.
         internal static bool Unread(string destination, ISet<string> readable) =>
-            !string.IsNullOrEmpty(destination) && readable != null && !readable.Contains(destination);
+            destination != null && (string.IsNullOrWhiteSpace(destination) || readable != null && !readable.Contains(destination));
 
         internal static bool IsDriver(StateMachineBehaviour value) => VrChatSdkTypes.Is(value, VrChatSdkTypes.ParameterDriver);
 

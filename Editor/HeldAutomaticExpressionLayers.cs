@@ -143,7 +143,7 @@ namespace VRVlog.LilToonExporter
                     typedConditions: true, fxLayerCount: layers.Length, analysis: analysis, readable: readable));
             types = null;
             if (unknown.Count != 0) return false;
-            types = ExpressionDependencies.ParameterTypes(runtime, analysis);
+            types = ExpressionDependencies.ParameterTypes(runtime, analysis, readable);
             return true;
         }
 

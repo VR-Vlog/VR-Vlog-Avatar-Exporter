@@ -28,8 +28,8 @@ namespace VRVlog.LilToonExporter
         private readonly Dictionary<(string Key, Func<string, bool> Excluded, HashSet<string> Readable), Walk> walks =
             new Dictionary<(string Key, Func<string, bool> Excluded, HashSet<string> Readable), Walk>();
         private readonly Dictionary<int, bool> persistent = new Dictionary<int, bool>();
-        private readonly Dictionary<int, Dictionary<string, AnimatorControllerParameterType>> types =
-            new Dictionary<int, Dictionary<string, AnimatorControllerParameterType>>();
+        private readonly Dictionary<(int Controller, HashSet<string> Readable), Dictionary<string, AnimatorControllerParameterType>> types =
+            new Dictionary<(int Controller, HashSet<string> Readable), Dictionary<string, AnimatorControllerParameterType>>();
         private readonly Dictionary<int, EditorCurveBinding[]> bindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<(int Clip, EditorCurveBinding Binding), bool?> dynamic = new Dictionary<(int Clip, EditorCurveBinding Binding), bool?>();
         private readonly Dictionary<(int Runtime, HashSet<string> Readable), (int Index, AnimationClip Clip)[]> stationary =
@@ -38,8 +38,8 @@ namespace VRVlog.LilToonExporter
         private readonly Dictionary<int, EditorCurveBinding[]> objectBindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<(int Clip, EditorCurveBinding Binding), bool> constant = new Dictionary<(int Clip, EditorCurveBinding Binding), bool>();
         private readonly Dictionary<int, EditorCurveBinding[]> automatic = new Dictionary<int, EditorCurveBinding[]>();
-        private readonly Dictionary<string, (VrChatExpressionMenu.Source Source, int[] Layers)> randomRest =
-            new Dictionary<string, (VrChatExpressionMenu.Source Source, int[] Layers)>(StringComparer.Ordinal);
+        private readonly Dictionary<string, (VrChatExpressionMenu.Source Source, HashSet<string> Readable, int[] Layers)> randomRest =
+            new Dictionary<string, (VrChatExpressionMenu.Source Source, HashSet<string> Readable, int[] Layers)>(StringComparer.Ordinal);
 
         // The avatar's face geometry, estimated at most once per analysis.
         internal readonly FacialProjectionScope.Session FacialProjection;
@@ -135,11 +135,11 @@ namespace VRVlog.LilToonExporter
             return (ExpressionDependencies.Layer[])kept.Layers.Clone();
         }
 
-        internal Dictionary<string, AnimatorControllerParameterType> ParameterTypes(RuntimeAnimatorController runtime)
+        internal Dictionary<string, AnimatorControllerParameterType> ParameterTypes(RuntimeAnimatorController runtime, HashSet<string> readable)
         {
             var controller = ExpressionDependencies.Controller(runtime);
             if (!Persistent(controller)) return ExpressionDependencies.ReadParameterTypes(controller);
-            var id = controller.GetInstanceID();
+            var id = (controller.GetInstanceID(), readable);
             if (!types.TryGetValue(id, out var result)) types.Add(id, result = ExpressionDependencies.ReadParameterTypes(controller));
             return new Dictionary<string, AnimatorControllerParameterType>(result, StringComparer.Ordinal);
         }
@@ -215,8 +215,10 @@ namespace VRVlog.LilToonExporter
             VrChatExpressionMenu.Source source, FixedExpressionContext context, Func<HashSet<int>> prove)
         {
             string key = null;
+            HashSet<string> readable = null;
             if (avatar != null && source != null && Saved(runtime) && source.OtherControllers.All(other => other == null || Saved(other)))
             {
+                readable = source.ReadableNames(runtime);
                 var text = new StringBuilder();
                 text.Append(avatar.GetInstanceID().ToString(CultureInfo.InvariantCulture)).Append('|')
                     .Append(runtime.GetInstanceID().ToString(CultureInfo.InvariantCulture)).Append('|')
@@ -224,7 +226,7 @@ namespace VRVlog.LilToonExporter
                 AppendValues(text, context?.Values);
                 key = text.ToString();
                 // The hash code is not unique; the entry must name the same Source.
-                if (randomRest.TryGetValue(key, out var entry) && ReferenceEquals(entry.Source, source))
+                if (randomRest.TryGetValue(key, out var entry) && ReferenceEquals(entry.Source, source) && entry.Readable == readable)
                 {
                     RandomRestHits++;
                     return new HashSet<int>(entry.Layers);
@@ -232,7 +234,7 @@ namespace VRVlog.LilToonExporter
             }
             RandomRestMisses++;
             var result = prove();
-            if (key != null) randomRest[key] = (source, result.ToArray());
+            if (key != null) randomRest[key] = (source, readable, result.ToArray());
             return result;
         }
     }
