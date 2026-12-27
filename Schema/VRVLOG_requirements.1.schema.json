@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vrvlog.app/schema/VRVLOG_requirements/1/schema.json",
+  "title": "VRVLOG_requirements 1",
+  "description": "The features a reader must understand to show the file as it was written. The exporter lists it in extensionsUsed and never in extensionsRequired, so readers that do not know the extension ignore it and open the file as before. A reader that does not know a listed feature still loads the file and tells the user to update the app. Features are named, not ordered by app or exporter versions. \"avatar_fx_reference\" means the FX of VRVLOG_avatar_animator was written to play as the reference implementation plays it; the exporter writes it only with that extension and its mark VRVLOG_avatar_animator_semantics, and removes it with them. Readers keep names they do not know, so later exporters can add features. The shared reader (AvatarRequirements.Read) rejects the whole extension when anything is outside this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "features"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "features": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-z0-9_.]+$"
+      }
+    }
+  }
+}
