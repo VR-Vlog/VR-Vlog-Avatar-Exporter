@@ -64,6 +64,10 @@ namespace VRVlog.LilToonExporter
                     if (parameter != null) yield return parameter.name;
         }
 
+        // Passed as the read names by a caller that does not know the avatar's
+        // declarations: every name counts as read and no operation is ignored.
+        internal const HashSet<string> EveryName = null;
+
         internal static bool Unread(string destination, ISet<string> readable) =>
             !string.IsNullOrEmpty(destination) && readable != null && !readable.Contains(destination);
 
@@ -120,7 +124,7 @@ namespace VRVlog.LilToonExporter
             }
         }
 
-        internal static Program Read(StateMachineBehaviour behaviour, string location, ISet<string> readable = null)
+        internal static Program Read(StateMachineBehaviour behaviour, string location, ISet<string> readable)
         {
             var result = new Program { Location = location };
             try

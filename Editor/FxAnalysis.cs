@@ -25,21 +25,23 @@ namespace VRVlog.LilToonExporter
             internal string[] Unknown;
         }
 
-        private readonly Dictionary<(string Key, Func<string, bool> Excluded, HashSet<string> Readable), Walk> walks =
-            new Dictionary<(string Key, Func<string, bool> Excluded, HashSet<string> Readable), Walk>();
+        private readonly Dictionary<(string Key, Func<string, bool> Excluded, int Readable), Walk> walks =
+            new Dictionary<(string Key, Func<string, bool> Excluded, int Readable), Walk>();
+        // The read names a result was filtered by, numbered by their content.
+        private readonly Dictionary<HashSet<string>, int> readSets = new Dictionary<HashSet<string>, int>(HashSet<string>.CreateSetComparer());
         private readonly Dictionary<int, bool> persistent = new Dictionary<int, bool>();
-        private readonly Dictionary<(int Controller, HashSet<string> Readable), Dictionary<string, AnimatorControllerParameterType>> types =
-            new Dictionary<(int Controller, HashSet<string> Readable), Dictionary<string, AnimatorControllerParameterType>>();
+        private readonly Dictionary<int, Dictionary<string, AnimatorControllerParameterType>> types =
+            new Dictionary<int, Dictionary<string, AnimatorControllerParameterType>>();
         private readonly Dictionary<int, EditorCurveBinding[]> bindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<(int Clip, EditorCurveBinding Binding), bool?> dynamic = new Dictionary<(int Clip, EditorCurveBinding Binding), bool?>();
-        private readonly Dictionary<(int Runtime, HashSet<string> Readable), (int Index, AnimationClip Clip)[]> stationary =
-            new Dictionary<(int Runtime, HashSet<string> Readable), (int Index, AnimationClip Clip)[]>();
+        private readonly Dictionary<(int Runtime, int Readable), (int Index, AnimationClip Clip)[]> stationary =
+            new Dictionary<(int Runtime, int Readable), (int Index, AnimationClip Clip)[]>();
         private readonly Dictionary<int, EditorCurveBinding[]> curveBindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<int, EditorCurveBinding[]> objectBindings = new Dictionary<int, EditorCurveBinding[]>();
         private readonly Dictionary<(int Clip, EditorCurveBinding Binding), bool> constant = new Dictionary<(int Clip, EditorCurveBinding Binding), bool>();
         private readonly Dictionary<int, EditorCurveBinding[]> automatic = new Dictionary<int, EditorCurveBinding[]>();
-        private readonly Dictionary<string, (VrChatExpressionMenu.Source Source, HashSet<string> Readable, int[] Layers)> randomRest =
-            new Dictionary<string, (VrChatExpressionMenu.Source Source, HashSet<string> Readable, int[] Layers)>(StringComparer.Ordinal);
+        private readonly Dictionary<string, (VrChatExpressionMenu.Source Source, int Readable, int[] Layers)> randomRest =
+            new Dictionary<string, (VrChatExpressionMenu.Source Source, int Readable, int[] Layers)>(StringComparer.Ordinal);
 
         // The avatar's face geometry, estimated at most once per analysis.
         internal readonly FacialProjectionScope.Session FacialProjection;
@@ -52,6 +54,16 @@ namespace VRVlog.LilToonExporter
         internal FxAnalysis(GameObject avatar = null)
         {
             if (avatar != null) FacialProjection = new FacialProjectionScope.Session(avatar);
+        }
+
+        // A result filtered by one set of read names is not reused for another.
+        // The key is a copy, so a caller may go on changing its set.
+        private int ReadSet(HashSet<string> readable)
+        {
+            if (readable == null) return 0;
+            if (!readSets.TryGetValue(readable, out var id))
+                readSets.Add(new HashSet<string>(readable, readable.Comparer), id = readSets.Count + 1);
+            return id;
         }
 
         private bool Persistent(UnityEngine.Object value)
@@ -111,7 +123,6 @@ namespace VRVlog.LilToonExporter
                     .Append(Bits(values[name]).ToString(CultureInfo.InvariantCulture)).Append(';');
         }
 
-        // Share only within one immutable avatar declaration snapshot.
         // A kept walk is reused only with the same path exclusion: its
         // layers' bindings and morphs already left the excluded paths out.
         // The caller gets its own array, and the walk's drivers and unknown
@@ -120,14 +131,15 @@ namespace VRVlog.LilToonExporter
             Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program> drivers, List<string> unknown,
             Func<Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>, List<string>, ExpressionDependencies.Layer[]> walk)
         {
-            if (walks.TryGetValue((key, excludedPath, readable), out var kept)) Hits++;
+            var names = ReadSet(readable);
+            if (walks.TryGetValue((key, excludedPath, names), out var kept)) Hits++;
             else
             {
                 Misses++;
                 var walkDrivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
                 var walkUnknown = new List<string>();
                 var layers = walk(walkDrivers, walkUnknown);
-                walks.Add((key, excludedPath, readable), kept = new Walk { Layers = layers, Drivers = walkDrivers.ToArray(), Unknown = walkUnknown.ToArray() });
+                walks.Add((key, excludedPath, names), kept = new Walk { Layers = layers, Drivers = walkDrivers.ToArray(), Unknown = walkUnknown.ToArray() });
             }
             foreach (var pair in kept.Drivers)
                 if (!drivers.ContainsKey(pair.Key)) drivers.Add(pair.Key, pair.Value);
@@ -135,11 +147,11 @@ namespace VRVlog.LilToonExporter
             return (ExpressionDependencies.Layer[])kept.Layers.Clone();
         }
 
-        internal Dictionary<string, AnimatorControllerParameterType> ParameterTypes(RuntimeAnimatorController runtime, HashSet<string> readable)
+        internal Dictionary<string, AnimatorControllerParameterType> ParameterTypes(RuntimeAnimatorController runtime)
         {
             var controller = ExpressionDependencies.Controller(runtime);
             if (!Persistent(controller)) return ExpressionDependencies.ReadParameterTypes(controller);
-            var id = (controller.GetInstanceID(), readable);
+            var id = controller.GetInstanceID();
             if (!types.TryGetValue(id, out var result)) types.Add(id, result = ExpressionDependencies.ReadParameterTypes(controller));
             return new Dictionary<string, AnimatorControllerParameterType>(result, StringComparer.Ordinal);
         }
@@ -163,10 +175,10 @@ namespace VRVlog.LilToonExporter
         // Every expression probe proves the same stationary FX layers again.
         // Their graph checks only read the persistent controller; the binding
         // checks that depend on the caller's path exclusion run on each call.
-        internal (int Index, AnimationClip Clip)[] StationaryCandidates(RuntimeAnimatorController runtime, HashSet<string> readable = null)
+        internal (int Index, AnimationClip Clip)[] StationaryCandidates(RuntimeAnimatorController runtime, HashSet<string> readable)
         {
             if (!Saved(runtime)) return ExpressionDependencies.StationaryCandidates(runtime, readable);
-            var id = (runtime.GetInstanceID(), readable);
+            var id = (runtime.GetInstanceID(), ReadSet(readable));
             if (!stationary.TryGetValue(id, out var result)) stationary.Add(id, result = ExpressionDependencies.StationaryCandidates(runtime, readable));
             return ((int Index, AnimationClip Clip)[])result.Clone();
         }
@@ -215,10 +227,10 @@ namespace VRVlog.LilToonExporter
             VrChatExpressionMenu.Source source, FixedExpressionContext context, Func<HashSet<int>> prove)
         {
             string key = null;
-            HashSet<string> readable = null;
+            var readable = 0;
             if (avatar != null && source != null && Saved(runtime) && source.OtherControllers.All(other => other == null || Saved(other)))
             {
-                readable = source.ReadableNames(runtime);
+                readable = ReadSet(source.ReadableNames(runtime));
                 var text = new StringBuilder();
                 text.Append(avatar.GetInstanceID().ToString(CultureInfo.InvariantCulture)).Append('|')
                     .Append(runtime.GetInstanceID().ToString(CultureInfo.InvariantCulture)).Append('|')

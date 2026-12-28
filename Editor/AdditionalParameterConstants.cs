@@ -38,8 +38,8 @@ namespace VRVlog.LilToonExporter
                     values.Add(parameter);
                 }
                 var inspected = ExpressionDependencies.Inspect(current, null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
-                    typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis, readable: readable);
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true,
+                    typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis);
                 raw.AddRange(inspected);
                 if (current != runtime) rawAdditionalWrites.UnionWith(inspected.SelectMany(layer => layer.Writes));
             }
@@ -75,8 +75,8 @@ namespace VRVlog.LilToonExporter
             var reachable = new List<ExpressionDependencies.Layer>();
             foreach (var current in runtimes)
                 reachable.AddRange(ExpressionDependencies.Inspect(current, null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
-                    invariant, typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis, readable: readable));
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true,
+                    invariant, typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis));
             if (unknown.Count != 0 || reachable.SelectMany(layer => layer.Clips)
                 .Any(clip => AnimationUtility.GetAnimationEvents(clip).Length != 0)) return result;
             var curves = new HashSet<string>(reachable.SelectMany(layer => layer.CurveWrites), StringComparer.Ordinal);

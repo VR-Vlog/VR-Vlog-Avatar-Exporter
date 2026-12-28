@@ -118,7 +118,7 @@ namespace VRVlog.LilToonExporter
             // zero, as well as disable one that the probe would otherwise keep.
             metadata = metadata ?? VrChatExpressionMenu.Read(avatar, new VrChatMenuImportPolicy { SkipAll = true });
             var readable = metadata.ReadableNames(runtime);
-            var authoredGraph = ExpressionDependencies.ValidateProbeBehaviours(runtime, excludedPath, analysis: analysis, readable: readable);
+            var authoredGraph = ExpressionDependencies.ValidateProbeBehaviours(runtime, excludedPath, readable, analysis: analysis);
             var hasLayerControls = authoredGraph.Any(layer => layer.WeightControls.Values.Any(control => control.Playable == "FX"));
             void SelectedInputs(FixedExpressionContext context)
             {
@@ -149,7 +149,7 @@ namespace VRVlog.LilToonExporter
                     EditorCurveBinding.FloatCurve(value.Path, typeof(SkinnedMeshRenderer), "blendShape." + value.Shape)));
                 ExpressionDependencies.ValidateAdditionalProbeBehaviours(runtime, metadata, inputContext, outputMorphs, analysis: analysis);
             }
-            var permanent = ExpressionDependencies.StationaryLayers(runtime, excludedPath, analysis: analysis, readable: readable);
+            var permanent = ExpressionDependencies.StationaryLayers(runtime, readable, excludedPath, analysis: analysis);
             var stationaryBindings = StationaryBindings(avatar, permanent, excludedPath, analysis: analysis);
             var originalController = ExpressionDependencies.Controller(runtime);
             var originalLayers = originalController.layers;
@@ -162,7 +162,7 @@ namespace VRVlog.LilToonExporter
                 SelectedInputs(controlContext);
                 var controlInputs = ExpressionDependencies.FixedNeutralValues(runtime, metadata, authoredGraph, excludedPath, controlContext, analysis: analysis);
                 controlScope = ExpressionDependencies.Inspect(runtime, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, controlInputs, analysis: analysis, readable: readable);
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), readable, true, controlInputs, analysis: analysis);
             }
             var nativeSlot = layerIndex.HasValue && layerIndex.Value > 0;
             // Inactive authored slots still expose their direct clip as a
@@ -177,7 +177,7 @@ namespace VRVlog.LilToonExporter
             // none of their explicit bindings name a stationary morph.
             var parameterLayers = new Dictionary<int, AnimationClip>();
             for (var index = 0; index < originalLayers.Length; index++)
-                if (HasEquivalentConstantStates(originalController, index, replacements, readable))
+                if (HasEquivalentConstantStates(originalController, index, readable, replacements))
                 {
                     var clip = (AnimationClip)originalLayers[index].stateMachine.defaultState.motion;
                     if (replacements.TryGetValue(clip, out var replacement)) clip = replacement;
@@ -255,7 +255,7 @@ namespace VRVlog.LilToonExporter
             // Known selected states retain their effective state callbacks;
             // unmodelled ancestor callbacks remain a conservative rejection.
             var omittedDriverWrites = layerIndex.HasValue && sourceState == null ?
-                ExpressionDependencies.SelectedLayerDriverWrites(runtime, layerIndex.Value, excludedPath, analysis: analysis, readable: readable) : null;
+                ExpressionDependencies.SelectedLayerDriverWrites(runtime, layerIndex.Value, excludedPath, readable, analysis: analysis) : null;
             if (!metadata.NeutralInputInventoryComplete) NeutralInputProof.Read(avatar, metadata);
             var defaults = metadata.Defaults;
             // Direct gesture/registered clips use the same explicit normal
@@ -339,7 +339,7 @@ namespace VRVlog.LilToonExporter
                     if (permanent.ContainsKey(index) || parameterLayers.ContainsKey(index) ||
                         originalLayers[index].blendingMode == AnimatorLayerBlendingMode.Additive ||
                         SingleStateBlendTree(originalLayers[index]) ||
-                        HasEquivalentConstantStates(originalController, index, replacements, readable))
+                        HasEquivalentConstantStates(originalController, index, readable, replacements))
                     {
                         support.Add(index); causalWrites.UnionWith(authored[index].Writes);
                     }
@@ -600,14 +600,14 @@ namespace VRVlog.LilToonExporter
             if (preserveTemporalRest && neutralPlan == null) throw new ArgumentNullException(nameof(neutralPlan));
             var originalController = ExpressionDependencies.Controller(runtime);
             var readable = metadata.ReadableNames(runtime);
-            var omittedLayers = FindExcludedLayers(originalController, runtime, excludedPath, dependencies.Parameters, readable);
+            var omittedLayers = FindExcludedLayers(originalController, runtime, excludedPath, readable, dependencies.Parameters);
             dependencies.Layers.ExceptWith(omittedLayers);
             dependencies.NativeSupportLayers.ExceptWith(omittedLayers);
             var affected = dependencies.Layers.Except(dependencies.NativeSupportLayers).OrderBy(index => index).ToArray();
             if (affected.Length == 0) return new List<MorphValue>();
             var excludedLayers = new HashSet<int>(Enumerable.Range(0, originalController.layers.Length)
                 .Except(affected.Concat(dependencies.NativeSupportLayers)));
-            var requiredParameterCurves = NeutralParameterDependencies.Required(runtime, dependencies, excludedPath, analysis: analysis, readable: readable);
+            var requiredParameterCurves = NeutralParameterDependencies.Required(runtime, dependencies, excludedPath, readable, analysis: analysis);
             using var evaluation = new ExpressionEvaluationSession(runtime, dependencies, metadata.ExpressionParameters,
                 !metadata.Defaults.TryGetValue("IsLocal", out var local) || local != 0, fixedContext);
             var controller = evaluation.Controller;
@@ -620,7 +620,7 @@ namespace VRVlog.LilToonExporter
                 ? affected.Concat(dependencies.NativeSupportLayers) : dependencies.NativeSupportLayers;
             var neutralTargets = avatar == null ? null : SelectedExpressionAppearance.TransformsByPath(avatar);
             ValidateNativeSupportMotions(controller, validationLayers, excludedPath, avatar, neutralTargets, neutralPlan,
-                ExpressionDependencies.NeutralClips(runtime, dependencies.NeutralFixedValues, excludedPath, analysis: analysis, readable: readable), unchangedAppearance);
+                ExpressionDependencies.NeutralClips(runtime, dependencies.NeutralFixedValues, excludedPath, readable, analysis: analysis), unchangedAppearance);
             AnimatorProbe probe = null;
             var graph = default(PlayableGraph);
             try
@@ -834,7 +834,7 @@ namespace VRVlog.LilToonExporter
         // properties not listed in their own curves, so they do not establish
         // that proof. Parameter dependencies and unknown behaviours are checked first.
         internal static HashSet<int> FindExcludedLayers(AnimatorController controller, RuntimeAnimatorController runtime,
-            Func<string, bool> excludedPath, ISet<string> requiredParameters = null, HashSet<string> readable = null)
+            Func<string, bool> excludedPath, HashSet<string> readable, ISet<string> requiredParameters = null)
         {
             var result = new HashSet<int>();
             if (excludedPath == null) return result;
@@ -1074,7 +1074,7 @@ namespace VRVlog.LilToonExporter
         // evaluation, including its Write Defaults; prove equivalence without
         // assuming that any transition condition remains false in the future.
         internal static bool HasEquivalentConstantStates(AnimatorController controller, int layerIndex,
-            IDictionary<AnimationClip, AnimationClip> replacements = null, ISet<string> readable = null)
+            ISet<string> readable, IDictionary<AnimationClip, AnimationClip> replacements = null)
         {
             var layer = controller.layers[layerIndex];
             var machine = layer.stateMachine;
@@ -1111,6 +1111,8 @@ namespace VRVlog.LilToonExporter
         // write it, or when a fractional layer blends it with another value.
         // Preserve the neutral sampler's stricter full-writer contract even
         // while accepting a genuinely equivalent layer mid-transition.
+        // `controller` is the evaluation copy: it holds no SDK driver, and the
+        // drivers that only wrote unread names were left out when it was built.
         private static HashSet<int> EquivalentNeutralLayers(AnimatorControllerPlayable playable, AnimatorController controller,
             IEnumerable<int> affected, ExpressionDependencies dependencies, VrChatExpressionMenu.Source metadata)
         {
@@ -1144,10 +1146,10 @@ namespace VRVlog.LilToonExporter
             {
                 var layer = layers[index]; var machine = layer.stateMachine;
                 if (layer.syncedLayerIndex >= 0 || layer.iKPass || machine == null || machine.stateMachines.Length != 0 ||
-                    ExpressionDependencies.HasEffectfulBehaviours(machine.behaviours) || machine.anyStateTransitions.Length != 0 || machine.entryTransitions.Length != 0 ||
+                    ExpressionDependencies.HasEffectfulBehaviours(machine.behaviours, VrChatParameterDriver.EveryName) || machine.anyStateTransitions.Length != 0 || machine.entryTransitions.Length != 0 ||
                     machine.states.Length != 1 || machine.defaultState != machine.states[0].state) return false;
                 var state = machine.defaultState;
-                if (state == null || ExpressionDependencies.HasEffectfulBehaviours(state.behaviours) || state.transitions.Length != 0 || state.iKOnFeet ||
+                if (state == null || ExpressionDependencies.HasEffectfulBehaviours(state.behaviours, VrChatParameterDriver.EveryName) || state.transitions.Length != 0 || state.iKOnFeet ||
                     state.timeParameterActive || state.speedParameterActive || state.mirrorParameterActive || state.cycleOffsetParameterActive) return false;
                 return state.motion == null || state.motion is AnimationClip clip && AnimationUtility.GetObjectReferenceCurveBindings(clip).Length == 0 &&
                     AnimationUtility.GetCurveBindings(clip).All(binding => CurveChecks.Constant(AnimationUtility.GetEditorCurve(clip, binding)));
@@ -1155,7 +1157,7 @@ namespace VRVlog.LilToonExporter
             var result = new HashSet<int>();
             foreach (var index in affected)
             {
-                if (!HasEquivalentConstantStates(controller, index)) continue;
+                if (!HasEquivalentConstantStates(controller, index, VrChatParameterDriver.EveryName)) continue;
                 var parameters = writers[index];
                 if (parameters.Count > 0)
                 {
@@ -1377,8 +1379,8 @@ namespace VRVlog.LilToonExporter
                     declarations.Add(parameter.type);
                 }
                 written.UnionWith(ExpressionDependencies.Inspect(runtime, runtime == original ? excludedPath : null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
-                    typedConditions: true, fxLayerCount: controller.layers.Length, analysis: analysis, readable: metadata?.ReadableNames(original)).SelectMany(layer => layer.Writes));
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, metadata?.ReadableNames(original), true,
+                    typedConditions: true, fxLayerCount: controller.layers.Length, analysis: analysis).SelectMany(layer => layer.Writes));
             }
             if (unknown.Count != 0) return result;
             foreach (var pair in supplied)

@@ -1503,7 +1503,7 @@ namespace VRVlog.LilToonExporter.Tests
         {
             Open();
             var driver = ParameterDriverExpressionTests.Driver(AddBlinkAndViseme(), ParameterDriverExpressionTests.Op("Random", ""));
-            Assert.That(VrChatParameterDriver.Read(driver, "Blink").Error, Is.Not.Null);
+            Assert.That(VrChatParameterDriver.Read(driver, "Blink", VrChatParameterDriver.EveryName).Error, Is.Not.Null);
             var readable = VrChatExpressionMenu.Read(avatar).ReadableNames(controller);
             Assert.That(VrChatParameterDriver.Read(driver, "Blink", readable).Error, Is.Not.Null);
             Assert.That(Assert.Throws<InvalidOperationException>(() => NeutralShapeSampler.Sample(avatar)).Message,
@@ -1515,7 +1515,7 @@ namespace VRVlog.LilToonExporter.Tests
         {
             Open();
             var driver = ParameterDriverExpressionTests.Driver(AddBlinkAndViseme(), ParameterDriverExpressionTests.Op("Random", " "));
-            Assert.That(VrChatParameterDriver.Read(driver, "Blink").Error, Is.Null, "without the declarations it is a name, as before");
+            Assert.That(VrChatParameterDriver.Read(driver, "Blink", VrChatParameterDriver.EveryName).Error, Is.Null, "without the declarations it is a name, as before");
             var readable = VrChatExpressionMenu.Read(avatar).ReadableNames(controller);
             var program = VrChatParameterDriver.Read(driver, "Blink", readable);
             Assert.That(program.Error, Is.Null);
@@ -1531,15 +1531,14 @@ namespace VRVlog.LilToonExporter.Tests
             var analysis = new FxAnalysis();
             var original = source.ReadableNames(controller);
             ExpressionDependencies.Layer Inspect() => ExpressionDependencies.Inspect(controller, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(),
-                typedConditions: true, analysis: analysis, readable: source.ReadableNames(controller)).Single();
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), source.ReadableNames(controller),
+                typedConditions: true, analysis: analysis).Single();
             Assert.That(Inspect().DriverWrites, Does.Not.Contain("Late"));
             controller.AddParameter("Late", AnimatorControllerParameterType.Float);
             var updated = source.ReadableNames(controller);
             Assert.That(original, Does.Not.Contain("Late"));
             Assert.That(updated, Does.Contain("Late"));
             Assert.That(Inspect().DriverWrites, Does.Contain("Late"));
-            Assert.That(ExpressionDependencies.ParameterTypes(controller, analysis, updated)["Late"], Is.EqualTo(AnimatorControllerParameterType.Float));
             Assert.That(Inspect().DriverWrites, Does.Contain("Late"));
             Assert.That(analysis.Hits, Is.EqualTo(1));
         }
@@ -1569,7 +1568,7 @@ namespace VRVlog.LilToonExporter.Tests
             var readable = source.ReadableNames(controller);
             var unknown = new List<string>();
             ExpressionDependencies.Layer[] Inspect(Dictionary<string, float> inputs) => ExpressionDependencies.Inspect(controller, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, inputs, analysis: analysis, readable: readable);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true, inputs, analysis: analysis);
             var raw = Inspect(null);
             Assert.That(raw[0].ControlReads, Does.Contain("Gone"));
             Assert.That(unknown, Is.Empty);

@@ -21,20 +21,20 @@ namespace VRVlog.LilToonExporter
             var unknown = new List<string>();
             var readable = metadata.ReadableNames(runtime);
             var layers = ExpressionDependencies.Inspect(runtime, excludedPath,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, analysis: analysis, readable: readable);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true, analysis: analysis);
             if (unknown.Count != 0) return result;
             var fixedValues = ExpressionDependencies.FixedNeutralValues(runtime, metadata, layers, excludedPath, fixedContext, analysis: analysis);
             var reachable = ExpressionDependencies.Inspect(runtime, excludedPath,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, fixedValues, analysis: analysis, readable: readable);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true, fixedValues, analysis: analysis);
             var other = new List<ExpressionDependencies.Layer>();
             foreach (var controller in metadata.OtherControllers.Where(value => value != null))
                 other.AddRange(ExpressionDependencies.Inspect(controller, null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown,
-                    typedConditions: true, fxLayerCount: layers.Length, analysis: analysis, readable: readable));
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable,
+                    typedConditions: true, fxLayerCount: layers.Length, analysis: analysis));
             if (unknown.Count != 0) return result;
             var original = ExpressionDependencies.Controller(runtime);
             var definitions = original.layers;
-            var stationary = ExpressionDependencies.StationaryLayers(runtime, excludedPath, analysis: analysis, readable: readable);
+            var stationary = ExpressionDependencies.StationaryLayers(runtime, readable, excludedPath, analysis: analysis);
             bool Dominated(int lower, EditorCurveBinding binding)
             {
                 foreach (var pair in stationary.Where(pair => pair.Key > lower))

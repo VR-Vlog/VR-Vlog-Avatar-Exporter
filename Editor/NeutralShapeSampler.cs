@@ -86,11 +86,11 @@ namespace VRVlog.LilToonExporter
             {
                 var readable = metadata.ReadableNames(metadata.Controller);
                 var layers = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, readable: readable);
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), readable, true);
                 var fixedValues = ExpressionDependencies.FixedNeutralValues(metadata.Controller, metadata, layers, excludedPath, fixedContext);
                 var unknown = new List<string>();
                 var reachable = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, fixedValues, readable: readable);
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true, fixedValues);
                 if (unknown.Count != 0) throw new InvalidOperationException(string.Join(", ", unknown));
                 var needed = new HashSet<string>(reachable.SelectMany(layer => layer.Reads), StringComparer.Ordinal);
                 var types = ExpressionDependencies.UniqueParameters(metadata.Controller)
@@ -101,7 +101,7 @@ namespace VRVlog.LilToonExporter
                     // native evaluation and retain the authored rest component.
                     VrChatParameterDriver.ValidateTargets(program, types, needed);
                 }
-                var clips = ExpressionDependencies.NeutralClips(metadata.Controller, fixedValues, excludedPath, readable: readable);
+                var clips = ExpressionDependencies.NeutralClips(metadata.Controller, fixedValues, excludedPath, readable);
                 plan.ValidateBindings(clips, excludedPath);
                 foreach (var clip in clips)
                     if (AnimationUtility.GetAnimationEvents(clip).Length != 0)

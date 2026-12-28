@@ -103,7 +103,7 @@ namespace VRVlog.LilToonExporter.Tests
         {
             drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
             var unknown = new List<string>();
-            layers = ExpressionDependencies.Inspect(runtime, Cases[index].Excluded, drivers, unknown, true, Cases[index].Neutral, analysis: analysis);
+            layers = ExpressionDependencies.Inspect(runtime, Cases[index].Excluded, drivers, unknown, VrChatParameterDriver.EveryName, true, Cases[index].Neutral, analysis: analysis);
             return Snapshot(layers, drivers, unknown);
         }
 
@@ -126,12 +126,38 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(cache.Hits, Is.EqualTo(Cases.Length));
         }
 
+        // A walk filtered by one set of read names is kept by the content of
+        // that set: an equal set shares it, another set walks again, and a set
+        // the caller changes afterwards is a new one.
+        [Test]
+        public void WalksAreKeptByTheContentOfTheReadNames()
+        {
+            var cache = new FxAnalysis();
+            string Walk(HashSet<string> readable)
+            {
+                var drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
+                var unknown = new List<string>();
+                return Snapshot(ExpressionDependencies.Inspect(fx, null, drivers, unknown, readable, true, analysis: cache), drivers, unknown);
+            }
+            var names = new HashSet<string>(VrChatParameterDriver.ControllerNames(fx), StringComparer.Ordinal);
+            var first = Walk(names);
+            Assert.That(Walk(new HashSet<string>(names, StringComparer.Ordinal)), Is.EqualTo(first));
+            Assert.That((cache.Misses, cache.Hits), Is.EqualTo((1, 1)), "an equal set shares the walk");
+            Walk(VrChatParameterDriver.EveryName);
+            Assert.That(cache.Misses, Is.EqualTo(2), "every name read is another walk");
+            names.Add("Added later");
+            Walk(names);
+            Assert.That(cache.Misses, Is.EqualTo(3), "the kept key is a copy, so the changed set is a new one");
+            Walk(names);
+            Assert.That(cache.Hits, Is.EqualTo(2));
+        }
+
         private string Run(IDictionary<string, ISet<float>> domains, Dictionary<string, float> neutral = null, bool typed = false,
             Func<string, bool> excluded = null, FxAnalysis analysis = null)
         {
             var drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
             var unknown = new List<string>();
-            var layers = ExpressionDependencies.Inspect(fx, excluded ?? (path => path == "Hair"), drivers, unknown, true,
+            var layers = ExpressionDependencies.Inspect(fx, excluded ?? (path => path == "Hair"), drivers, unknown, VrChatParameterDriver.EveryName, true,
                 neutral ?? new Dictionary<string, float>(StringComparer.Ordinal), typed, domains: domains, analysis: analysis);
             return Snapshot(layers, drivers, unknown);
         }
@@ -248,8 +274,8 @@ namespace VRVlog.LilToonExporter.Tests
                 probe.AddLayer("Base");
                 probe.layers[0].stateMachine.AddState("Idle");
                 var cache = new FxAnalysis();
-                ExpressionDependencies.Inspect(probe, null, new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), analysis: cache);
-                ExpressionDependencies.Inspect(probe, null, new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), analysis: cache);
+                ExpressionDependencies.Inspect(probe, null, new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, analysis: cache);
+                ExpressionDependencies.Inspect(probe, null, new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, analysis: cache);
                 Assert.That(cache.Hits + cache.Misses, Is.EqualTo(0));
             }
             finally { Object.DestroyImmediate(probe); }

@@ -269,7 +269,7 @@ namespace VRVlog.LilToonExporter.Tests
             else if (kind == "reversed range") RandomField("valueMin", 2);
             else if (kind == "negative chance") RandomField("chance", -.1f);
             else RandomField("chance", 1.1f);
-            var operation = VrChatParameterDriver.Read(randomDriver, "Invalid Random data").Operations.Single();
+            var operation = VrChatParameterDriver.Read(randomDriver, "Invalid Random data", VrChatParameterDriver.EveryName).Operations.Single();
             Assert.That(operation.UnresolvedRandom, Is.False); Assert.That(operation.Error, Is.Not.Null);
             Assert.That(AssertFatal().Message, Does.Contain("Random"));
         }

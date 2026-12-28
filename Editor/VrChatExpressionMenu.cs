@@ -84,27 +84,21 @@ namespace VRVlog.LilToonExporter
         {
             internal RuntimeAnimatorController Controller;
             internal HashSet<string> DriverTargets;
-            private HashSet<string> lastReadable;
 
-            // Probes can add FX parameters after Read. Never mutate a snapshot
-            // used as an FxAnalysis key or leak probe names into the original.
+            // Probes can add FX parameters after Read; their names must not
+            // leak into the avatar's own set.
             internal HashSet<string> ReadableNames(RuntimeAnimatorController fx)
             {
+                if (DriverTargets == null)
+                    return VrChatParameterDriver.ReadableNames(ExpressionParameters, OtherControllers.Append(Controller).Append(fx).Distinct());
                 var names = DriverTargets;
-                if (names == null)
-                    names = VrChatParameterDriver.ReadableNames(ExpressionParameters, OtherControllers.Append(Controller).Append(fx).Distinct());
-                else
+                foreach (var name in VrChatParameterDriver.ControllerNames(fx))
                 {
-                    foreach (var name in VrChatParameterDriver.ControllerNames(fx))
-                    {
-                        if (names.Contains(name)) continue;
-                        if (names == DriverTargets) names = new HashSet<string>(DriverTargets, StringComparer.Ordinal);
-                        names.Add(name);
-                    }
-                    if (names == DriverTargets) return names;
+                    if (names.Contains(name)) continue;
+                    if (names == DriverTargets) names = new HashSet<string>(DriverTargets, StringComparer.Ordinal);
+                    names.Add(name);
                 }
-                if (lastReadable != null && lastReadable.SetEquals(names)) return lastReadable;
-                return lastReadable = names;
+                return names;
             }
 
             internal readonly Dictionary<string, float> Defaults = new Dictionary<string, float>(StringComparer.Ordinal);

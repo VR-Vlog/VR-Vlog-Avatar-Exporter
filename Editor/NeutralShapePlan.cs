@@ -80,10 +80,10 @@ namespace VRVlog.LilToonExporter
             {
                 var readable = source?.ReadableNames(runtime);
                 var raw = ExpressionDependencies.Inspect(runtime, excludedPath,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true,
-                    analysis: analysis, readable: readable);
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), readable, true,
+                    analysis: analysis);
                 var fixedValues = ExpressionDependencies.FixedNeutralValues(runtime, source, raw, excludedPath, fixedContext, analysis: analysis);
-                restClips = ExpressionDependencies.NeutralLayerClips(runtime, fixedValues, excludedPath, analysis: analysis, readable: readable);
+                restClips = ExpressionDependencies.NeutralLayerClips(runtime, fixedValues, excludedPath, readable, analysis: analysis);
             }
             var definitions = ExpressionDependencies.Controller(runtime).layers;
             // Validate before any appearance group is preserved. A recoverable

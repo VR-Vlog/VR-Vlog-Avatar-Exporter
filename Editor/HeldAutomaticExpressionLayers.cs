@@ -135,15 +135,15 @@ namespace VRVlog.LilToonExporter
             var unknown = new List<string>();
             var readable = source.ReadableNames(runtime);
             layers = ExpressionDependencies.Inspect(runtime, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true, analysis: analysis, readable: readable);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true, analysis: analysis);
             others = new List<ExpressionDependencies.Layer>();
             foreach (var other in source.OtherControllers.Where(value => value != null))
                 others.AddRange(ExpressionDependencies.Inspect(other, null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown,
-                    typedConditions: true, fxLayerCount: layers.Length, analysis: analysis, readable: readable));
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable,
+                    typedConditions: true, fxLayerCount: layers.Length, analysis: analysis));
             types = null;
             if (unknown.Count != 0) return false;
-            types = ExpressionDependencies.ParameterTypes(runtime, analysis, readable);
+            types = ExpressionDependencies.ParameterTypes(runtime, analysis);
             return true;
         }
 
