@@ -78,7 +78,8 @@ namespace VRVlog.LilToonExporter
             // Names this layer reads that no controller declares, while a reached
             // driver of the same controller writes them. Only a walk with fixed
             // inputs records them. The effects of the walk are still known, so
-            // only the callers that evaluate the resting face refuse them.
+            // only NeutralShapeSampler refuses them, for the resting face. The
+            // selected-expression probe shares AnalyzeNeutral and must not.
             internal readonly HashSet<string> DanglingReads = new HashSet<string>(StringComparer.Ordinal);
             internal bool WriteDefaults, HasBindings, EmptyMotion, FxControl, Timed, NonMorphBindings;
 
@@ -665,10 +666,9 @@ namespace VRVlog.LilToonExporter
                 // Validate every controller's unbounded effects before a known
                 // morph writer can retain prepared rest. A later callback or
                 // parameter writer must not be hidden by an earlier refusal.
-                var dangling = neutralMorphs == null ? Array.Empty<string>() : DanglingReads(other.Layers);
-                if (writes.Length > 0 || other.Unknown.Count > 0 || dangling.Length > 0)
+                if (writes.Length > 0 || other.Unknown.Count > 0)
                     throw new InvalidOperationException("FX以外のPlayable Layerからの変更を再現できません: " + other.Runtime.name + " / " +
-                        string.Join(", ", writes.Concat(other.Unknown).Concat(dangling)));
+                        string.Join(", ", writes.Concat(other.Unknown)));
             }
             var otherMorphs = neutralMorphs == null && fixedContext == null ? Array.Empty<string>() : otherControllers
                 .Select(other => (other.Runtime, Bindings: other.Layers.SelectMany(layer => layer.Morphs).Where(result.Morphs.Contains).Distinct().ToArray()))

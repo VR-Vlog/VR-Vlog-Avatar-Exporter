@@ -19,6 +19,12 @@ namespace VRVlog.LilToonExporter
         {
             var others = ExpressionDependencies.InspectNeutralOtherControllers(runtime, source, fixedContext);
             if (others.Count == 0) return;
+            foreach (var other in others)
+            {
+                var dangling = ExpressionDependencies.DanglingReads(other.Layers);
+                if (dangling.Length > 0)
+                    throw new InvalidOperationException("FX以外のPlayable Layerからの変更を再現できません: " + other.Runtime.name + " / " + string.Join(", ", dangling));
+            }
 
             var readable = source.ReadableNames(runtime);
             var raw = ExpressionDependencies.Inspect(runtime, excludedPath,
