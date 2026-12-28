@@ -34,6 +34,7 @@ $taskSources = @(
     (Join-Path $taskRepo 'Editor/LilToonExtensionModel.cs'),
     (Join-Path $taskRepo 'Editor/LilToonMobileProfile.cs'),
     (Join-Path $taskRepo 'Editor/ExportRendererSelection.cs'),
+    (Join-Path $taskRepo 'Editor/DeterministicNames.cs'),
     (Join-Path $taskRepo 'Editor/AvatarBaseShape.cs'),
     (Join-Path $taskRepo 'Editor/MobileMaterialMath.cs'),
     (Join-Path $taskRepo 'Editor/MobileMaterialMath.Properties.cs'),
