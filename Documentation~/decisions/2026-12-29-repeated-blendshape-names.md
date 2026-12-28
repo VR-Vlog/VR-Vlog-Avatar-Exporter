@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-29
 - 対象: `Editor/AvatarBaseShape.cs`・`Tests/Editor/RepeatedBlendShapeNameTests.cs`・`Tools/run-behavior-tests.ps1`・`CHANGELOG.md`
-- Issue: ISSUE_NUMBER
+- Issue: #1031
 
 ## 背景
 
