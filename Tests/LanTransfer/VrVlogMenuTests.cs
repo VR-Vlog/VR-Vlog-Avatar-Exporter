@@ -9,17 +9,15 @@ using Object = UnityEngine.Object;
 
 namespace VRVlog.LilToonExporter.LanTransfer.Tests
 {
-    // The "VR Vlog" menu as Unity registers it: both menus list the two transfers, the menu bar
-    // adds the preparation check after them and nothing else is listed, no entry opens the app
-    // preview, and every transfer is greyed out without exactly one avatar root. The Project
-    // window's context menu (Assets) lists the Hierarchy's entries for a prefab.
+    // The "VR Vlog" menu as Unity registers it: both menus list the two transfers and nothing
+    // else, no entry opens the app preview, and every entry is greyed out without exactly one
+    // avatar root. The Project window's context menu (Assets) lists the Hierarchy's entries
+    // for a prefab.
     public sealed class VrVlogMenuTests
     {
         private const string MenuBar = "VR Vlog/", Hierarchy = "GameObject/VR Vlog/", Assets = "Assets/VR Vlog/";
         // The check of a .vrm file in the Assets menu does not act on an avatar.
         private const string ValidateVrm = Assets + "Validate lilToon VRM";
-        // The preparation check, in the menu bar only, reports a missing avatar itself.
-        private const string Review = "転送準備をチェック（Muse用） %#&j";
         private static readonly string[] Entries = { "アプリに転送（かんたん）｜Send to App (Quick)...", "アプリに転送（通常）｜Send to App..." };
 
         private static (MethodInfo Method, MenuItem Item)[] Registered(string prefix) => TypeCache.GetMethodsWithAttribute<MenuItem>()
@@ -41,7 +39,7 @@ namespace VRVlog.LilToonExporter.LanTransfer.Tests
             {
                 // The two transfers in order, 1 apart, so no separator is drawn between them.
                 var listed = Registered(prefix).Where(entry => !entry.Item.validate).OrderBy(entry => entry.Item.priority).ToArray();
-                Assert.That(listed.Select(entry => entry.Item.menuItem), Is.EqualTo((prefix == MenuBar ? Entries.Append(Review) : Entries).Select(name => prefix + name)), prefix);
+                Assert.That(listed.Select(entry => entry.Item.menuItem), Is.EqualTo(Entries.Select(name => prefix + name)), prefix);
                 Assert.That(listed[1].Item.priority - listed[0].Item.priority, Is.EqualTo(1), prefix);
             }
             var validated = Registered(MenuBar).Concat(Registered(Hierarchy)).Concat(Registered(Assets)).Where(entry => entry.Item.validate).ToArray();
