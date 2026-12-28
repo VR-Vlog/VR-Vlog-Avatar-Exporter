@@ -119,8 +119,8 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         // A name no controller declares, written and read by one controller. Its
-        // effects are known, so it refuses neither a registered expression nor
-        // a menu selection. Only the evaluated resting face refuses it.
+        // effects are known, so it does not refuse a registered expression.
+        // Only the evaluated resting face refuses it.
         [TestCase(false)]
         [TestCase(true)]
         public void ADanglingReadDoesNotRefuseASelectedExpression(bool onFx)
