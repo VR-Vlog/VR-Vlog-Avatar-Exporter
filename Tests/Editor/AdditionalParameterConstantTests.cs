@@ -162,7 +162,7 @@ namespace VRVlog.LilToonExporter.Tests
                 observed.AfterSelection = playable.GetFloat(Axis);
                 observed.AfterSelectionCurveControlled = playable.IsParameterControlledByCurve(Axis);
                 var types = ExpressionDependencies.Controller(runtime).parameters.ToDictionary(parameter => parameter.name, parameter => parameter.type);
-                var program = VrChatParameterDriver.Read(driver, reset.name);
+                var program = VrChatParameterDriver.Read(driver, reset.name, VrChatParameterDriver.EveryName);
                 VrChatParameterDriver.ValidateTargets(program, types, source.ExpressionParameters);
                 VrChatParameterDriver.Execute(program, types, source.ExpressionParameters, new HashSet<string> { Axis }, true,
                     name => playable.GetFloat(name), (name, value) => { observed.RequestedSet = (float)value; playable.SetFloat(name, (float)value); });
@@ -209,9 +209,9 @@ namespace VRVlog.LilToonExporter.Tests
                 source.OtherControllers[0] = runtime = overridden; SetControllers();
             }
             var raw = ExpressionDependencies.Inspect(runtime, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, true);
             var reached = ExpressionDependencies.Inspect(runtime, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true,
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, true,
                 new Dictionary<string, float> { ["NeverEnterCurve"] = 0 }, typedConditions: true);
             Assert.That(raw.SelectMany(layer => layer.CurveWrites), Does.Contain(Axis));
             Assert.That(reached.SelectMany(layer => layer.CurveWrites), Does.Not.Contain(Axis));
@@ -386,7 +386,7 @@ namespace VRVlog.LilToonExporter.Tests
             else if (kind == "nonfinite Set")
             {
                 SetDriverValue(float.NaN);
-                Assert.That(VrChatParameterDriver.Read(driver, reset.name).Operations.Single().Error, Is.Not.Null);
+                Assert.That(VrChatParameterDriver.Read(driver, reset.name, VrChatParameterDriver.EveryName).Operations.Single().Error, Is.Not.Null);
             }
             else if (kind == "conflicting type") SetParameter(additional, AnimatorControllerParameterType.Bool, 0);
             else if (kind == "conflicting default") SetParameter(additional, AnimatorControllerParameterType.Float, .5f);
@@ -489,7 +489,7 @@ namespace VRVlog.LilToonExporter.Tests
             var constants = AdditionalParameterConstants.Prove(fx, source, Context());
             Assert.That(constants[Axis], Is.EqualTo(initial));
             var types = new Dictionary<string, AnimatorControllerParameterType> { [Axis] = type };
-            var actual = (double)initial; var program = VrChatParameterDriver.Read(driver, reset.name);
+            var actual = (double)initial; var program = VrChatParameterDriver.Read(driver, reset.name, VrChatParameterDriver.EveryName);
             VrChatParameterDriver.ValidateTargets(program, types, new HashSet<string> { Axis });
             VrChatParameterDriver.Execute(program, types, source.ExpressionParameters, new HashSet<string> { Axis }, true,
                 _ => actual, (_, value) => actual = value);
@@ -521,9 +521,9 @@ namespace VRVlog.LilToonExporter.Tests
         {
             SoleDormantReset();
             var raw = ExpressionDependencies.Inspect(additional, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, true);
             var reachable = ExpressionDependencies.Inspect(additional, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true,
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, true,
                 new Dictionary<string, float> { ["ResetGate"] = 0 }, typedConditions: true);
             Assert.That(raw.SelectMany(layer => layer.Writes).Contains(Axis), Is.True);
             Assert.That(reachable.SelectMany(layer => layer.Writes).Contains(Axis), Is.False,

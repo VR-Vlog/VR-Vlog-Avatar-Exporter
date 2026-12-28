@@ -57,7 +57,7 @@ namespace VRVlog.LilToonExporter.Tests
             metadata.Defaults["Face"] = 0;
             var context = FixedExpressionContext.Create(controller, metadata.Defaults, metadata);
             var layers = ExpressionDependencies.Inspect(controller, null,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), VrChatParameterDriver.EveryName, true);
             Dictionary<string, float> fixedValues = null;
             Assert.DoesNotThrow(() => fixedValues = ExpressionDependencies.FixedNeutralValues(controller, metadata, layers, null, context));
             Assert.That(fixedValues["TrackingType"], Is.EqualTo(6));

@@ -569,10 +569,11 @@ namespace VRVlog.LilToonExporter
                         }
                     }
                 }
+                // Object switching counts every driver, as in 3.0.0-alpha.1.
                 void Machine(AnimatorStateMachine machine)
                 {
                     if (machine == null || !seen.Add(machine)) return;
-                    drives |= ExpressionDependencies.HasEffectfulBehaviours(machine.behaviours);
+                    drives |= ExpressionDependencies.HasEffectfulBehaviours(machine.behaviours, VrChatParameterDriver.EveryName);
                     Conditions(machine.anyStateTransitions);
                     Conditions(machine.entryTransitions);
                     foreach (var child in machine.states)
@@ -580,7 +581,7 @@ namespace VRVlog.LilToonExporter
                         var state = child.state;
                         if (state == null) continue;
                         writeDefaults.Add(state.writeDefaultValues);
-                        drives |= ExpressionDependencies.HasEffectfulBehaviours(state.behaviours);
+                        drives |= ExpressionDependencies.HasEffectfulBehaviours(state.behaviours, VrChatParameterDriver.EveryName);
                         Conditions(state.transitions);
                         if (state.speedParameterActive) reads.Add(state.speedParameter);
                         if (state.cycleOffsetParameterActive) reads.Add(state.cycleOffsetParameter);

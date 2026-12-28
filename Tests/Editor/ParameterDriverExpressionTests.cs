@@ -247,7 +247,7 @@ namespace VRVlog.LilToonExporter.Tests
             AssetDatabase.AddObjectToAsset(clip, controller);
             var state = FxGraph.State(machine, "Decoration", clip); machine.defaultState = state;
             PlayableControl(state, "Action");
-            var excluded = VrChatExpressionSampler.FindExcludedLayers(controller, controller, path => path == "Decoration");
+            var excluded = VrChatExpressionSampler.FindExcludedLayers(controller, controller, path => path == "Decoration", VrChatParameterDriver.EveryName);
             Assert.That(excluded, Does.Contain(controller.layers.Length - 1));
         }
 

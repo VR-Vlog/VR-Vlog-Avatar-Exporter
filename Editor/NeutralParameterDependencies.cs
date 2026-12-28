@@ -17,7 +17,7 @@ namespace VRVlog.LilToonExporter
         // layer could otherwise change a channel that appears fully overridden.
         // Execution dependencies stay intact; only scalar capture is independent.
         internal static int IndependentTopOverride(RuntimeAnimatorController runtime,
-            ISet<EditorCurveBinding> capturedMorphs, Func<string, bool> excludedPath, FxAnalysis analysis = null)
+            ISet<EditorCurveBinding> capturedMorphs, Func<string, bool> excludedPath, HashSet<string> readable, FxAnalysis analysis = null)
         {
             if (capturedMorphs == null || capturedMorphs.Count == 0) return -1;
             var layers = ExpressionDependencies.Controller(runtime).layers;
@@ -25,7 +25,7 @@ namespace VRVlog.LilToonExporter
             var index = layers.Length - 1;
             var layer = layers[index];
             if (layer.blendingMode != AnimatorLayerBlendingMode.Override || layer.defaultWeight != 1 || layer.avatarMask != null ||
-                !ExpressionDependencies.StationaryLayers(runtime, excludedPath, analysis: analysis).TryGetValue(index, out var clip) ||
+                !ExpressionDependencies.StationaryLayers(runtime, readable, excludedPath, analysis: analysis).TryGetValue(index, out var clip) ||
                 AnimationUtility.GetAnimationEvents(clip).Length != 0) return -1;
             foreach (var binding in capturedMorphs)
             {
@@ -39,13 +39,13 @@ namespace VRVlog.LilToonExporter
         }
 
         internal static HashSet<string> Required(RuntimeAnimatorController runtime, ExpressionDependencies dependencies,
-            Func<string, bool> excludedPath, FxAnalysis analysis = null)
+            Func<string, bool> excludedPath, HashSet<string> readable, FxAnalysis analysis = null)
         {
             var controller = ExpressionDependencies.Controller(runtime);
             var replacements = ExpressionDependencies.Overrides(runtime);
             var unknown = new List<string>();
             var drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
-            var info = ExpressionDependencies.Inspect(runtime, excludedPath, drivers, unknown, true, dependencies.NeutralFixedValues, analysis: analysis);
+            var info = ExpressionDependencies.Inspect(runtime, excludedPath, drivers, unknown, readable, true, dependencies.NeutralFixedValues, analysis: analysis);
             // Dependency analysis normally rejects these first. An incomplete
             // graph must never turn into permission to ignore its parameters.
             if (unknown.Count != 0) return null;
@@ -68,7 +68,7 @@ namespace VRVlog.LilToonExporter
                 // WD configuration. Its timeline and parameter feedback cannot
                 // change an explicit or implicit captured value. Other graphs
                 // keep every transition, motion and callback dependency.
-                if (!IsIndependentSupport(controller.layers[index], replacements, dependencies.Drivers, internalFloats, dependencies.Morphs))
+                if (!IsIndependentSupport(controller.layers[index], replacements, dependencies.Drivers, internalFloats, dependencies.Morphs, readable))
                     required.UnionWith(info[index].Reads);
             }
             bool changed;
@@ -84,10 +84,10 @@ namespace VRVlog.LilToonExporter
 
         private static bool IsIndependentSupport(AnimatorControllerLayer layer, IDictionary<AnimationClip, AnimationClip> replacements,
             IDictionary<StateMachineBehaviour, VrChatParameterDriver.Program> drivers, ISet<string> internalFloats,
-            ISet<EditorCurveBinding> capturedMorphs)
+            ISet<EditorCurveBinding> capturedMorphs, ISet<string> readable)
         {
             var machine = layer.stateMachine;
-            if (layer.syncedLayerIndex >= 0 || layer.iKPass || machine == null || ExpressionDependencies.HasEffectfulBehaviours(machine.behaviours) ||
+            if (layer.syncedLayerIndex >= 0 || layer.iKPass || machine == null || ExpressionDependencies.HasEffectfulBehaviours(machine.behaviours, readable) ||
                 machine.stateMachines.Length != 0 || machine.anyStateTransitions.Length != 0 || machine.entryTransitions.Length != 0 ||
                 machine.states.Length == 0) return false;
             var states = new HashSet<AnimatorState>(machine.states.Select(child => child.state));
