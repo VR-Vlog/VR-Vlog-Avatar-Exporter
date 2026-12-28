@@ -1574,8 +1574,9 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(unknown, Is.Empty);
             var fixedValues = ExpressionDependencies.FixedNeutralValues(controller, source, raw, null, analysis: analysis);
             var message = ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + "Gone";
-            Inspect(fixedValues);
-            Assert.That(unknown, Is.EqualTo(reachable ? new[] { message } : Array.Empty<string>()));
+            Assert.That(ExpressionDependencies.DanglingReads(raw), Is.Empty);
+            Assert.That(ExpressionDependencies.DanglingReads(Inspect(fixedValues)), Is.EqualTo(reachable ? new[] { message } : Array.Empty<string>()));
+            Assert.That(unknown, Is.Empty);
             var automatic = NeutralShapeSampler.AutomaticChannels(avatar);
             var plan = NeutralShapePlan.CreateProjection(avatar, Array.Empty<EditorCurveBinding>(), Array.Empty<AnimationClip>());
             Assert.DoesNotThrow(() => HeldAutomaticExpressionLayers.Find(controller, source, automatic, 0, automatic, analysis));

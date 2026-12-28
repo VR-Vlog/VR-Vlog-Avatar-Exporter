@@ -264,6 +264,7 @@ BEHAVIOR_CASES = {
         'ImplicitDefaultClosureRetainsPreparedComponentAndPreservesProvenIndependentTop': 1,
         'KnownAdditionalMorphKeepsCoupledPreparedRestAndSamplesIndependentNeutral': 3,
         'AdditionalMorphCannotBeSilentlyDroppedFromFixedExpressionEndpoints': 1,
+        'ADanglingReadOnAnotherPlayableRefusesOnlyTheRestingFace': 1,
         'LaterOverlapDiscardsEarlierSamplesForTheCompleteParameterDependencyComponent': 1,
         'AppearanceOwnedAdditionalMorphStillReportsThePreparedRestCapability': 1,
         'AdditionalMorphCannotHideContradictoryEvaluatedFxLayerCommands': 1,

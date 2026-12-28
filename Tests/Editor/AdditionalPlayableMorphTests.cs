@@ -118,6 +118,28 @@ namespace VRVlog.LilToonExporter.Tests
             Unchanged(before);
         }
 
+        // A name no controller declares, written and read by another playable:
+        // its effects are known, so a selected expression does not refuse it.
+        // Only the resting face, which is evaluated, does.
+        [Test]
+        public void ADanglingReadOnAnotherPlayableRefusesOnlyTheRestingFace()
+        {
+            fx.AddParameter("Menu", AnimatorControllerParameterType.Int);
+            var selected = State(fx.layers[0].stateMachine, FxGraph.Clip(fx, "Selected mouth", ("Mouth", 100), ("Companion", 80)));
+            FxGraph.Transition(rest, selected, "Menu", AnimatorConditionMode.Equals, 1);
+            var still = locomotion.layers[0].stateMachine.defaultState; still.motion = null;
+            ParameterDriverExpressionTests.Driver(still, ParameterDriverExpressionTests.Op("Set", "Gone", 1));
+            FxGraph.Transition(still, State(locomotion.layers[0].stateMachine, null), "Gone", AnimatorConditionMode.Greater, 0);
+            var source = VrChatExpressionMenu.Read(avatar, new VrChatMenuImportPolicy { SkipAll = true });
+            var context = FixedExpressionContext.Create(fx, source.Defaults, source);
+            var mouth = new HashSet<EditorCurveBinding> { FxGraph.Binding("Mouth") };
+            Assert.DoesNotThrow(() => ExpressionDependencies.ValidateAdditionalProbeBehaviours(fx, source, context, mouth));
+            Assert.That(ExpressionDependencies.Analyze(fx, new[] { "Menu" }, null, source,
+                selection: new Dictionary<string, float> { ["Menu"] = 1 }, fixedContext: context).Layers, Does.Contain(0));
+            Assert.That(Assert.Throws<InvalidOperationException>(() => ExpressionDependencies.AnalyzeNeutral(fx, mouth, null, source,
+                fixedContext: context)).Message, Does.Contain(ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + "Gone"));
+        }
+
         [Test]
         public void LaterOverlapDiscardsEarlierSamplesForTheCompleteParameterDependencyComponent()
         {

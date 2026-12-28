@@ -48,7 +48,7 @@ namespace VRVlog.LilToonExporter
             var info = ExpressionDependencies.Inspect(runtime, excludedPath, drivers, unknown, readable, true, dependencies.NeutralFixedValues, analysis: analysis);
             // Dependency analysis normally rejects these first. An incomplete
             // graph must never turn into permission to ignore its parameters.
-            if (unknown.Count != 0) return null;
+            if (unknown.Count != 0 || ExpressionDependencies.DanglingReads(info).Length != 0) return null;
             // No parameter timeline can change these explicit final scalar
             // values. Structural curve validation and all native support still
             // run; the sampler also checks the evaluated override weight.

@@ -75,6 +75,11 @@ namespace VRVlog.LilToonExporter
             internal readonly List<VrChatParameterDriver.Program> DriverPrograms = new List<VrChatParameterDriver.Program>();
             internal readonly Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program> FxCommands = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
             internal readonly Dictionary<StateMachineBehaviour, SdkLayerWeightControl> WeightControls = new Dictionary<StateMachineBehaviour, SdkLayerWeightControl>();
+            // Names this layer reads that no controller declares, while a reached
+            // driver of the same controller writes them. Only a walk with fixed
+            // inputs records them. The effects of the walk are still known, so
+            // only the callers that evaluate the resting face refuse them.
+            internal readonly HashSet<string> DanglingReads = new HashSet<string>(StringComparer.Ordinal);
             internal bool WriteDefaults, HasBindings, EmptyMotion, FxControl, Timed, NonMorphBindings;
 
             internal Layer Copy()
@@ -84,7 +89,7 @@ namespace VRVlog.LilToonExporter
                     WriteDefaults = WriteDefaults, HasBindings = HasBindings, EmptyMotion = EmptyMotion,
                     FxControl = FxControl, Timed = Timed, NonMorphBindings = NonMorphBindings
                 };
-                copy.Reads.UnionWith(Reads); copy.ControlReads.UnionWith(ControlReads); copy.CopyInputs.UnionWith(CopyInputs);
+                copy.Reads.UnionWith(Reads); copy.ControlReads.UnionWith(ControlReads); copy.DanglingReads.UnionWith(DanglingReads); copy.CopyInputs.UnionWith(CopyInputs);
                 copy.Writes.UnionWith(Writes); copy.DriverWrites.UnionWith(DriverWrites); copy.CurveWrites.UnionWith(CurveWrites);
                 copy.Morphs.UnionWith(Morphs); copy.DynamicMorphs.UnionWith(DynamicMorphs); copy.Clips.UnionWith(Clips);
                 copy.DriverPrograms.AddRange(DriverPrograms);
@@ -117,6 +122,9 @@ namespace VRVlog.LilToonExporter
         internal readonly HashSet<EditorCurveBinding> NeutralCoupledMorphs = new HashSet<EditorCurveBinding>();
         internal readonly Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program> Drivers = new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>();
         internal readonly Dictionary<string, float> NeutralFixedValues = new Dictionary<string, float>(StringComparer.Ordinal);
+
+        internal static string[] DanglingReads(IEnumerable<Layer> layers) => layers.SelectMany(layer => layer.DanglingReads).Distinct()
+            .Select(name => ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + name).ToArray();
 
         internal static AnimatorController Controller(RuntimeAnimatorController runtime)
         {
@@ -657,9 +665,10 @@ namespace VRVlog.LilToonExporter
                 // Validate every controller's unbounded effects before a known
                 // morph writer can retain prepared rest. A later callback or
                 // parameter writer must not be hidden by an earlier refusal.
-                if (writes.Length > 0 || other.Unknown.Count > 0)
+                var dangling = neutralMorphs == null ? Array.Empty<string>() : DanglingReads(other.Layers);
+                if (writes.Length > 0 || other.Unknown.Count > 0 || dangling.Length > 0)
                     throw new InvalidOperationException("FX以外のPlayable Layerからの変更を再現できません: " + other.Runtime.name + " / " +
-                        string.Join(", ", writes.Concat(other.Unknown)));
+                        string.Join(", ", writes.Concat(other.Unknown).Concat(dangling)));
             }
             var otherMorphs = neutralMorphs == null && fixedContext == null ? Array.Empty<string>() : otherControllers
                 .Select(other => (other.Runtime, Bindings: other.Layers.SelectMany(layer => layer.Morphs).Where(result.Morphs.Contains).Distinct().ToArray()))
@@ -1469,9 +1478,8 @@ namespace VRVlog.LilToonExporter
             // Only a reachable write and read in the same fixed-input walk
             // indicate a dangling reference. Raw walks include dormant menus.
             if (ignored != null)
-                foreach (var name in result.SelectMany(layer => layer.ControlReads))
-                    if (ignored.Remove(name))
-                        unknown.Add(ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + name);
+                foreach (var layer in result)
+                    layer.DanglingReads.UnionWith(layer.ControlReads.Where(ignored.Contains));
             return result;
         }
 

@@ -91,6 +91,7 @@ namespace VRVlog.LilToonExporter
                 var unknown = new List<string>();
                 var reachable = ExpressionDependencies.Inspect(metadata.Controller, excludedPath,
                     new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true, fixedValues);
+                unknown.AddRange(ExpressionDependencies.DanglingReads(reachable));
                 if (unknown.Count != 0) throw new InvalidOperationException(string.Join(", ", unknown));
                 var needed = new HashSet<string>(reachable.SelectMany(layer => layer.Reads), StringComparer.Ordinal);
                 var types = ExpressionDependencies.UniqueParameters(metadata.Controller)
