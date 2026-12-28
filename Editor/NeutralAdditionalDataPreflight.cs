@@ -20,11 +20,12 @@ namespace VRVlog.LilToonExporter
             var others = ExpressionDependencies.InspectNeutralOtherControllers(runtime, source, fixedContext);
             if (others.Count == 0) return;
 
+            var readable = source.ReadableNames(runtime);
             var raw = ExpressionDependencies.Inspect(runtime, excludedPath,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), readable, true);
             var fixedValues = ExpressionDependencies.FixedNeutralValues(runtime, source, raw, excludedPath, fixedContext);
             var fx = ExpressionDependencies.Inspect(runtime, excludedPath,
-                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), true, fixedValues);
+                new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), new List<string>(), readable, true, fixedValues);
             // Either playable can write a parameter read only by the other.
             // Include every reachable reader when checking both sets of drivers.
             var needed = new HashSet<string>(fx.SelectMany(layer => layer.Reads)

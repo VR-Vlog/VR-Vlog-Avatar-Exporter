@@ -126,7 +126,7 @@ namespace VRVlog.LilToonExporter.Tests
             var relay = Helper("Body input"); relay.timeParameterActive = true; relay.timeParameter = "First helper";
             BodyBlendTree("Body input");
             var metadata = new VrChatExpressionMenu.Source { Controller = controller };
-            var required = NeutralParameterDependencies.Required(controller, Dependencies(metadata), null);
+            var required = NeutralParameterDependencies.Required(controller, Dependencies(metadata), null, VrChatParameterDriver.EveryName);
             Assert.That(required, Does.Contain("First helper"));
             Assert.That(required, Does.Contain("Body input"));
             Assert.Throws<NeutralShapeSamplingException>(() => Sample());
