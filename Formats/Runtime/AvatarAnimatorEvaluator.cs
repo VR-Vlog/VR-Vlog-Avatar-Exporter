@@ -371,7 +371,7 @@ namespace VRVlog.AvatarAnimator
         }
 
         readonly AvatarAnimatorData data;
-        readonly Func<double> random;
+        readonly Func<int, double> random;
         readonly int[] types;
         readonly double[] parameters;
         readonly double[] rest, values;
@@ -451,6 +451,12 @@ namespace VRVlog.AvatarAnimator
         readonly bool[] still;
 
         public AvatarAnimatorEvaluator(AvatarAnimatorData data, Func<double> random)
+            : this(data, random == null ? (Func<int, double>)null : _ => random())
+        {
+        }
+
+        // random gives a number from 0 up to 1 for the parameter it is drawn for.
+        public AvatarAnimatorEvaluator(AvatarAnimatorData data, Func<int, double> random)
         {
             this.data = data ?? throw new ArgumentNullException(nameof(data));
             this.random = random ?? throw new ArgumentNullException(nameof(random));
@@ -752,6 +758,11 @@ namespace VRVlog.AvatarAnimator
         }
 
         public AvatarAnimatorData Data => data;
+        // Told each random operation's parameter and the value it drew (as the
+        // parameter takes it); returns the value to write. A host that keeps the
+        // results of a performance plays the same ones back, however many times
+        // or at whatever frame rate the states draw. Null writes the drawn value.
+        public Func<int, double, double> RandomResult { get; set; }
         // False when the last Advance skipped the layers because the evaluator
         // was settled (see Advance): Values and Written are those of the
         // Advance before, so the host need not write them again. True after
@@ -1554,7 +1565,7 @@ namespace VRVlog.AvatarAnimator
                     break;
                 case "random":
                     if (type == BoolType || type == TriggerType)
-                        value = random() < operation.Chance ? 1 : 0;
+                        value = random(parameter) < operation.Chance ? 1 : 0;
                     else if (type == IntType)
                     {
                         var low = (int)operation.ValueMin;
@@ -1564,13 +1575,14 @@ namespace VRVlog.AvatarAnimator
                         else if (operation.PreventRepeats && high > low && held >= low && held <= high)
                         {
                             // One of the range's other values, the held one left out.
-                            var drawn = low + Math.Min(high - low - 1, (int)Math.Floor(random() * (high - low)));
+                            var drawn = low + Math.Min(high - low - 1, (int)Math.Floor(random(parameter) * (high - low)));
                             value = drawn >= held ? drawn + 1 : drawn;
                         }
-                        else value = low + Math.Min(high - low, (int)Math.Floor(random() * (high - low + 1.0)));
+                        else value = low + Math.Min(high - low, (int)Math.Floor(random(parameter) * (high - low + 1.0)));
                     }
                     else
-                        value = operation.ValueMin + random() * (operation.ValueMax - operation.ValueMin);
+                        value = operation.ValueMin + random(parameter) * (operation.ValueMax - operation.ValueMin);
+                    if (RandomResult != null) value = RandomResult(parameter, Convert(type, value));
                     break;
                 default: // copy
                     value = parameters[operation.Source.Value];

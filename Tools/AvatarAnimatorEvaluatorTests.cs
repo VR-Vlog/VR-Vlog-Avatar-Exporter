@@ -1122,6 +1122,67 @@ public static class AvatarAnimatorEvaluatorTests
             }
         }
         RepeatsPrevented(draws, "");
+        RandomResults();
+    }
+
+    // RandomResult is told the parameter and the value each random operation
+    // drew, as the parameter takes it, and what it returns is written; the
+    // random source knows the parameter it draws for.
+    static void RandomResults()
+    {
+        var b = new Builder();
+        var go = b.Parameter("Go", "bool");
+        var pick = b.Parameter("Pick", "int");
+        var hat = b.Parameter("Hat", "bool");
+        var tone = b.Parameter("Tone", "float");
+        var layer = b.Layer("Random");
+        var idle = Builder.State(layer, "Idle", -1);
+        var roll = Builder.State(layer, "Roll", -1);
+        layer.States[idle].Transitions.Add(To(roll).When(go, "if"));
+        layer.States[roll].Transitions.Add(To(idle).When(go, "ifNot"));
+        var driver = new AvatarAnimatorData.Behaviour { Type = "parameterDriver" };
+        driver.Operations.Add(new AvatarAnimatorData.Operation { Type = "random", Parameter = pick, ValueMin = 0, ValueMax = 9, PreventRepeats = true });
+        driver.Operations.Add(new AvatarAnimatorData.Operation { Type = "random", Parameter = hat, Chance = .5 });
+        driver.Operations.Add(new AvatarAnimatorData.Operation { Type = "random", Parameter = tone, ValueMin = 0, ValueMax = 2 });
+        layer.States[roll].Behaviours.Add(driver);
+        var data = AvatarAnimatorData.Read(AvatarAnimatorData.Write(b.Data));
+
+        List<double> Play(int seed, int frames, Func<int, double, double> result)
+        {
+            var random = new Random(seed);
+            var e = new AvatarAnimatorEvaluator(data, _ => random.NextDouble()) { RandomResult = result };
+            var held = new List<double>();
+            for (var i = 0; i < 16; i++)
+            {
+                e.Set(go, i % 2 == 0 ? 1 : 0);
+                // The states are entered as often as the frames let them.
+                for (var f = 0; f < frames; f++) e.Advance(Frame);
+                foreach (var p in new[] { pick, hat, tone }) held.Add(e.Get(p));
+            }
+            return held;
+        }
+
+        bool Same(List<double> x, List<double> y)
+        {
+            for (var i = 0; i < x.Count; i++) if (x[i] != y[i]) return false;
+            return x.Count == y.Count;
+        }
+
+        var drawn = new Dictionary<int, List<double>> { [pick] = new List<double>(), [hat] = new List<double>(), [tone] = new List<double>() };
+        var recorded = Play(1, 2, (parameter, value) => { drawn[parameter].Add(value); return value; });
+        Check(Same(recorded, Play(1, 2, null)), "a result returned as drawn changes nothing");
+        Check(!Same(recorded, Play(2, 3, null)), "another random source draws others");
+        Check(drawn[pick].Count == 8 && drawn[hat].Count == 8 && drawn[tone].Count == 8, "each random operation is told once per entry");
+        Check(drawn[pick].TrueForAll(v => v == Math.Floor(v)) && drawn[hat].TrueForAll(v => v == 0 || v == 1), "a result is told as its parameter takes it");
+        var next = new Dictionary<int, int> { [pick] = 0, [hat] = 0, [tone] = 0 };
+        Check(Same(recorded, Play(2, 3, (parameter, value) => drawn[parameter][next[parameter]++])), "the kept results play again from another random source");
+
+        var asked = new List<int>();
+        var plain = new AvatarAnimatorEvaluator(data, p => { asked.Add(p); return 0; });
+        plain.Set(go, 1);
+        plain.Advance(Frame);
+        plain.Advance(Frame);
+        Check(asked.Count == 3 && asked[0] == pick && asked[1] == hat && asked[2] == tone, "the random source is asked by parameter");
     }
 
     // A skipped first layer of the FX stays its base layer, as Unity still
