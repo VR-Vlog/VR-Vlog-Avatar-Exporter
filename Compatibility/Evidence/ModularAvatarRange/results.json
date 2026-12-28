@@ -160,6 +160,22 @@
       "uniVrm": null,
       "lilToon": "2.3.4",
       "aao": null
+    },
+    "U1": {
+      "modularAvatar": "1.20.1",
+      "ndmf": "1.15.4",
+      "vrchatSdk": "3.10.7",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": "1.8.15"
+    },
+    "U2": {
+      "modularAvatar": "1.20.2",
+      "ndmf": "1.15.4",
+      "vrchatSdk": "3.10.7",
+      "uniVrm": null,
+      "lilToon": "2.3.4",
+      "aao": "1.8.15"
     }
   },
   "runs": [
@@ -832,6 +848,22 @@
       "commit": "8204723b",
       "pc": "PC 7",
       "counts": {"total": 5313, "passed": 5130, "failed": 0, "skipped": 183},
+      "failedCases": {}
+    },
+    {
+      "set": "U1",
+      "run": "all",
+      "commit": "6abc14ab",
+      "pc": "PC 8",
+      "counts": {"total": 5434, "passed": 5271, "failed": 0, "skipped": 163},
+      "failedCases": {}
+    },
+    {
+      "set": "U2",
+      "run": "all",
+      "commit": "6abc14ab",
+      "pc": "PC 8",
+      "counts": {"total": 5434, "passed": 5271, "failed": 0, "skipped": 163},
       "failedCases": {}
     }
   ]
