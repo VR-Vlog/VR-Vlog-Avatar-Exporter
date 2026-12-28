@@ -145,11 +145,17 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That((cache.Misses, cache.Hits), Is.EqualTo((1, 1)), "an equal set shares the walk");
             Walk(VrChatParameterDriver.EveryName);
             Assert.That(cache.Misses, Is.EqualTo(2), "every name read is another walk");
+            var before = new HashSet<string>(names, StringComparer.Ordinal);
             names.Add("Added later");
+            Assert.That(Walk(before), Is.EqualTo(first));
+            Assert.That((cache.Misses, cache.Hits), Is.EqualTo((2, 2)), "the kept key is a copy, so the earlier content still finds its walk");
             Walk(names);
-            Assert.That(cache.Misses, Is.EqualTo(3), "the kept key is a copy, so the changed set is a new one");
+            Assert.That(cache.Misses, Is.EqualTo(3), "the changed set is a new one");
             Walk(names);
-            Assert.That(cache.Hits, Is.EqualTo(2));
+            Assert.That(cache.Hits, Is.EqualTo(3));
+            before.Remove("Target");
+            Assert.That(Walk(before), Is.Not.EqualTo(first), "the walk without a read name drops the operation that writes it");
+            Assert.That(cache.Misses, Is.EqualTo(4));
         }
 
         private string Run(IDictionary<string, ISet<float>> domains, Dictionary<string, float> neutral = null, bool typed = false,

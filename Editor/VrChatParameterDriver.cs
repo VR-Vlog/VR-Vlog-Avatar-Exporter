@@ -64,8 +64,9 @@ namespace VRVlog.LilToonExporter
                     if (parameter != null) yield return parameter.name;
         }
 
-        // Passed as the read names by a caller that does not know the avatar's
-        // declarations: every name counts as read and no operation is ignored.
+        // Passed as the read names by a caller that does not filter by the
+        // avatar's declarations: every name counts as read and no operation is
+        // ignored.
         internal const HashSet<string> EveryName = null;
 
         internal static bool Unread(string destination, ISet<string> readable) =>
