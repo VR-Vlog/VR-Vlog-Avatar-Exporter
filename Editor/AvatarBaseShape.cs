@@ -262,6 +262,27 @@ namespace VRVlog.LilToonExporter
 
         private static bool Nonzero(Vector3 value) => value.x != 0f || value.y != 0f || value.z != 0f;
 
+        // The name each shape of source gets in a mesh rebuilt from it. Unity
+        // finds the shape a new frame belongs to by its name, so a rebuilt mesh
+        // cannot hold two shapes of one name, while an imported model can
+        // (separator shapes that are all named alike). A name is the identity
+        // of the first shape that has it: Unity and the exporter resolve a name
+        // to that one, so it keeps the name and animations, expressions and
+        // lookups by name reach the same shape as on source. Each later shape
+        // of the name gets _2, _3 and so on, skipping every name source has.
+        // Shapes keep their order, so their indices stay as they are.
+        internal static string[] RebuiltShapeNames(Mesh source)
+        {
+            var names = new string[source.blendShapeCount];
+            for (var shape = 0; shape < names.Length; shape++) names[shape] = source.GetBlendShapeName(shape);
+            var used = new HashSet<string>(names, StringComparer.Ordinal);
+            if (used.Count == names.Length) return names;
+            var first = new HashSet<string>(StringComparer.Ordinal);
+            for (var shape = 0; shape < names.Length; shape++)
+                if (!first.Add(names[shape])) names[shape] = DeterministicNames.Unique(names[shape], used);
+            return names;
+        }
+
         // Returns the shapes whose frames cannot be evaluated. They are copied as
         // authored; their adjusted value is neither stored in the base nor exported.
         // exclusive lists shapes VRChat shows one at a time (Lip Sync visemes).
@@ -280,6 +301,7 @@ namespace VRVlog.LilToonExporter
             var normals = source.normals;
             var tangents = source.tangents;
             var kept = new List<int>();
+            var names = RebuiltShapeNames(source);
             // A shape kept as authored has no rest in the base to subtract.
             var exclusiveRests = new List<KeyValuePair<int, Deltas>>();
             foreach (var shape in exclusive ?? Array.Empty<int>())
@@ -321,7 +343,7 @@ namespace VRVlog.LilToonExporter
                     {
                         var authored = new Deltas(vertices.Length);
                         source.GetBlendShapeFrameVertices(shape, i, authored.Vertices, authored.Normals, authored.Tangents);
-                        target.AddBlendShapeFrame(source.GetBlendShapeName(shape), source.GetBlendShapeFrameWeight(shape, i),
+                        target.AddBlendShapeFrame(names[shape], source.GetBlendShapeFrameWeight(shape, i),
                             authored.Vertices, authored.Normals, authored.Tangents);
                     }
                     continue;
@@ -362,7 +384,7 @@ namespace VRVlog.LilToonExporter
                     }
                 // Preserve shape order/names, including zero residuals: VRM clips
                 // refer to these indices. Do not bake skinning or modify bind poses.
-                target.AddBlendShapeFrame(source.GetBlendShapeName(shape), 100f, end.Vertices, end.Normals, end.Tangents);
+                target.AddBlendShapeFrame(names[shape], 100f, end.Vertices, end.Normals, end.Tangents);
             }
             target.vertices = vertices;
             if (normals.Length > 0) target.normals = normals;
