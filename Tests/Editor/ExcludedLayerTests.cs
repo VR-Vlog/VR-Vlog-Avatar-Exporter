@@ -78,7 +78,7 @@ namespace VRVlog.LilToonExporter.Tests
             if (ongoingTransition) { transition.exitTime = 0.5f; transition.duration = 10; }
             if (petUsesMenuParameter) transition.AddCondition(AnimatorConditionMode.If, 0, "Smile");
             using var exclusions = new ExportObjectExclusions(avatar, new[] { pet });
-            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath).Contains(1), Is.True);
+            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.True);
         }
 
         [Test]
@@ -89,7 +89,7 @@ namespace VRVlog.LilToonExporter.Tests
             future.writeDefaultValues = false;
             DelayedTransition(future);
             using var exclusions = new ExportObjectExclusions(avatar, new[] { pet });
-            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath).Contains(1), Is.False);
+            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.False);
         }
 
         [Test]
@@ -110,7 +110,7 @@ namespace VRVlog.LilToonExporter.Tests
             next.writeDefaultValues = false;
             DelayedTransition(next);
             using var exclusions = new ExportObjectExclusions(avatar, new[] { pet });
-            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath).Contains(1), Is.False);
+            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.False);
         }
 
         [Test]
@@ -125,12 +125,12 @@ namespace VRVlog.LilToonExporter.Tests
             var overrides = new AnimatorOverrideController(controller);
             try
             {
-                Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, overrides, exclusions.ContainsPath).Contains(1), Is.False,
+                Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, overrides, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.False,
                     "A null override still uses the original retained-face clip.");
                 overrides[faceClip] = petClip;
-                Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, overrides, exclusions.ContainsPath).Contains(1), Is.True);
+                Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, overrides, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.True);
                 overrides[petClip] = faceClip;
-                Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, overrides, exclusions.ContainsPath).Contains(1), Is.False,
+                Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, overrides, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.False,
                     "Replacing an excluded clip with a retained face must restore timed-state validation.");
             }
             finally { Object.DestroyImmediate(overrides); }
@@ -152,7 +152,7 @@ namespace VRVlog.LilToonExporter.Tests
             }
             DelayedTransition(future);
             using var exclusions = new ExportObjectExclusions(avatar, new[] { pet });
-            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath).Contains(1), Is.False);
+            Assert.That(VrChatExpressionSampler.FindExcludedLayers(controller, controller, exclusions.ContainsPath, VrChatParameterDriver.EveryName).Contains(1), Is.False);
         }
 
         [Test]
@@ -163,7 +163,7 @@ namespace VRVlog.LilToonExporter.Tests
             controller.AddLayer("Empty layer");
             // Even an overbroad path predicate must not hide global Animator
             // parameter curves, and a binding-free layer proves nothing.
-            var ignored = VrChatExpressionSampler.FindExcludedLayers(controller, controller, _ => true);
+            var ignored = VrChatExpressionSampler.FindExcludedLayers(controller, controller, _ => true, VrChatParameterDriver.EveryName);
             Assert.That(ignored.Contains(1), Is.False);
             Assert.That(ignored.Contains(2), Is.False);
         }

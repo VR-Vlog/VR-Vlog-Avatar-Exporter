@@ -252,7 +252,7 @@ namespace VRVlog.LilToonExporter
                         {
                             if (b == null || KnownControl(b)) continue;
                             if (!VrChatParameterDriver.IsDriver(b)) return false;
-                            var program = VrChatParameterDriver.Read(b, "");
+                            var program = VrChatParameterDriver.Read(b, "", VrChatParameterDriver.EveryName);
                             if (program.Error != null) return false;
                             foreach (var op in program.Operations)
                             {

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.Animations;
 using static VRVlog.LilToonExporter.NumericChecks;
@@ -20,6 +21,7 @@ namespace VRVlog.LilToonExporter
             internal float Value, SourceMin, SourceMax, DestinationMin, DestinationMax;
             internal bool ConvertRange;
             internal bool UnresolvedRandom;
+            internal int Index;
             internal string Error;
         }
 
@@ -27,6 +29,8 @@ namespace VRVlog.LilToonExporter
         {
             internal string Location, Error;
             internal bool LocalOnly;
+            internal List<string> IgnoredDestinations;
+            internal bool IgnoredOnly => IgnoredDestinations != null && Error == null && Operations.Count == 0;
             internal bool FxControl;
             internal float FxWeight;
             internal SdkLayerWeightControl LayerWeight;
@@ -41,6 +45,32 @@ namespace VRVlog.LilToonExporter
             "AvatarVersion", "ScaleModified", "ScaleFactor", "ScaleFactorInverse", "EyeHeightAsMeters",
             "EyeHeightAsPercent", "IsAnimatorEnabled", "PreviewMode"
         }, StringComparer.Ordinal);
+
+        // A value can reach any playable, including the default controllers
+        // that read built-ins. External input producers alone are not readers.
+        internal static HashSet<string> ReadableNames(IEnumerable<string> expressions, IEnumerable<RuntimeAnimatorController> controllers)
+        {
+            var names = new HashSet<string>(BuiltIn, StringComparer.Ordinal);
+            foreach (var name in expressions)
+                if (!string.IsNullOrEmpty(name)) names.Add(name);
+            foreach (var runtime in controllers) names.UnionWith(ControllerNames(runtime));
+            return names;
+        }
+
+        internal static IEnumerable<string> ControllerNames(RuntimeAnimatorController runtime)
+        {
+            if ((runtime is AnimatorOverrideController overridden ? overridden.runtimeAnimatorController : runtime) is AnimatorController controller)
+                foreach (var parameter in controller.parameters)
+                    if (parameter != null) yield return parameter.name;
+        }
+
+        // Passed as the read names by a caller that does not filter by the
+        // avatar's declarations: every name counts as read and no operation is
+        // ignored.
+        internal const HashSet<string> EveryName = null;
+
+        internal static bool Unread(string destination, ISet<string> readable) =>
+            !string.IsNullOrEmpty(destination) && readable != null && !readable.Contains(destination);
 
         internal static bool IsDriver(StateMachineBehaviour value) => VrChatSdkTypes.Is(value, VrChatSdkTypes.ParameterDriver);
 
@@ -95,22 +125,29 @@ namespace VRVlog.LilToonExporter
             }
         }
 
-        internal static Program Read(StateMachineBehaviour behaviour, string location)
+        internal static Program Read(StateMachineBehaviour behaviour, string location, ISet<string> readable)
         {
             var result = new Program { Location = location };
             try
             {
                 result.LocalOnly = Required(behaviour, "localOnly") is bool local ? local : throw new InvalidOperationException("localOnlyが不正です。");
                 if (!(Required(behaviour, "parameters") is IEnumerable items)) throw new InvalidOperationException("parametersが不正です。");
+                var index = 0;
                 foreach (var item in items)
                 {
-                    var op = new Operation();
-                    result.Operations.Add(op);
+                    var op = new Operation { Index = ++index };
                     try
                     {
                         op.Destination = Required(item, "name") as string;
-                        op.Kind = Required(item, "type").ToString();
+                        // Empty is invalid as before; a whitespace-only name is a name (Unread judges it by the declarations).
                         if (string.IsNullOrEmpty(op.Destination)) throw new InvalidOperationException("書き込み先がありません。");
+                        // A discarded Copy does not read its source, even if it is missing.
+                        if (Unread(op.Destination, readable))
+                        {
+                            (result.IgnoredDestinations ??= new List<string>()).Add(op.Destination);
+                            continue;
+                        }
+                        op.Kind = Required(item, "type").ToString();
                         switch (op.Kind)
                         {
                             case "Set": case "Add": op.Value = Number(item, "value"); break;
@@ -140,6 +177,7 @@ namespace VRVlog.LilToonExporter
                     }
                     catch (Exception error) when (error is InvalidOperationException || error is FormatException || error is InvalidCastException || error is OverflowException)
                     { op.Error = error.Message; }
+                    result.Operations.Add(op);
                     if (string.IsNullOrEmpty(op.Destination)) result.Error = "Driverの書き込み先を特定できません。";
                 }
             }
@@ -166,7 +204,7 @@ namespace VRVlog.LilToonExporter
             {
                 var operation = program.Operations[index];
                 if (needed.Contains(operation.Destination))
-                    yield return (operation, program.Location + " / Parameter Driver " + (index + 1) + " (" + operation.Kind + " → " + operation.Destination + ")");
+                    yield return (operation, program.Location + " / Parameter Driver " + (operation.Index == 0 ? index + 1 : operation.Index) + " (" + operation.Kind + " → " + operation.Destination + ")");
             }
         }
 
