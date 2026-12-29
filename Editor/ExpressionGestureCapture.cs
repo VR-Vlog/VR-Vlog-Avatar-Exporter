@@ -371,7 +371,7 @@ namespace VRVlog.LilToonExporter
                     try
                     {
                         program = (object)SdkLayerWeightControl.Read(behaviour, location, layers.Length) ??
-                            (VrChatParameterDriver.IsDriver(behaviour) ? VrChatParameterDriver.Read(behaviour, location) : null);
+                            (VrChatParameterDriver.IsDriver(behaviour) ? VrChatParameterDriver.Read(behaviour, location, VrChatParameterDriver.EveryName) : null);
                     }
                     catch (InvalidOperationException error) { program = error; }
                     programs[behaviour] = program;

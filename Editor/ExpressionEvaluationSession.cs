@@ -81,6 +81,7 @@ namespace VRVlog.LilToonExporter
                         VrChatParameterDriver.IsTemporaryPoseSpace(behaviour) || VrChatParameterDriver.IsLocomotionControl(behaviour)) continue;
                     if (!dependencies.Drivers.TryGetValue(behaviour, out var program))
                         throw new InvalidOperationException("評価用Controllerに未解決のState Behaviourがあります。");
+                    if (program.IgnoredOnly) continue;
                     var adapter = (ExpressionDriverBehaviour)Own(ScriptableObject.CreateInstance<ExpressionDriverBehaviour>());
                     adapter.Session = id; adapter.Program = programs.Count;
                     programs.Add(program); result.Add(adapter);

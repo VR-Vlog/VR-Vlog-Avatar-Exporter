@@ -251,6 +251,17 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         [Test]
+        public void UnreadOperationsDoNotHideARealRandomRestOrReadACopySource()
+        {
+            UnownedRandomFixture();
+            ParameterDriverExpressionTests.Driver(condition, ParameterDriverExpressionTests.Op("Random", "Old lottery"),
+                ParameterDriverExpressionTests.Op("Copy", "Old target", source: "Missing"));
+            ParameterDriverExpressionTests.Driver(selected, ParameterDriverExpressionTests.Op("Copy", "Old target", source: "Lottery"));
+            Assert.That(UnownedRest(out var preserved), Is.EquivalentTo(new[] { 2 }));
+            Assert.That(preserved, Is.EquivalentTo(new[] { FxGraph.Binding("Blink"), FxGraph.Binding("Recovery channel") }));
+        }
+
+        [Test]
         public void HeldProbeReportsTheUnownedRandomRestOnce()
         {
             UnownedRandomFixture();
@@ -559,7 +570,7 @@ namespace VRVlog.LilToonExporter.Tests
             {
                 var dependencies = new ExpressionDependencies();
                 var unknown = new List<string>();
-                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, true);
+                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, VrChatParameterDriver.EveryName, true);
                 Assert.That(unknown, Is.Empty); dependencies.Layers.UnionWith(new[] { 0, 1, 2 });
                 dependencies.Parameters.UnionWith(new[] { "Enable", "Requested" });
                 evaluation = new ExpressionEvaluationSession(controller, dependencies, source.ExpressionParameters);
@@ -621,7 +632,7 @@ namespace VRVlog.LilToonExporter.Tests
             try
             {
                 var dependencies = new ExpressionDependencies(); var unknown = new List<string>();
-                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, true); Assert.That(unknown, Is.Empty);
+                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, VrChatParameterDriver.EveryName, true); Assert.That(unknown, Is.Empty);
                 dependencies.Layers.UnionWith(new[] { 0, 1, 2 });
                 dependencies.Parameters.UnionWith(new[] { "Enable", "Forced face", "Requested face" });
                 evaluation = new ExpressionEvaluationSession(controller, dependencies, source.ExpressionParameters);
@@ -763,7 +774,7 @@ namespace VRVlog.LilToonExporter.Tests
             try
             {
                 var dependencies = new ExpressionDependencies(); var unknown = new List<string>();
-                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, true); Assert.That(unknown, Is.Empty);
+                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, VrChatParameterDriver.EveryName, true); Assert.That(unknown, Is.Empty);
                 dependencies.Layers.UnionWith(new[] { 0, 1, 2 }); dependencies.Parameters.UnionWith(new[] { "Enable", "Forced face" });
                 evaluation = new ExpressionEvaluationSession(controller, dependencies, source.ExpressionParameters);
                 var animator = clone.GetComponent<Animator>(); animator.runtimeAnimatorController = null; animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -822,7 +833,7 @@ namespace VRVlog.LilToonExporter.Tests
             try
             {
                 var dependencies = new ExpressionDependencies(); var unknown = new List<string>();
-                var inspected = ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, true); Assert.That(unknown, Is.Empty);
+                var inspected = ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, VrChatParameterDriver.EveryName, true); Assert.That(unknown, Is.Empty);
                 dependencies.HasFxControls = inspected.Any(layer => layer.FxControl);
                 dependencies.Layers.UnionWith(new[] { 0, 1, 2, 3 }); dependencies.Parameters.UnionWith(new[] { "Enable", "Native relay", "InStation" });
                 evaluation = new ExpressionEvaluationSession(controller, dependencies, source.ExpressionParameters);
@@ -1053,7 +1064,7 @@ namespace VRVlog.LilToonExporter.Tests
             try
             {
                 var dependencies = new ExpressionDependencies(); var unknown = new List<string>();
-                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, true);
+                ExpressionDependencies.Inspect(controller, null, dependencies.Drivers, unknown, VrChatParameterDriver.EveryName, true);
                 Assert.That(unknown, Is.Empty);
                 dependencies.Layers.UnionWith(new[] { 0, 1, 2 });
                 dependencies.Parameters.UnionWith(new[] { "Enable", "Forced face" });
