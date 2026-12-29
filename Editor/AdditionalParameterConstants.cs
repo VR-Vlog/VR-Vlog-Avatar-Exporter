@@ -19,6 +19,7 @@ namespace VRVlog.LilToonExporter
         {
             var result = new Dictionary<string, float>(StringComparer.Ordinal);
             if (source == null || source.OtherControllers.Count == 0) return result;
+            var readable = source.ReadableNames(runtime);
             var runtimes = new[] { runtime }.Concat(source.OtherControllers.Where(value => value != null)).Distinct().ToArray();
             var fxParameters = new HashSet<string>(ExpressionDependencies.Controller(runtime).parameters.Where(parameter => parameter != null)
                 .Select(parameter => parameter.name), StringComparer.Ordinal);
@@ -37,7 +38,7 @@ namespace VRVlog.LilToonExporter
                     values.Add(parameter);
                 }
                 var inspected = ExpressionDependencies.Inspect(current, null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true,
                     typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis);
                 raw.AddRange(inspected);
                 if (current != runtime) rawAdditionalWrites.UnionWith(inspected.SelectMany(layer => layer.Writes));
@@ -74,7 +75,7 @@ namespace VRVlog.LilToonExporter
             var reachable = new List<ExpressionDependencies.Layer>();
             foreach (var current in runtimes)
                 reachable.AddRange(ExpressionDependencies.Inspect(current, null,
-                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, true,
+                    new Dictionary<StateMachineBehaviour, VrChatParameterDriver.Program>(), unknown, readable, true,
                     invariant, typedConditions: true, fxLayerCount: ExpressionDependencies.Controller(runtime).layers.Length, analysis: analysis));
             if (unknown.Count != 0 || reachable.SelectMany(layer => layer.Clips)
                 .Any(clip => AnimationUtility.GetAnimationEvents(clip).Length != 0)) return result;

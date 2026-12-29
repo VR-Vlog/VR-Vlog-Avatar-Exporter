@@ -2712,6 +2712,64 @@ namespace VRVlog.LilToonExporter.Tests
                 "The layer, how many behaviours Unity reports as effective for the state on it, and the parameters the written ones set.");
         }
 
+        [Test]
+        public void AnUnreadDriverDestinationIsReportedOnceWithItsLayerAndState()
+        {
+            using var avatar = new AnimatorAvatar();
+            var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
+            ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Random", "Gone"),
+                ParameterDriverExpressionTests.Op("Set", ""), ParameterDriverExpressionTests.Op("Copy", "  "));
+            var warnings = new List<string>();
+            AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
+            AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
+            var expected = ExporterLocalization.T("どこにも宣言されていない名前への Parameter Driver の操作を無視しました: ") + "Nested / Inner → Gone";
+            Assert.That(warnings, Is.EqualTo(new[] { expected }));
+
+            var reading = avatar.Controller("Base");
+            reading.AddParameter("Gone", AnimatorControllerParameterType.Float);
+            avatar.Playables(("Base", reading), ("FX", avatar.Fx));
+            warnings.Clear();
+            AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings);
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        public void ADeclaredWhitespaceDestinationIsWritten()
+        {
+            using var avatar = new AnimatorAvatar();
+            avatar.Fx.AddParameter(" ", AnimatorControllerParameterType.Float);
+            var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
+            ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Set", " ", 1));
+            var data = Captured(avatar);
+            var driver = data.Controllers.Single().Layers.Single(l => l.Name == "Nested").States.Single().Behaviours[1];
+            var operation = driver.Operations.Single();
+            Assert.That(data.Parameters[operation.Parameter].Name, Is.EqualTo(" "));
+            Assert.That(operation.Value, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AnUnsupportedOperationOnlyExcludesTheDriverWhenItsDestinationIsRead()
+        {
+            using var avatar = new AnimatorAvatar();
+            var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
+            var driver = ParameterDriverExpressionTests.Driver(inner, ParameterDriverExpressionTests.Op("Set", "Never declared"),
+                ParameterDriverExpressionTests.Op("Set", "Gone"),
+                ParameterDriverExpressionTests.Op("Add", "BlendX", 2));
+            using (var data = new SerializedObject(driver))
+            {
+                data.FindProperty("parameters").GetArrayElementAtIndex(1).FindPropertyRelative("type").intValue = 999;
+                data.ApplyModifiedPropertiesWithoutUndo();
+            }
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            Assert.That(capture.ReadRunningBehaviour(driver).Operations.Single().Type, Is.EqualTo("add"));
+            var program = VrChatParameterDriver.Read(driver, "Inner", VrChatExpressionMenu.Read(avatar.Source).ReadableNames(avatar.Fx));
+            Assert.That(program.Operations.Single().Kind, Is.EqualTo("Add"));
+            avatar.Fx.AddParameter("Gone", AnimatorControllerParameterType.Float);
+            var warnings = new List<string>();
+            Assert.That(AvatarAnimatorCapture.Capture(avatar.Source, null, warnings: warnings).ReadRunningBehaviour(driver), Is.Null);
+            Assert.That(warnings, Is.Empty);
+        }
+
         // A Parameter Driver sets only what Expression Parameters or the FX
         // controller declare. The same operations are read without Gone
         // declared anywhere, with Gone declared by the Base controller
@@ -2726,6 +2784,7 @@ namespace VRVlog.LilToonExporter.Tests
             using var avatar = new AnimatorAvatar();
             var inner = avatar.Fx.layers.Single(l => l.name == "Nested").stateMachine.stateMachines.Single().stateMachine.states.Single().state;
             ParameterDriverExpressionTests.Driver(inner,
+                ParameterDriverExpressionTests.Op("Set", ""), ParameterDriverExpressionTests.Op("Copy", "  "),
                 ParameterDriverExpressionTests.Op("Set", "Gone", 1), ParameterDriverExpressionTests.Op("Add", "BlendX", 2),
                 ParameterDriverExpressionTests.Op("Copy", "BlendY", 0, "Gone"), ParameterDriverExpressionTests.Op("Copy", "Gone", 0, "BlendX"),
                 ParameterDriverExpressionTests.Op("Set", "Hat", 1), ParameterDriverExpressionTests.Op("Copy", "BlendX", 0, ""), ParameterDriverExpressionTests.Op("Copy", "BlendX"));

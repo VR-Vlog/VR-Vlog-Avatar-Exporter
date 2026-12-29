@@ -123,7 +123,7 @@ namespace VRVlog.LilToonExporter.Tests
                 foreach (var value in direct.Values) Assert.That(value.Weight, Is.EqualTo(selectedReference.Weights[value.Shape]).Within(.01), direct.Name + ": " + value.Shape);
                 Assert.That(direct.Values.Single(value => value.Shape == "Pupil removal").Weight, Is.EqualTo(100).Within(.01));
             }
-            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 1), Is.True);
+            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 1, VrChatParameterDriver.EveryName), Is.True);
             Assert.That(EditorJsonUtility.ToJson(controller), Is.EqualTo(original));
             Assert.That(avatar.GetComponentInChildren<SkinnedMeshRenderer>().GetBlendShapeWeight(2), Is.Zero);
         }
@@ -174,7 +174,7 @@ namespace VRVlog.LilToonExporter.Tests
             var gestureMachine = FxGraph.Layer(controller, "Fractional gesture"); Menu(gestureMachine);
             var layers = controller.layers; layers[1].defaultWeight = .5f; controller.layers = layers;
             Assert.That(ExpressionDependencies.StationaryMorphBindings(controller).Count, Is.Zero);
-            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 0), Is.True);
+            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 0, VrChatParameterDriver.EveryName), Is.True);
             var selected = (AnimationClip)gestureMachine.states.Single(child => child.state.name == "Selected").state.motion;
             var reference = NativePose(avatar, controller, "Face", new Dictionary<string, int> { ["Menu"] = 1 });
             var entry = new VrChatExpressionMenu.Entry { Name = "Fractional gesture" };
@@ -494,8 +494,8 @@ namespace VRVlog.LilToonExporter.Tests
             var configuredState = configured.AddState("Always configured"); configuredState.motion = tree;
             configuredState.writeDefaultValues = false; configured.defaultState = configuredState;
             var layers = controller.layers; layers[1].defaultWeight = .5f; controller.layers = layers;
-            Assert.That(ExpressionDependencies.StationaryLayers(controller).ContainsKey(2), Is.False);
-            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 2), Is.False,
+            Assert.That(ExpressionDependencies.StationaryLayers(controller, VrChatParameterDriver.EveryName).ContainsKey(2), Is.False);
+            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 2, VrChatParameterDriver.EveryName), Is.False,
                 "An always-active BlendTree configuration is not a constant-clip or alternate expression proof.");
             var referenceClips = new[] { 0f, 40f, 80f }.ToDictionary(value => value,
                 value => Clip("Native direct phase " + value, ("Face size", 0), ("Pupil removal", value)));
@@ -574,7 +574,7 @@ namespace VRVlog.LilToonExporter.Tests
                 case "outside destination": relay.defaultState.transitions[0].destinationState = null; relay.defaultState.transitions[0].isExit = true; break;
                 case "time parameter": other.timeParameter = "Relay"; other.timeParameterActive = true; break;
             }
-            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 1), Is.False);
+            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 1, VrChatParameterDriver.EveryName), Is.False);
         }
 
         [Test]
@@ -584,7 +584,7 @@ namespace VRVlog.LilToonExporter.Tests
             Menu(controller.layers[0].stateMachine);
             EquivalentRelay(0, true, out var other); Permanent(FxGraph.Layer(controller, "Permanent pupil"));
             other.AddStateMachineBehaviour(type);
-            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 1), Is.False);
+            Assert.That(VrChatExpressionSampler.HasEquivalentConstantStates(controller, 1, VrChatParameterDriver.EveryName), Is.False);
         }
 
         [Test]
@@ -629,7 +629,7 @@ namespace VRVlog.LilToonExporter.Tests
                     var metadata = VrChatExpressionMenu.Read(clone);
                     var fx = ExpressionDependencies.Controller(metadata.Controller);
                     Assert.That(Enumerable.Range(0, fx.layers.Length).Any(index => fx.layers[index].stateMachine.states.Length >= 3 &&
-                        VrChatExpressionSampler.HasEquivalentConstantStates(fx, index)), Is.True, "Real MA must generate the constant parameter relay with its default MMD setting.");
+                        VrChatExpressionSampler.HasEquivalentConstantStates(fx, index, VrChatParameterDriver.EveryName)), Is.True, "Real MA must generate the constant parameter relay with its default MMD setting.");
                     evaluated = true;
                 })) { }
                 Assert.That(evaluated, Is.True);
