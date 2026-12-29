@@ -73,8 +73,6 @@ namespace VRVlog.LilToonExporter
             // so an older version reads the same choice.
             public bool AutoLightweight = true;
             public bool MergeMeshes;
-            // モデルの品質. Missing in older entries: on, the default.
-            public bool HighQualityTier = true;
             // 視線の動く範囲. Missing in older entries: all 0, the avatar's own range.
             public GazeRangeOptions Gaze = new GazeRangeOptions();
             // The name of the last successful "アプリに転送". It is not part of
@@ -279,7 +277,6 @@ namespace VRVlog.LilToonExporter
                 LightweightDefaultMax = 1,
                 AutoLightweight = settings.Lightweight.Lightens(),
                 MergeMeshes = settings.Lightweight.MergesMeshes(),
-                HighQualityTier = settings.HighQualityTier,
                 Gaze = (settings.Gaze ?? new GazeRangeOptions()).Validated()
             };
         }
@@ -326,7 +323,6 @@ namespace VRVlog.LilToonExporter
             {
                 AutoExcludeGimmicks = entry.AutoExcludeGimmicks,
                 Lightweight = lightweight,
-                HighQualityTier = entry.HighQualityTier,
                 Gaze = (entry.Gaze ?? new GazeRangeOptions()).Validated()
             };
             settings.ExcludedObjects.AddRange((entry.Excluded ?? new List<string>()).Select(Inside<GameObject>).Where(item => item != null && item != avatar).Distinct());

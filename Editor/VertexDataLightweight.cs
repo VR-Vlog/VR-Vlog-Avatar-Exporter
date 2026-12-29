@@ -28,12 +28,10 @@ namespace VRVlog.LilToonExporter
         // full one points to bufferViews (moved like any other) and to meshes
         // and materials by index, never to an accessor; the ones for
         // the materials only the menu sets and for AudioLink point to
-        // materials and to the full one's textures by index, and the one for
-        // the high quality tier to the full one's textures by index and to
-        // bufferViews of its own.
+        // materials and to the full one's textures by index.
         static readonly string[] KnownExtensions = UnusedMorphTargets.KnownExtensions
             .Append(LilToon.LilToonFullContract.ExtensionName).Append(LilToon.LilToonFullContract.UnboundExtensionName)
-            .Append(LilToon.LilToonFullContract.AudioLinkExtensionName).Append(LilToon.LilToonQualityContract.ExtensionName).ToArray();
+            .Append(LilToon.LilToonFullContract.AudioLinkExtensionName).ToArray();
 
         // Returns the input array itself when nothing changes. saved receives
         // how many bytes the file lost. menuMaterials holds, by node, the
