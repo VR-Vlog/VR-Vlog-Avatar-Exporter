@@ -295,6 +295,39 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return FxHandsChange("fxHandsChange", true);
             yield return FxHandsChange("fxHandsChangeNoMotion", false);
             yield return FxHandsInterruptedFaceToEmpty();
+            // The still copy of a blend with a state without a motion (see StillCopy).
+            const string afterAFrame = ".3=1 .31=2";
+            const string afterAFrameTo = "0>1:.31=1:source; 0>2:.29=2";
+            const string midway = "0>2:.29=2; 0>1:.31=1:source:ordered";
+            const string midwayAt = ".3=1 .45=2";
+            yield return StillCopy("stillCopyNoneToClip", "N W W", afterAFrameTo, afterAFrame);
+            yield return StillCopy("stillCopyNoneToNone", "N W N", afterAFrameTo, afterAFrame);
+            yield return StillCopy("stillCopyNoneToEmpty", "N W E", afterAFrameTo, afterAFrame);
+            yield return StillCopy("stillCopyNoneToFist", "N W X", afterAFrameTo, afterAFrame);
+            yield return StillCopy("stillCopyNoneToShape", "N M M", afterAFrameTo, afterAFrame);
+            yield return StillCopy("stillCopyNoneToActive", "N A A A", "0>1:.31=1:source; 0>3:.29=3", ".3=1 .31=3");
+            yield return StillCopy("stillCopyNoneOverDefaults", "N W W", afterAFrameTo, afterAFrame, handDefaults: true);
+            yield return StillCopy("stillCopyNoneAgain", "N W W", "0>1:.31=1:source; 1>0:.13=0; 0>2:.29=2", ".3=1 .4=9", 1);
+            yield return StillCopy("stillCopyClipToClip", "N W W", midway, midwayAt);
+            yield return StillCopy("stillCopyClipToNone", "N W N", midway, midwayAt);
+            yield return StillCopy("stillCopyClipToEmpty", "N W E", midway, midwayAt);
+            yield return StillCopy("stillCopyClipOverDefaults", "N W W", midway, midwayAt, handDefaults: true);
+            yield return StillCopy("stillCopyShapeToShape", "N M M", midway, midwayAt);
+            yield return StillCopy("stillCopyEmptyToClip", "N E W", midway, midwayAt);
+            yield return StillCopy("stillCopyNoneNoneToClip", "N N W", midway, midwayAt);
+            yield return StillCopy("stillCopyNoneNoneToNone", "N N N", midway, midwayAt);
+            yield return StillCopy("stillCopyFromClipToClip", "W N W", midway, midwayAt);
+            yield return StillCopy("stillCopyFromClipToNone", "W N N", midway, midwayAt);
+            // It ends with the interrupting transition: a layer that played a clip that writes
+            // fingers is not reproduced after it (see the decision record of 2026-12-29).
+            yield return StillCopy("stillCopyFistToClip", "N X W", midway, midwayAt, .7);
+            yield return StillCopy("stillCopyTwice", "N W W W", "0>3:.29=3; 0>2:.31=2:source:ordered; 0>1:.33=1:source:ordered", ".3=1 .4=2 .5=3");
+            yield return StillCopy("stillCopyNoFist", "W W W", afterAFrameTo, afterAFrame, fist: false);
+            yield return StillCopy("stillCopyNoFistNone", "N W W", afterAFrameTo, afterAFrame, fist: false);
+            yield return StillCopy("stillCopyNoFistNoneToNone", "N W N", afterAFrameTo, afterAFrame, fist: false);
+            yield return StillCopy("stillCopyNoFistRightHand", "W W W", afterAFrameTo, afterAFrame, fist: false, rightOnly: true);
+            yield return StillCopyHand();
+            yield return FxRestsWithoutDefaults();
         }
 
         public static Case Find(string name) => Cases().Single(c => c.Name == name);
@@ -1797,6 +1830,129 @@ namespace VRVlog.AvatarAnimator.Comparison
             c.Layer("AllParts", mask: Mask(new[] { 7 }));
             c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
             c.Input(.3, face, 1).Input(.31, face, 2).Input(.8, face, 0).Input(1.1, face, 2);
+            return c.Case;
+        }
+
+        // The FX of FxHands with one more layer "Face" without a mask, whose
+        // transition out of its first state is interrupted by another one out
+        // of that state (a frame after it starts, or midway) while the hand
+        // rests in its empty clip: the still copy of a blend one side of which
+        // is a state without a motion with Write Defaults. Unity holds a value
+        // in the copy only by the weight of the side that had one, and the
+        // layer writes it over the layers below by that weight (measured in
+        // these cases; see the decision record of 2026-12-29).
+        //   kinds: per state of Face, W (a clip writing a position, the
+        //     state's index), M (a blend shape, 10 times the index), A
+        //     (activeSelf, the index's parity), X (the left thumb and index
+        //     finger), E (an empty clip) or N (no motion); all with Write Defaults.
+        //   transitions: "from>to:duration=value[:interruptionSource[:ordered]]",
+        //     taken when the parameter Face equals value.
+        //   inputs: "time=value" of Face.
+        //   fist: whether the hand has a state whose clip writes fingers (without
+        //     it no clip of the FX writes a muscle). handDefaults: whether the
+        //     hand's resting state has Write Defaults (without them it passes the
+        //     last frame's values through to Face). rightOnly: the base layer's
+        //     mask lets only the right fingers move.
+        static Case StillCopy(string name, string kinds, string transitions, string inputs, double seconds = 1.2,
+            bool fist = true, bool handDefaults = false, bool rightOnly = false)
+        {
+            var c = new Builder(name, seconds);
+            var left = c.Parameter("GestureLeft", "int");
+            var face = c.Parameter("Face", "int");
+            var leftThumb = c.Muscle(55);
+            var leftIndex = c.Muscle(59);
+            var moved = c.Position(1);
+            var shape = c.Morph(0);
+            var active = c.Target(0, true);
+            c.Controller("fx");
+            c.Layer("AllParts", mask: Mask(rightOnly ? new[] { 8 } : new[] { 7, 8 }));
+            var leftHand = c.Layer("Left Hand", mask: Mask(new[] { 7 }));
+            var idle = c.State(leftHand, "Idle", c.Constant(1, true), handDefaults);
+            if (fist)
+            {
+                var closed = c.State(leftHand, "Fist", c.Constant(1, true, (leftThumb, .8), (leftIndex, -.6)), false);
+                leftHand.States[idle].Transitions.Add(To(closed, duration: .17).When(left, "equals", 1));
+            }
+            var faces = c.Layer("Face");
+            var kind = kinds.Split(' ');
+            for (var i = 0; i < kind.Length; i++)
+                c.State(faces, "S" + i + kind[i],
+                    kind[i] == "W" ? c.Constant(1, true, (moved, i))
+                    : kind[i] == "M" ? c.Constant(1, true, (shape, 10 * i))
+                    : kind[i] == "A" ? c.Constant(1, true, (active, i % 2))
+                    : kind[i] == "X" ? c.Constant(1, true, (leftThumb, .5), (leftIndex, -.3))
+                    : kind[i] == "E" ? c.Constant(1, true)
+                    : -1);
+            foreach (var entry in transitions.Split(';'))
+            {
+                var parts = entry.Trim().Split(':');
+                var ends = parts[0].Split('>');
+                var timing = parts[1].Split('=');
+                var transition = To(int.Parse(ends[1], CultureInfo.InvariantCulture), duration: double.Parse(timing[0], CultureInfo.InvariantCulture))
+                    .When(face, "equals", double.Parse(timing[1], CultureInfo.InvariantCulture));
+                if (parts.Length > 2) transition.InterruptionSource = parts[2];
+                transition.OrderedInterruption = parts.Length > 3;
+                faces.States[int.Parse(ends[0], CultureInfo.InvariantCulture)].Transitions.Add(transition);
+            }
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
+            foreach (var entry in inputs.Split(' '))
+            {
+                var parts = entry.Split('=');
+                c.Input(double.Parse(parts[0], CultureInfo.InvariantCulture), face, double.Parse(parts[1], CultureInfo.InvariantCulture));
+            }
+            return c.Case;
+        }
+
+        // An FX whose hand layer (under a base layer without a state) goes from
+        // a state without a motion with Write Defaults toward a fist and is
+        // interrupted a frame later by the transition to a point, over the
+        // Gesture's hand: the still copy holds no pose, so the fingers near the
+        // point from the rest by the weight the point has (measured).
+        static Case StillCopyHand()
+        {
+            var c = new Builder("stillCopyHand", 1.3);
+            var left = c.Parameter("GestureLeft", "int");
+            var leftThumb = c.Muscle(55);
+            var leftIndex = c.Muscle(59);
+            var moved = c.Position(1);
+            c.Controller("fx");
+            c.Layer("AllParts", mask: Mask(new[] { 7, 8 }));
+            var hand = c.Layer("Hand", mask: Mask(new[] { 7, 8 }));
+            var none = c.State(hand, "None", -1);
+            var fist = c.State(hand, "Fist", c.Constant(1, true, (leftThumb, .8), (leftIndex, -.6), (moved, 3)));
+            var point = c.State(hand, "Point", c.Constant(1, true, (leftThumb, .3), (leftIndex, .7), (moved, 4)));
+            hand.States[none].Transitions.Add(To(point, duration: .29).When(left, "equals", 2));
+            var slow = To(fist, duration: .31).When(left, "equals", 1);
+            slow.InterruptionSource = "source";
+            slow.OrderedInterruption = true;
+            hand.States[none].Transitions.Add(slow);
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
+            c.Input(.3, left, 1).Input(.31, left, 2);
+            return c.Case;
+        }
+
+        // An FX none of whose clips writes a muscle, with a layer resting in a
+        // state without a motion or Write Defaults: the layer poses, so the FX
+        // covers the Gesture's fingers with the rest from the first frame (measured).
+        static Case FxRestsWithoutDefaults()
+        {
+            var c = new Builder("fxRestsWithoutDefaults", .5);
+            var leftThumb = c.Muscle(55);
+            var leftIndex = c.Muscle(59);
+            var moved = c.Position(1);
+            c.Controller("fx");
+            c.Layer("AllParts", mask: Mask(new[] { 7, 8 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true), false);
+            var faces = c.Layer("Face");
+            c.State(faces, "None", -1, false);
+            c.State(faces, "Other", c.Constant(1, true, (moved, 2)), false);
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
             return c.Case;
         }
 
