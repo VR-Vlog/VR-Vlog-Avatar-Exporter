@@ -45,17 +45,25 @@ namespace VRVlog.AvatarAnimator
     // the layers below (the rest when none wrote it); without, the layer's
     // own last value, held from the start of a transition out of it and
     // approached frame by frame in a transition into it. Unity poses a
-    // humanoid layer whole: a muscle is the rest where a motion writing
-    // other muscles does not write it (with or without Write Defaults), on
-    // the side of a transition whose motion does not write it while either
-    // side's writes a muscle, and as a layer's own last value of a muscle it never
-    // wrote; a motion writing no muscle, or a Write Defaults state without a
-    // motion, poses nothing: a muscle the layers below did not write stays
-    // unwritten there (the fxHands cases), while the still copy of an
-    // interrupted blend (M5) is a pose whatever its sides were, the rest
-    // where it holds no muscle. A layer with a
+    // humanoid layer whole or not at all, so each frame a layer poses or
+    // does not (Output, measured in the hands and fxHands cases). It poses
+    // when its state does, when the state it moves to does once that has
+    // weight, and while the still copy of an interrupted blend (M5) is its
+    // source, whatever the sides of that blend were (in the later
+    // transitions of a layer that was interrupted once, Unity can pose
+    // though neither side does, which is not reproduced: see the decision
+    // record of 2026-12-29). A state poses when a
+    // clip with weight of its motion writes a muscle, or when it has
+    // neither a motion (of any weight) nor Write Defaults and so holds the
+    // layer's own values; a motion writing no muscle, and a Write Defaults
+    // state without a motion, do not. A layer that poses writes every
+    // muscle it animates: each side gives what its motion writes, the rest
+    // where it does not write the muscle or has no motion, and without a
+    // motion or Write Defaults the layer's own last value, the rest when it
+    // has none. A layer that does not pose writes no muscle, leaves what
+    // the layers below wrote, and has no value of a muscle. A layer with a
     // state without Write Defaults keeps a value of every target the
-    // controller animates; M7 a layer under weight 1 blends over the
+    // controller animates, other than a muscle while it does not pose; M7 a layer under weight 1 blends over the
     // layers below it, or over the rest when none wrote the target; at
     // weight 0 that leaves the layers below (or the rest), and the layer
     // forgets its own values, as if it had never written them.
@@ -137,12 +145,10 @@ namespace VRVlog.AvatarAnimator
     // controller whose motions write a muscle writes every muscle it is not
     // kept off, at the rest where none of its layers wrote one, over the
     // controllers below. That holds for a frame in which one of its layers
-    // writes a muscle (M6: a clip that writes one, either side of a
-    // transition with such a clip, the still copy of an interrupted blend,
-    // or a state with neither a motion nor Write Defaults); in a frame none does (the fxHands cases: every layer
-    // rests in a state that poses nothing), the controller leaves every
-    // muscle to the controllers below, and a muscle no controller writes is
-    // the rest.
+    // poses (M6), whatever that layer's mask is; in a frame none does (the
+    // fxHands cases: every layer rests in a state that does not pose), the
+    // controller leaves every muscle to the controllers below, and a muscle
+    // no controller writes is the rest.
     public sealed class AvatarAnimatorEvaluator
     {
         // M9.
@@ -326,7 +332,7 @@ namespace VRVlog.AvatarAnimator
             internal int Current;
             internal double Total;
             // M6: whether a clip with weight writes a muscle, which makes the
-            // side a humanoid pose: the muscles it does not write are the rest.
+            // state pose: the muscles it does not write are the rest.
             internal bool Muscles;
         }
 
@@ -349,6 +355,8 @@ namespace VRVlog.AvatarAnimator
             // Write Defaults, which a node takes from Out.
             internal double[] Own;
             internal bool[] OutWritten, SnapshotWritten;
+            // M6: whether the layer poses this frame (Output).
+            internal bool Poses;
             internal bool Started, Transitioning, Frozen, ActiveFromAny;
             internal int State = -1, Next = -1;
             internal double Time, NextTime, Progress, Duration;
@@ -389,6 +397,7 @@ namespace VRVlog.AvatarAnimator
         double[] previous, lastPrevious;
         readonly bool[] written;
         // Whether the motions of the controller being played write a target
+        // other than a muscle, which a passing layer never writes (M6)
         // (one array per controller), and whether a layer passing every such
         // target through (see Output) has marked them all written this frame;
         // Wrote reads both.
@@ -398,6 +407,8 @@ namespace VRVlog.AvatarAnimator
         // below, its layers' or not (M16), or null when it writes no muscle.
         readonly bool[][] controllerPose;
         bool animatedWritten;
+        // M16: whether a layer of the controller playing poses this frame.
+        bool posed;
         // Per controller: the range of its layers in layers (an empty range
         // when it is skipped), why it is skipped (null when it plays) and its
         // playable weight with the Playable Layer Control blend moving it.
@@ -615,8 +626,10 @@ namespace VRVlog.AvatarAnimator
                         if (!Masked(owners[l], source[l], t)) controllerTargets[owners[l]].Add(t);
                 }
             }
+            // A layer that passes its targets through poses nothing (M6), so
+            // no muscle counts as written by it.
             for (var c = 0; c < controllerCount; c++)
-                foreach (var t in controllerTargets[c]) controllerAnimated[c][t] = true;
+                foreach (var t in controllerTargets[c]) controllerAnimated[c][t] = !isMuscle[t];
             controllerPose = new bool[controllerCount][];
             for (var c = 0; c < controllerCount; c++)
             {
@@ -1506,6 +1519,7 @@ namespace VRVlog.AvatarAnimator
             // A single controller has nothing below: it plays over the rest as before.
             var stacked = below != null;
             isAnimated = controllerAnimated[c];
+            posed = false;
             if (stacked)
             {
                 // Its layers start from the last frame's values, as a single
@@ -1526,7 +1540,7 @@ namespace VRVlog.AvatarAnimator
             if (animatedWritten)
             {
                 animatedWritten = false;
-                for (var t = 0; t < written.Length; t++) written[t] |= isAnimated[t] && !isMuscle[t];
+                for (var t = 0; t < written.Length; t++) written[t] |= isAnimated[t];
             }
             var weight = Math.Max(0, playableWeight[c]);
             // What lies under the controller is left by 1 - weight where it writes.
@@ -1534,8 +1548,7 @@ namespace VRVlog.AvatarAnimator
             // M16: the muscles the controller covers in a frame one of its layers
             // poses, where none of them wrote one too; in a frame none does, it
             // leaves every muscle to what lies under it.
-            var pose = controllerPose[c];
-            if (pose != null && !Posed(pose)) pose = null;
+            var pose = posed ? controllerPose[c] : null;
             if (!stacked)
             {
                 for (var t = 0; t < values.Length; t++)
@@ -1567,14 +1580,6 @@ namespace VRVlog.AvatarAnimator
                     written[t] = belowWritten[t];
                 }
             }
-        }
-
-        // Whether a layer of the controller playing wrote one of its muscles this frame.
-        bool Posed(bool[] pose)
-        {
-            foreach (var t in muscleTargets)
-                if (pose[t] && written[t]) return true;
-            return false;
         }
 
         // VRChat's Avatar Parameter Driver.
@@ -1894,7 +1899,7 @@ namespace VRVlog.AvatarAnimator
                 // another muscle (measured in zeroWeight and zeroWeightMuscle;
                 // stepped targets not measured, so they stay as before). A
                 // muscle is not written without Write Defaults either: only a
-                // clip with weight poses (measured in fxHandsTree).
+                // clip with weight writes one (M6).
                 if ((s.WriteDefaults || isMuscle[t]) && side.AccumulatedWeight[t] <= 0 && !stepped[t])
                 {
                     side.Stamp[t] = side.Current - 1;
@@ -1961,6 +1966,7 @@ namespace VRVlog.AvatarAnimator
         {
             var animated = layer.Animated;
             layer.Mixed = false;
+            layer.Poses = false;
             if (layer.State < 0)
             {
                 Array.Clear(layer.OutWritten, 0, layer.OutWritten.Length);
@@ -1970,6 +1976,11 @@ namespace VRVlog.AvatarAnimator
             if (layer.Transitioning) Evaluate(sideB, layer, layer.Next, layer.NextTime);
             var weight = layer.First ? 1 : layer.Weight;
             var states = layer.Layer.States;
+            // M6: the layer poses when the still copy of an interrupted blend,
+            // its state, or the state it moves to once that has weight, does.
+            layer.Poses = layer.Frozen || Poses(sideA, states[layer.State])
+                || (layer.Transitioning && layer.Progress > 0 && Poses(sideB, states[layer.Next]));
+            posed |= layer.Poses;
             // A layer resting in a motion state without Write Defaults at full weight passes
             // every target its motion does not write through unchanged: the value stays what
             // the layers below leave, the target counts as written and the layer's own value
@@ -1994,7 +2005,9 @@ namespace VRVlog.AvatarAnimator
             if (layer.Transitioning && layer.HeldSerial != serial)
             {
                 layer.HeldSerial = serial;
-                for (var k = 0; k < animated.Length; k++) layer.Held[k] = layer.OutWritten[k] ? layer.Out[k] : previous[animated[k]];
+                // A muscle the layer holds no value of is the rest (M6).
+                for (var k = 0; k < animated.Length; k++)
+                    layer.Held[k] = layer.OutWritten[k] ? layer.Out[k] : isMuscle[animated[k]] ? rest[animated[k]] : previous[animated[k]];
             }
             // M7: a layer resting at weight 0 forgets its own values, as one that never
             // wrote. Mid-transition they stay, as an interruption copies them (not measured
@@ -2006,8 +2019,7 @@ namespace VRVlog.AvatarAnimator
             if (forgets) Array.Clear(layer.OutWritten, 0, layer.OutWritten.Length);
         }
 
-        // A passing layer poses nothing, so it leaves a muscle as it found it.
-        bool Wrote(int t) => written[t] || (animatedWritten && isAnimated[t] && !isMuscle[t]);
+        bool Wrote(int t) => written[t] || (animatedWritten && isAnimated[t]);
 
         // A passing layer's own value of a target its motion did not write, as
         // of the last frame: what the layers below it in its controller left
@@ -2027,8 +2039,8 @@ namespace VRVlog.AvatarAnimator
                 while (e >= 0 && (lastLayer[e] >= layer.Index || layers[lastLayer[e]].Controller != layer.Controller)) e = lastEarlier[e];
                 var kept = e >= 0 ? lastValue[e] : lastPrevious[t];
                 layer.Out[k] = kept;
-                // A muscle no layer below wrote was not the layer's to keep (SideValue).
-                layer.OutWritten[k] = e >= 0 || !isMuscle[t];
+                // A passing layer poses nothing, so it has no value of a muscle (OutputMuscle).
+                layer.OutWritten[k] = !isMuscle[t];
                 if (isParameter[t]) layer.Own[k] = kept;
             }
         }
@@ -2037,37 +2049,28 @@ namespace VRVlog.AvatarAnimator
         {
             var states = layer.Layer.States;
             var t = layer.Animated[k];
+            if (isMuscle[t])
+            {
+                OutputMuscle(layer, k, weight);
+                return;
+            }
             // What the layers below leave: this frame's value, else the last frame's.
-            // A muscle has no last frame's value: a pose is made anew each frame (Advance).
-            var through = Wrote(t) ? values[t] : isMuscle[t] ? rest[t] : previous[t];
-            // Mid-transition the layer holds a target either side's motion writes,
-            // and every muscle when either side's motion writes a muscle (M6: the
-            // layer is then a pose; a frozen source's muscles are not looked at).
+            var through = Wrote(t) ? values[t] : previous[t];
+            // Mid-transition the layer holds a target either side's motion writes.
             var bound = layer.Transitioning && layer.Progress > 0 && (sideB.Stamp[t] == sideB.Current
-                || (layer.Frozen ? layer.SnapshotWritten[k] : sideA.Stamp[t] == sideA.Current)
-                || (isMuscle[t] && (sideB.Muscles || (!layer.Frozen && sideA.Muscles))));
+                || (layer.Frozen ? layer.SnapshotWritten[k] : sideA.Stamp[t] == sideA.Current));
             double value, b = 0;
             bool has;
             if (layer.Frozen)
             {
                 value = layer.Snapshot[k];
                 has = layer.SnapshotWritten[k];
-                // The still copy is a pose: a muscle it does not hold is the
-                // rest (the fxHandsInterrupted cases), also when neither the
-                // interrupted blend nor the destination writes a muscle.
-                if (!has && isMuscle[t])
-                {
-                    value = rest[t];
-                    has = true;
-                }
-                else if (!has) value = through;
+                if (!has) value = through;
             }
             else has = SideValue(sideA, layer, layer.State, t, k, through, bound, out value);
             if (layer.Transitioning)
             {
                 var hasB = SideValue(sideB, layer, layer.Next, t, k, through, bound, out b);
-                // A destination that has no weight yet poses nothing.
-                if (isMuscle[t] && !(layer.Progress > 0) && !Wrote(t)) hasB = false;
                 // M6: an empty source without Write Defaults holds the layer's
                 // values from when the transition started.
                 if (!layer.Frozen && states[layer.State].Motion < 0 && !states[layer.State].WriteDefaults) value = layer.Held[k];
@@ -2094,16 +2097,62 @@ namespace VRVlog.AvatarAnimator
                 layer.Out[k] = value;
                 layer.OutWritten[k] = has;
             }
-            // Resting in a motion that poses nothing, the layer has no value of its own of a muscle.
-            else if (isMuscle[t] && Rests(layer)) layer.OutWritten[k] = false;
             // M11: moving into an empty state without Write Defaults, a
             // parameter's own value takes the rest where the source had it:
             // it starts from the layer's last value and nears the rest.
             if (isParameter[t])
                 layer.Own[k] = layer.Transitioning && layer.Progress > 0 && states[layer.Next].Motion < 0 && !states[layer.Next].WriteDefaults
                     ? rest[t] + (b - rest[t]) * Math.Min(1, layer.Progress) : layer.Out[k];
-            if (!has) return;
-            // M7: over the layers below, or over the rest when none of them wrote it.
+            if (has) Write(layer, t, value, weight);
+        }
+
+        // M6: a layer poses whole or not at all. One that does not poses
+        // writes no muscle and has no value of one; one that does writes
+        // every muscle it animates, each side giving its value or the rest.
+        void OutputMuscle(LayerRun layer, int k, double weight)
+        {
+            if (!layer.Poses)
+            {
+                layer.OutWritten[k] = false;
+                return;
+            }
+            var t = layer.Animated[k];
+            // M5: the still copy of an interrupted blend, the rest where it holds none.
+            var value = !layer.Frozen ? SideMuscle(sideA, layer, layer.State, t, k, layer.Transitioning)
+                : layer.SnapshotWritten[k] ? layer.Snapshot[k] : rest[t];
+            if (layer.Transitioning)
+            {
+                var b = SideMuscle(sideB, layer, layer.Next, t, k, false);
+                if (value != b) layer.Mixed = true;
+                value = Blend(t, value, b, Math.Min(1, layer.Progress));
+            }
+            layer.Out[k] = value;
+            layer.OutWritten[k] = true;
+            Write(layer, t, value, weight);
+        }
+
+        // One side's value of a muscle in a layer that poses: what its motion
+        // writes; the rest where the motion does not write it, and in a state
+        // without a motion with Write Defaults; without both, the layer's own
+        // last value (held from the start of a transition out of the state),
+        // the rest when it has none.
+        double SideMuscle(Side side, LayerRun layer, int state, int t, int k, bool leaving)
+        {
+            var s = layer.Layer.States[state];
+            if (s.Motion >= 0 && side.Stamp[t] == side.Current) return side.Value[t];
+            if ((s.Motion >= 0 && side.Total > 0) || s.WriteDefaults) return rest[t];
+            if (leaving && s.Motion < 0) return layer.Held[k];
+            return layer.OutWritten[k] ? layer.Out[k] : rest[t];
+        }
+
+        // Whether a state poses: its motion when a clip with weight writes a
+        // muscle; without a motion (or with none of any weight), a state
+        // without Write Defaults, which holds the layer's own values.
+        static bool Poses(Side side, AvatarAnimatorData.State s) => s.Motion >= 0 && side.Total > 0 ? side.Muscles : !s.WriteDefaults;
+
+        // M7: over the layers below, or over the rest when none of them wrote it.
+        void Write(LayerRun layer, int t, double value, double weight)
+        {
             var below = Wrote(t) ? values[t] : rest[t];
             values[t] = weight >= 1 ? value : Blend(t, below, value, Math.Max(0, weight));
             written[t] = true;
@@ -2111,13 +2160,6 @@ namespace VRVlog.AvatarAnimator
             logValue[logCount] = values[t];
             logEarlier[logCount] = logHead[t];
             logHead[t] = logCount++;
-        }
-
-        // Whether the layer rests in a state that gives the layers below (SideValue), not its own last value.
-        bool Rests(LayerRun layer)
-        {
-            var s = layer.Layer.States[layer.State];
-            return !layer.Frozen && (s.WriteDefaults || (s.Motion >= 0 && sideA.Total > 0));
         }
 
         static bool Writes(Side side, LayerRun layer, int state, int t) => layer.Layer.States[state].Motion >= 0 && side.Stamp[t] == side.Current;
@@ -2129,15 +2171,12 @@ namespace VRVlog.AvatarAnimator
         // transition whose two sides both write it, not for a layer weight).
         double Blend(int t, double a, double b, double w) => stepped[t] ? (w > 0.5 ? b : a) : a + (b - a) * w;
 
-        // M6: one side's value of a target its motion does not write. With
-        // Write Defaults: what the layers below leave, or the rest when none
-        // wrote it. Without, a motion passes the layers below through, and a
-        // state without a motion gives the layer's own last value: a layer
-        // resting there keeps applying it, one moving there blends toward it
-        // frame by frame. A muscle differs (measured in the hands cases): a
-        // motion that writes other muscles gives the rest, one side of a
-        // transition where either side writes a muscle gives the rest, and a layer
-        // that never wrote it has the rest as its own last value.
+        // M6: one side's value of a target its motion does not write, a
+        // muscle apart (OutputMuscle). With Write Defaults: what the layers
+        // below leave, or the rest when none wrote it. Without, a motion
+        // passes the layers below through, and a state without a motion gives
+        // the layer's own last value: a layer resting there keeps applying it,
+        // one moving there blends toward it frame by frame.
         bool SideValue(Side side, LayerRun layer, int state, int t, int k, double through, bool bound, out double value)
         {
             var s = layer.Layer.States[state];
@@ -2148,47 +2187,20 @@ namespace VRVlog.AvatarAnimator
             }
             if (s.Motion >= 0 && side.Total > 0)
             {
-                // One side of a transition whose other side writes the target (a muscle with or
-                // without Write Defaults, and when either side writes any muscle)
-                // gives the rest, and so does a motion
-                // writing other muscles for a muscle; otherwise the layers
-                // below keep the target, and with Write Defaults it is the rest
-                // when none of them wrote it.
-                if ((isMuscle[t] && side.Muscles) || ((s.WriteDefaults || isMuscle[t]) && bound))
-                {
-                    value = rest[t];
-                    return true;
-                }
-                // A motion that writes no muscle poses nothing: a muscle the
-                // layers below did not write stays unwritten.
-                if (isMuscle[t] && !Wrote(t))
-                {
-                    value = through;
-                    return false;
-                }
-                value = s.WriteDefaults && !Wrote(t) ? rest[t] : through;
+                // With Write Defaults, one side of a transition whose other
+                // side writes the target gives the rest; otherwise the layers
+                // below keep the target, and with Write Defaults it is the
+                // rest when none of them wrote it.
+                value = s.WriteDefaults && (bound || !Wrote(t)) ? rest[t] : through;
                 return true;
             }
             if (!s.WriteDefaults)
             {
-                // A layer that never wrote the target has no value of its own,
-                // except a muscle: its own value starts at the rest.
-                if (!layer.OutWritten[k] && isMuscle[t])
-                {
-                    value = rest[t];
-                    return true;
-                }
+                // A layer that never wrote the target has no value of its own.
                 value = layer.OutWritten[k] ? (isParameter[t] ? layer.Own[k] : layer.Out[k]) : through;
                 return layer.OutWritten[k];
             }
-            // Write Defaults: the layers below, or the rest when none wrote it;
-            // a muscle none wrote stays unwritten, as the state poses nothing,
-            // unless the other side of a transition poses.
-            if (isMuscle[t] && !Wrote(t) && !bound)
-            {
-                value = through;
-                return false;
-            }
+            // Write Defaults: the layers below, or the rest when none wrote it.
             value = Wrote(t) ? values[t] : rest[t];
             return true;
         }
