@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-29
 - 対象: `Formats/Runtime/AvatarAnimatorEvaluator.cs`・`Tests/AnimatorComparison/AvatarAnimatorComparisonCases.cs`・`Tools/Fixtures/AvatarAnimator`・`Formats/README.md`・`CHANGELOG.md`
-- Issue: #1033、#1036（「再現していないこと」の測り直し）
+- Issue: #1033、#1036（「再現していないこと」の測り直し）、#1041（止まったコピー・最初のレイヤーの遷移・上のコントローラーが覆う値）
 
 ## 背景
 
