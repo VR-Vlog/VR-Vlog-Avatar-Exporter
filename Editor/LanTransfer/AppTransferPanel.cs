@@ -206,6 +206,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             missingShaders = 0;
             exportNotes = savedCopyNotes = TransferNotes.Build(null);
             savedCopy = saveProblem = null;
+            avaTakeSend = null;
             ForgetSavedForReuse();
             // A name left over from an avatar that no longer exists is not the user's choice for this one.
             var untouched = opened || avatar == null || !AppTransferFlow.HasListedName(avatarName) || avatarName == avatar.name
@@ -349,6 +350,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         private void Poll()
         {
             var time = EditorApplication.timeSinceStartup;
+            if (avaTakeBox != null && time >= nextAvaTakeLook) LookForAvaTake();
             // Until the view is built there is no flow; the form also refreshes every 0.2 s below,
             // so it follows the Editor (Play mode, the privacy choice shared with "スマホに送る").
             if (flow == null) return;
@@ -512,6 +514,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var source = avatar;
             // Taken now: the recovery window can write the file much later.
             var key = SaveKey(name);
+            // What the form says now, not what it says when the file is written.
+            if (OffersAvaTake) LookForAvaTake();
+            var send = SendsToAvaTake;
             string failure;
             try
             {
@@ -519,8 +524,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
                 {
                     // Also later, when the recovery window saves; by then the panel may
                     // show another avatar, whose row must not claim this file.
+                    var sending = send ? SendToAvaTakeNow(path, name) : null;
                     if (avatar != source) return;
                     SavedCopy(path, missing, ExportedNotes(), Written(AppTransferFlow.FileHashOf(path), key, source));
+                    if (sending == null) return;
+                    avaTakeSend = sending;
+                    Refresh();
                 });
             }
             catch (Exception exception) { failure = exception.Message ?? ""; }
@@ -554,6 +563,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         private void SavedCopy(string path, int missing, TransferNotes notes, WrittenVrm written)
         {
             savedCopy = path;
+            avaTakeSend = null;
             savedCopyMissingShaders = missing;
             savedCopyNotes = notes;
             saveProblem = null;
@@ -628,7 +638,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         private void RefreshSaveRow()
         {
-            saveButton.text = T(SaveCopyText);
+            RefreshAvaTake();
+            saveButton.text = T(SendsToAvaTake ? SaveAndSendText : SaveCopyText);
             saveButton.SetEnabled(CanSaveCopy);
             string result = "", detail = "";
             var warn = false;
@@ -644,14 +655,22 @@ namespace VRVlog.LilToonExporter.LanTransfer
             {
                 var file = Path.GetFileName(savedCopy);
                 result = savedCopyMissingShaders > 0 ? string.Format(T(SavedCopyMissingShadersText), file, savedCopyMissingShaders)
-                    : string.Format(T(Flow.View == AppTransferView.Form && MayReuseSavedCopy(false) ? SavedCopyReusedText : SavedCopyText), file);
+                    : string.Format(T(avaTakeSend == null && Flow.View == AppTransferView.Form && MayReuseSavedCopy(false) ? SavedCopyReusedText : SavedCopyText), file);
                 warn = savedCopyMissingShaders > 0;
                 // The row has room for the count only; the tooltip says what to do, as the QR screen's warning does.
                 detail = warn ? savedCopy + "\n" + string.Format(T(MissingShadersText), savedCopyMissingShaders) : savedCopy;
+                if (avaTakeSend != null)
+                {
+                    result = WithAvaTake(result);
+                    // The row can cut the line short, so the tooltip has all of it.
+                    detail = result + "\n" + detail;
+                    warn |= AvaTakeFailed;
+                }
             }
             saveResult.text = result;
             saveResult.tooltip = detail;
             saveResult.EnableInClassList("save-result--warn", warn);
+            saveResult.parent.EnableInClassList("save-row--wrap", saveProblem == null && avaTakeSend != null && AvaTakeFailed);
             saveOpen.text = T(ExportResultText.OpenSaveLocation);
             Show(saveOpen, saveProblem == null && savedCopy != null && File.Exists(savedCopy));
         }
@@ -1035,6 +1054,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             hideQrButton.clicked += HideQr;
             closeButton.clicked += () => { if (Window != null) Window.Close(); };
             saveButton.clicked += SaveCopy;
+            BuildAvaTake();
             saveOpen.RegisterCallback<ClickEvent>(_ => { if (savedCopy != null && File.Exists(savedCopy)) EditorUtility.RevealInFinder(savedCopy); });
             soundToggle.RegisterValueChangedCallback(changed => AppTransferWindow.QrReadySound = changed.newValue);
             uploadBar.onGUIHandler = DrawUploadBar;

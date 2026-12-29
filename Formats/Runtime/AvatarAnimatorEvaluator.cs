@@ -49,10 +49,13 @@ namespace VRVlog.AvatarAnimator
     // does not (Output, measured in the hands and fxHands cases). It poses
     // when its state does, when the state it moves to does once that has
     // weight, and while the still copy of an interrupted blend (M5) is its
-    // source, whatever the sides of that blend were (in the later
-    // transitions of a layer that was interrupted once, Unity can pose
-    // though neither side does, which is not reproduced: see the decision
-    // record of 2026-12-29). A state poses when a
+    // source, whatever the sides of that blend were (Unity can also pose
+    // in a frame in which no clip with weight writes a muscle, by what the
+    // layer played before: in the later transitions of a layer that was
+    // interrupted, and in the states and transitions after a clip that
+    // writes a muscle. That is not reproduced, nor what Unity does with a
+    // still copy taken while the layer played only a state without a
+    // motion: see the decision record of 2026-12-29). A state poses when a
     // clip with weight of its motion writes a muscle, or when it has
     // neither a motion (of any weight) nor Write Defaults and so holds the
     // layer's own values; a motion writing no muscle, and a Write Defaults
