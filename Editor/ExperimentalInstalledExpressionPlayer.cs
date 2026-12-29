@@ -23,7 +23,7 @@ namespace VRVlog.LilToonExporter
             var context = FixedExpressionContext.Create(runtime, source.Defaults, source);
             var dependencies = new ExpressionDependencies();
             var unknown = new List<string>();
-            var layers = ExpressionDependencies.Inspect(runtime, null, dependencies.Drivers, unknown, allowFxControls: true, typedConditions: true);
+            var layers = ExpressionDependencies.Inspect(runtime, null, dependencies.Drivers, unknown, VrChatParameterDriver.EveryName, allowFxControls: true, typedConditions: true);
             if (unknown.Count > 0) throw new InvalidOperationException("表情再生に未対応の処理があります: " + string.Join(", ", unknown));
             dependencies.Layers.UnionWith(Enumerable.Range(0, layers.Length));
             dependencies.Parameters.UnionWith(selected.Keys);

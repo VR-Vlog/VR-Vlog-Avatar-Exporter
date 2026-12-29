@@ -77,7 +77,7 @@ namespace VRVlog.LilToonExporter.Tests
 
         private static string Run(RuntimeAnimatorController runtime, Func<string, bool> excludedPath, FxAnalysis analysis = null)
         {
-            var layers = ExpressionDependencies.StationaryLayers(runtime, excludedPath, analysis);
+            var layers = ExpressionDependencies.StationaryLayers(runtime, VrChatParameterDriver.EveryName, excludedPath, analysis);
             var bindings = ExpressionDependencies.StationaryMorphBindings(runtime, excludedPath, analysis);
             return string.Join(";", layers.Keys.Select(index => index + "=" + layers[index].name)) + "|" +
                 string.Join(";", bindings.Select(binding => binding.path + "/" + binding.propertyName));
@@ -108,19 +108,19 @@ namespace VRVlog.LilToonExporter.Tests
         public void EditingAHitDoesNotChangeTheCache()
         {
             var expected = Run(fx, null);
-            var candidates = ExpressionDependencies.StationaryCandidates(fx);
+            var candidates = ExpressionDependencies.StationaryCandidates(fx, VrChatParameterDriver.EveryName);
             var curves = AnimationUtility.GetCurveBindings(hair);
             var cache = new FxAnalysis();
-            var first = ExpressionDependencies.StationaryLayers(fx, null, cache);
+            var first = ExpressionDependencies.StationaryLayers(fx, VrChatParameterDriver.EveryName, null, cache);
             first.Remove(0);
             first[2] = hair;
-            var hit = cache.StationaryCandidates(fx);
+            var hit = cache.StationaryCandidates(fx, VrChatParameterDriver.EveryName);
             hit[0] = (9, null);
             var bindings = cache.CurveBindings(hair);
             bindings[0] = default;
             Assert.That(Run(fx, null, cache), Is.EqualTo(expected));
-            Assert.That(cache.StationaryCandidates(fx), Is.EqualTo(candidates));
-            Assert.That(cache.StationaryCandidates(fx), Is.Not.SameAs(cache.StationaryCandidates(fx)));
+            Assert.That(cache.StationaryCandidates(fx, VrChatParameterDriver.EveryName), Is.EqualTo(candidates));
+            Assert.That(cache.StationaryCandidates(fx, VrChatParameterDriver.EveryName), Is.Not.SameAs(cache.StationaryCandidates(fx, VrChatParameterDriver.EveryName)));
             Assert.That(cache.CurveBindings(hair), Is.EqualTo(curves));
         }
 
@@ -136,9 +136,9 @@ namespace VRVlog.LilToonExporter.Tests
                 var machine = probe.layers[0].stateMachine;
                 var state = machine.AddState("Rest"); state.motion = clip; machine.defaultState = state;
                 var cache = new FxAnalysis();
-                Assert.That(ExpressionDependencies.StationaryLayers(probe, analysis: cache).Keys, Is.EqualTo(new[] { 0 }));
+                Assert.That(ExpressionDependencies.StationaryLayers(probe, VrChatParameterDriver.EveryName, analysis: cache).Keys, Is.EqualTo(new[] { 0 }));
                 AnimationUtility.SetEditorCurve(clip, Morph("Body", "Smile"), AnimationCurve.Linear(0, 0, 1, 100));
-                Assert.That(ExpressionDependencies.StationaryLayers(probe, analysis: cache), Is.Empty);
+                Assert.That(ExpressionDependencies.StationaryLayers(probe, VrChatParameterDriver.EveryName, analysis: cache), Is.Empty);
             }
             finally
             {

@@ -118,6 +118,50 @@ namespace VRVlog.LilToonExporter.Tests
             Unchanged(before);
         }
 
+        // A name no controller declares, written and read by one controller. Its
+        // effects are known, so it does not refuse a registered expression.
+        // Only the evaluated resting face refuses it.
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADanglingReadDoesNotRefuseASelectedExpression(bool onFx)
+        {
+            var registered = DanglingRead(onFx);
+            var entry = new VrChatExpressionMenu.Entry(); VrChatGestureExpressions.ReadClip(avatar, registered, entry);
+            var source = VrChatExpressionMenu.Read(avatar, new VrChatMenuImportPolicy { SkipAll = true });
+            Assert.That(source.OtherControllers, Does.Contain(locomotion));
+            var before = Capture();
+            // Unity reports the missing name once for each of the two native probes.
+            for (var probe = 0; onFx && probe < 2; probe++)
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("uses parameter .Gone. which does not exist"));
+            VrChatExpressionSampler.ApplyPermanentOverrides(avatar, fx, entry, 2, metadata: source);
+            Assert.That(entry.Values.Single(value => value.Shape == "Mouth").Weight, Is.EqualTo(90).Within(.01));
+            Assert.That(entry.Values.Single(value => value.Shape == "Independent").Weight, Is.EqualTo(100).Within(.01),
+                "The native probe must have added the lower permanent layer.");
+            Unchanged(before);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ADanglingReadRefusesTheRestingFace(bool onFx)
+        {
+            DanglingRead(onFx);
+            var before = Capture();
+            Assert.That(Assert.Throws<InvalidOperationException>(() => NeutralShapeSampler.Sample(avatar)).Message,
+                Does.Contain(ExporterLocalization.T("参照先のパラメーターに宣言がありません: ") + "Gone"));
+            Unchanged(before);
+        }
+
+        AnimationClip DanglingRead(bool onFx)
+        {
+            var still = locomotion.layers[0].stateMachine.defaultState; still.motion = null;
+            var registered = FxGraph.Clip(fx, "Registered mouth", ("Mouth", 90));
+            State(FxGraph.Layer(fx, "Registered"), registered);
+            var owner = onFx ? rest : still; var machine = (onFx ? fx : locomotion).layers[0].stateMachine;
+            ParameterDriverExpressionTests.Driver(owner, ParameterDriverExpressionTests.Op("Set", "Gone", 1));
+            FxGraph.Transition(owner, State(machine, owner.motion), "Gone", AnimatorConditionMode.Greater, 0);
+            return registered;
+        }
+
         [Test]
         public void LaterOverlapDiscardsEarlierSamplesForTheCompleteParameterDependencyComponent()
         {

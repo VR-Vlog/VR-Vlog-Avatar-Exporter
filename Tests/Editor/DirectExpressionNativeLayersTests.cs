@@ -97,7 +97,7 @@ namespace VRVlog.LilToonExporter.Tests
             selected.writeDefaultValues = writeDefaults;
             var expected = Native(controller);
             Assert.That(expected, Is.EqualTo(55).Within(.01), "The authored lower 30 and selected 80 at weight .5 must blend natively.");
-            Assert.That(ExpressionDependencies.StationaryLayers(controller).ContainsKey(0), Is.False,
+            Assert.That(ExpressionDependencies.StationaryLayers(controller, VrChatParameterDriver.EveryName).ContainsKey(0), Is.False,
                 "The lower graph has multiple states and a transition, so a stationary-clip-only reconstruction loses it.");
             var entry = new VrChatExpressionMenu.Entry(); VrChatGestureExpressions.ReadClip(avatar, (AnimationClip)selected.motion, entry);
             var sourceJson = EditorJsonUtility.ToJson(controller); var meshJson = EditorJsonUtility.ToJson(mesh); var probes = ProbeObjects();
@@ -183,7 +183,7 @@ namespace VRVlog.LilToonExporter.Tests
                 if (placement == "nested machine") machine = machine.AddStateMachine("Registered alternatives");
                 machine.behaviours = new[] { driver };
             }
-            Assert.That(VrChatParameterDriver.Read(driver, "Authored player").Operations.Single().Destination, Is.EqualTo("Face"));
+            Assert.That(VrChatParameterDriver.Read(driver, "Authored player", VrChatParameterDriver.EveryName).Operations.Single().Destination, Is.EqualTo("Face"));
             // Native playback at the driver's declared target value shows that
             // this destination changes the retained lower pose. SDK callbacks
             // are not simulated or installed on their process-wide delegates.

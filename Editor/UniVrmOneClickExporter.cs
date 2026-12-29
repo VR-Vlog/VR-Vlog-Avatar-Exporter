@@ -988,7 +988,7 @@ namespace VRVlog.LilToonExporter
                 // record of the clips it copied is still open.
                 // A merge that copies enablement ran only with Optimizing.
                 var enabledRest = optimizes && requiresPreparation ? objectToggles?.CopiedEnablementRest : null;
-                avatarAnimator = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.Capture(clone, animatorRest, enabledRest, AnimatorParts(clone, effects, contacts))?.ReadFaces(expressions,
+                avatarAnimator = guard.Optional(ExportStage.AvatarAnimator, () => AvatarAnimatorCapture.Capture(clone, animatorRest, enabledRest, AnimatorParts(clone, effects, contacts), warnings)?.ReadFaces(expressions,
                     clip => ListFaceSource(listFaces, listFaceSources, clip), preparation != null ? preparation.IsolatedCopyOf : (Func<UnityEngine.Object, UnityEngine.Object>)null,
                     value => RegisteredOriginal(preparation?.ObjectRegistry, value)), () => null);
                 // The same holds for expressions or materials the optimizer
