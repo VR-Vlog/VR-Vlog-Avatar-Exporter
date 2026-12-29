@@ -292,6 +292,9 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return FxHandsFace("fxHandsFaceDefaults", false, true);
             yield return FxHandsFace("fxHandsFaceMasked", true, false);
             yield return FxHandsFace("fxHandsFaceMaskedDefaults", true, true);
+            yield return FxHandsChange("fxHandsChange", true);
+            yield return FxHandsChange("fxHandsChangeNoMotion", false);
+            yield return FxHandsInterruptedFaceToEmpty();
         }
 
         public static Case Find(string name) => Cases().Single(c => c.Name == name);
@@ -1723,6 +1726,77 @@ namespace VRVlog.AvatarAnimator.Comparison
             c.Layer("AllParts", mask: Mask(new[] { 7 }));
             c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
             c.Input(.3, face, 1).Input(.9, face, 0).Input(1.2, left, 1);
+            return c.Case;
+        }
+
+        // The FX of FxHands, its left hand changing its shape without resting
+        // in between: from the resting state (an empty clip without Write
+        // Defaults, or no motion with Write Defaults) to a fist, on to a
+        // point, back to rest, to the point again and back. Unity: resting
+        // after two states that write fingers shows the Gesture's hand as
+        // resting before them does. (A resting clip that writes something
+        // other than a muscle is not a case here: Unity then covers the
+        // fingers while the hand rests, by what the layer played before,
+        // which is not reproduced; see the decision record of 2026-12-29.)
+        static Case FxHandsChange(string name, bool clip)
+        {
+            var c = new Builder(name, 2.3);
+            var left = c.Parameter("GestureLeft", "int");
+            var leftThumb = c.Muscle(55);
+            var leftIndex = c.Muscle(59);
+            c.Controller("fx");
+            c.Layer("AllParts", mask: Mask(new[] { 7, 8 }));
+            var leftHand = c.Layer("Left Hand", mask: Mask(new[] { 7 }));
+            var idle = c.State(leftHand, "Idle", clip ? c.Constant(1, true) : -1, !clip);
+            var fist = c.State(leftHand, "Fist", c.Constant(1, true, (leftThumb, .8), (leftIndex, -.6)), !clip);
+            var point = c.State(leftHand, "Point", c.Constant(1, true, (leftThumb, .3), (leftIndex, .7)), !clip);
+            // Not a whole number of frames (see HandsOverEmpty).
+            leftHand.States[idle].Transitions.Add(To(fist, duration: .17).When(left, "equals", 1));
+            leftHand.States[idle].Transitions.Add(To(point, duration: .23).When(left, "equals", 2));
+            leftHand.States[fist].Transitions.Add(To(point, duration: .19).When(left, "equals", 2));
+            leftHand.States[fist].Transitions.Add(To(idle, duration: .13).When(left, "equals", 0));
+            leftHand.States[point].Transitions.Add(To(idle, duration: .11).When(left, "equals", 0));
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
+            c.Input(.3, left, 1).Input(.7, left, 2).Input(1.1, left, 0).Input(1.5, left, 2).Input(1.9, left, 0);
+            return c.Case;
+        }
+
+        // FxHandsInterruptedFace with an empty clip as the state the
+        // interrupting transition goes to, and the layer then going back and
+        // forth between that state and the default state: after an
+        // interruption that ends in a state of an empty clip, Unity covers the
+        // fingers in none of the layer's later transitions. (After one that
+        // ends in a clip that writes something it does, which is not
+        // reproduced; see the decision record of 2026-12-29.)
+        static Case FxHandsInterruptedFaceToEmpty()
+        {
+            var c = new Builder("fxHandsInterruptedFaceToEmpty", 1.7);
+            var left = c.Parameter("GestureLeft", "int");
+            var face = c.Parameter("Face", "int");
+            var moved = c.Position(1);
+            var leftThumb = c.Muscle(55);
+            var leftIndex = c.Muscle(59);
+            c.Controller("fx");
+            c.Layer("AllParts", mask: Mask(new[] { 7, 8 }));
+            var leftHand = c.Layer("Left Hand", mask: Mask(new[] { 7 }));
+            var idle = c.State(leftHand, "Idle", c.Constant(1, true), false);
+            var fist = c.State(leftHand, "Fist", c.Constant(1, true, (leftThumb, .8), (leftIndex, -.6)), false);
+            leftHand.States[idle].Transitions.Add(To(fist, duration: .17).When(left, "equals", 1));
+            var faces = c.Layer("Face");
+            var neutral = c.State(faces, "Neutral", c.Constant(1, true, (moved, 0)));
+            var first = c.State(faces, "First", c.Constant(1, true, (moved, 1)));
+            var second = c.State(faces, "Second", c.Constant(1, true));
+            var slow = To(first, duration: .31).When(face, "equals", 1);
+            slow.InterruptionSource = "source";
+            faces.States[neutral].Transitions.Add(slow);
+            faces.States[neutral].Transitions.Add(To(second, duration: .29).When(face, "equals", 2));
+            faces.States[second].Transitions.Add(To(neutral, duration: .13).When(face, "equals", 0));
+            c.Controller("gesture");
+            c.Layer("AllParts", mask: Mask(new[] { 7 }));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
+            c.Input(.3, face, 1).Input(.31, face, 2).Input(.8, face, 0).Input(1.1, face, 2);
             return c.Case;
         }
 
