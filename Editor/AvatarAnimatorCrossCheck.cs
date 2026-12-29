@@ -503,8 +503,9 @@ namespace VRVlog.LilToonExporter
         // then the values AvatarAnimatorFaces picks for the face (as the app
         // does) and InputFrames, after which each of face, a target and the
         // value the VRM expression gives it, must match within the
-        // tolerances (a BlendShape weight within FaceWeightTolerance). Null
-        // when it matches, else why not, for the log.
+        // tolerances (a BlendShape weight within FaceWeightTolerance). A
+        // rotation the face gives all four channels of counts as a Transform
+        // takes it (Normalized). Null when it matches, else why not, for the log.
         internal static string FaceMismatch(AvatarAnimatorData data, string name, IReadOnlyList<(int Target, double Value)> face)
         {
             if (!AvatarAnimatorEvaluator.Supports(data, out var reason)) return "unsupported " + reason;
@@ -515,11 +516,19 @@ namespace VRVlog.LilToonExporter
             if (values == null) return "no way in";
             foreach (var pair in values) evaluator.Set(pair.Key, pair.Value);
             for (var frame = 0; frame < InputFrames; frame++) evaluator.Advance(FrameSeconds);
+            var quaternions = Quaternions(data);
+            var given = new Dictionary<int, double>();
+            foreach (var (target, value) in face) given[target] = value;
             foreach (var (target, value) in face)
-                if (Differs(data.Targets[target], evaluator.Values[target], value, FaceWeightTolerance))
+            {
+                var shown = quaternions.TryGetValue(target, out var four) && four.All(given.ContainsKey)
+                    ? Normalized(evaluator.Values, four, Array.IndexOf(four, target), four.Select(channel => given[channel]).ToArray())
+                    : evaluator.Values[target];
+                if (Differs(data.Targets[target], shown, value, FaceWeightTolerance))
                     return "T" + target + " face " + value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
-                           " evaluator " + evaluator.Values[target].ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
+                           " evaluator " + shown.ToString("R", System.Globalization.CultureInfo.InvariantCulture) +
                            " with " + string.Join(", ", values.Select(pair => data.Parameters[pair.Key].Name + " " + pair.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+            }
             return null;
         }
 

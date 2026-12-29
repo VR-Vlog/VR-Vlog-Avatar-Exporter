@@ -1,5 +1,7 @@
 # 拡張に Transform のカーブを translation・rotation・scale の対象として書く
 
+> 2026-12-29の[回転を Unity と同じく、回転にしてから混ぜる](2026-12-29-rotation-blend-as-unity.md)で一部を置き換えた（Unity は角度のカーブも回転にしてから混ぜると分かったので、角度のカーブは四元数のカーブに直して書く）。
+
 - 日付: 2026-11-15
 - 対象: `Editor/AvatarAnimatorCapture.cs`、`Formats/Runtime/AvatarAnimatorData.cs`、`Schema/VRVLOG_avatar_animator.1.schema.json`、`Formats/README.md`、`Editor/Locales/ExporterLocale_*.json`、`Tests/Editor/AvatarAnimatorDataTests.cs`、`Tests/Editor/AvatarAnimatorCaptureTests.cs`
 

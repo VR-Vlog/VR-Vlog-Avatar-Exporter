@@ -1,5 +1,7 @@
 # 角度と四元数の両方で回るノードの回転を四元数のカーブにして書く
 
+> 2026-12-29の[回転を Unity と同じく、回転にしてから混ぜる](2026-12-29-rotation-blend-as-unity.md)で一部を置き換えた（角度だけで回るノードも四元数の対象にする）。
+
 - 日付: 2026-12-02
 - 対象: `Editor/AvatarAnimatorCapture.cs`、`Formats/README.md`、`Tests/Editor/AvatarAnimatorCaptureTests.cs`
 

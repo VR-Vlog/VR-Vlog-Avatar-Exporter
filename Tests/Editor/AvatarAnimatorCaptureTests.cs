@@ -1719,8 +1719,9 @@ namespace VRVlog.LilToonExporter.Tests
 
         // Local position, scale and rotation curves are translation, scale
         // and rotation targets of their node, one per channel, after the
-        // other kinds, each resting at the node's local value: a quaternion
-        // channel for m_LocalRotation, an Euler angle for localEulerAnglesRaw.
+        // other kinds, each resting at the node's local value. A rotation is
+        // the four quaternion channels, for m_LocalRotation and, as the
+        // quaternion curves of the same turn, for localEulerAnglesRaw.
         // A curve on a Humanoid bone is counted as humanoidTransform, and one
         // on the avatar root or of the baked Euler interpolation as transform.
         [Test]
@@ -1751,16 +1752,23 @@ namespace VRVlog.LilToonExporter.Tests
             var moved = data.Targets.Where(t => AvatarAnimatorData.IsTransform(t.Property)).ToList();
             Assert.That(moved.Select(t => (t.Node, t.Property, t.Channel, t.Euler)), Is.EqualTo(new[]
             {
-                (nodes[glasses.gameObject], "translation", "y", false), (nodes[hat.gameObject], "rotation", "z", true), (nodes[glasses.gameObject], "scale", "x", false),
+                (nodes[glasses.gameObject], "translation", "y", false),
+                (nodes[hat.gameObject], "rotation", "x", false), (nodes[hat.gameObject], "rotation", "y", false),
+                (nodes[hat.gameObject], "rotation", "z", false), (nodes[hat.gameObject], "rotation", "w", false),
+                (nodes[glasses.gameObject], "scale", "x", false),
             }));
             Assert.That(moved.Single(t => t.Property == "translation").Rest, Is.EqualTo(.2).Within(1e-6));
             Assert.That(moved.Single(t => t.Property == "scale").Rest, Is.EqualTo(1).Within(1e-6));
-            Assert.That(moved.Single(t => t.Property == "rotation").Rest, Is.EqualTo(30).Within(1e-3));
+            var rest = hat.localRotation;
+            Assert.That(moved.Where(t => t.Property == "rotation").Select(t => t.Rest), Is.EqualTo(new double[] { rest.x, rest.y, rest.z, rest.w }).Within(1e-6));
             var tracks = ClipOf(data, "Move").Tracks;
             Assert.That(tracks.Select(t => data.Targets[t.Target].Property).Take(2), Is.EqualTo(new[] { "active", "materialFloat" }));
             Assert.That(tracks.Skip(2).Select(t => data.Targets[t.Target]), Is.EquivalentTo(moved));
-            var euler = tracks.Single(t => data.Targets[t.Target].Euler).Curves.Single();
-            Assert.That(euler.Keys.Select(k => k.Value), Is.EqualTo(new[] { 0d, 90d }));
+            for (var time = 0.0; time <= 1; time += 1.0 / 16)
+            {
+                var turn = tracks.Where(t => data.Targets[t.Target].Property == "rotation").Select(t => (float)t.Curves.Single().Evaluate(time)).ToArray();
+                Assert.That(Quaternion.Angle(new Quaternion(turn[0], turn[1], turn[2], turn[3]).normalized, Quaternion.Euler(0, 0, (float)(90 * time))), Is.LessThan(.02f), $"At {time} s.");
+            }
             Assert.That(Omitted(data, "humanoidTransform"), Is.EqualTo(1));
             Assert.That(Omitted(data, "transform"), Is.EqualTo(1), "The curve on the avatar root.");
             Assert.That(AvatarAnimatorData.Read(AvatarAnimatorData.Write(data)).Targets.Count, Is.EqualTo(data.Targets.Count));
@@ -1778,8 +1786,8 @@ namespace VRVlog.LilToonExporter.Tests
         // a quaternion has quaternion rotation targets: the quaternion curves
         // are written as they are, and the Euler ones as quaternion curves of
         // the same turn, a channel without a curve at 0 as in Unity's
-        // Animator (not at the rest angle) and a stepped key still stepped. A node only Euler curves move keeps its
-        // Euler targets, and nothing is left out.
+        // Animator (not at the rest angle) and a stepped key still stepped. A node only Euler curves move has
+        // quaternion targets too, and nothing is left out.
         [Test]
         public void EulerAndQuaternionRotationOfOneNodeAreWrittenAsQuaternions()
         {
@@ -1809,7 +1817,8 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(data.Targets.Where(t => AvatarAnimatorData.IsTransform(t.Property)).Select(t => (t.Node, t.Property, t.Channel, t.Euler)), Is.EquivalentTo(new[]
             {
                 (glasses, "translation", "x", false), (glasses, "rotation", "x", false), (glasses, "rotation", "y", false), (glasses, "rotation", "z", false),
-                (glasses, "rotation", "w", false), (hat, "rotation", "y", true),
+                (glasses, "rotation", "w", false),
+                (hat, "rotation", "x", false), (hat, "rotation", "y", false), (hat, "rotation", "z", false), (hat, "rotation", "w", false),
             }));
             Assert.That(Omitted(data, "rotationMixed"), Is.Zero);
             var rest = glassesObject.localRotation;
@@ -1833,7 +1842,38 @@ namespace VRVlog.LilToonExporter.Tests
             }
             Assert.That(Quaternion.Angle(Turn(eulerClip, .5 - 1e-4), Quaternion.Euler(0, 45, 0)), Is.LessThan(.02f), "The stepped key holds up to its end.");
             Assert.That(Quaternion.Angle(Turn(eulerClip, .5), Quaternion.Euler(0, 45, 30)), Is.LessThan(.02f));
-            Assert.That(eulerClip.Tracks.Single(t => data.Targets[t.Target].Node == hat).Curves.Single().Keys.Select(k => k.Value), Is.EqualTo(new[] { 45d, 45d }));
+            var held = eulerClip.Tracks.Where(t => data.Targets[t.Target].Node == hat).Select(t => (float)t.Curves.Single().Keys.Select(k => k.Value).Distinct().Single()).ToArray();
+            Assert.That(Quaternion.Angle(new Quaternion(held[0], held[1], held[2], held[3]), Quaternion.Euler(0, 45, 0)), Is.LessThan(.02f));
+        }
+
+        // A node only Euler curves move, where the quaternion curves of one
+        // clip would take that clip past the keys a clip may hold, keeps its
+        // Euler targets and curves in every clip, and nothing is left out.
+        [Test]
+        public void EulerCurvesTooLongToTurnStayEuler()
+        {
+            using var avatar = new AnimatorAvatar();
+            var spin = avatar.Clip("Spin");
+            AnimationUtility.SetEditorCurve(spin, Moves("Glasses", "localEulerAnglesRaw.x"), AnimationCurve.Linear(0, 0, 1000, 9000));
+            AnimationUtility.SetEditorCurve(spin, Moves("Glasses", "localEulerAnglesRaw.y"), AnimationCurve.Linear(0, 0, 1000, 9000));
+            AnimationUtility.SetEditorCurve(spin, Moves("Hat", "localEulerAnglesRaw.y"), AnimationCurve.Constant(0, 1f / 60, 45));
+            AddLayer(avatar, "Spin", spin);
+            var still = avatar.Clip("Still");
+            AnimationUtility.SetEditorCurve(still, Moves("Glasses", "localEulerAnglesRaw.z"), AnimationCurve.Constant(0, 1f / 60, 20));
+            AddLayer(avatar, "Still", still);
+
+            var nodes = new Dictionary<GameObject, int>();
+            var data = CapturedWithMaterials(avatar, nodes);
+            var glasses = nodes[avatar.Source.transform.Find("Glasses").gameObject];
+            var hat = nodes[avatar.Source.transform.Find("Hat").gameObject];
+            Assert.That(data.Targets.Where(t => t.Property == "rotation").Select(t => (t.Node, t.Channel, t.Euler)), Is.EquivalentTo(new[]
+            {
+                (glasses, "x", true), (glasses, "y", true), (glasses, "z", true), (hat, "x", false), (hat, "y", false), (hat, "z", false), (hat, "w", false),
+            }));
+            Assert.That(Omitted(data, "rotationMixed"), Is.Zero);
+            Assert.That(ClipOf(data, "Spin").Tracks.Where(t => data.Targets[t.Target].Node == glasses).Select(t => t.Curves.Single().Keys.Last().Value),
+                Is.EqualTo(new[] { 9000d, 9000d }));
+            Assert.That(ClipOf(data, "Still").Tracks.Select(t => (data.Targets[t.Target].Channel, t.Curves.Single().Keys[0].Value)), Is.EqualTo(new[] { ("z", 20d) }));
         }
 
         // A clip that moves one node both as Euler angles and as a quaternion
@@ -1924,6 +1964,238 @@ namespace VRVlog.LilToonExporter.Tests
             var start = ExporterLocalization.T(AvatarAnimatorCrossCheck.StartInput);
             Assert.That(AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, changed, bindings, null).Mismatches.Where(m => turns.Contains(m.Target)).Select(m => m.Input),
                 Has.Member(start));
+        }
+
+        // When the quaternion curves would take the extension past its size,
+        // the nodes only Euler curves move keep their Euler targets and
+        // curves, before anything else is left out.
+        [Test]
+        public void EulerCurvesOverTheSizeLimitStayEuler()
+        {
+            using var avatar = new AnimatorAvatar();
+            var sway = avatar.Clip("Sway");
+            AnimationUtility.SetEditorCurve(sway, Moves("Glasses", "localEulerAnglesRaw.x"), AnimationCurve.Linear(0, 0, 4, 720));
+            AnimationUtility.SetEditorCurve(sway, Moves("Glasses", "localEulerAnglesRaw.y"), AnimationCurve.Linear(0, 0, 4, 360));
+            AddLayer(avatar, "Sway", sway);
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            var nodes = new Dictionary<GameObject, int>();
+            int Node(GameObject gameObject) => nodes.TryGetValue(gameObject, out var node) ? node : nodes[gameObject] = nodes.Count;
+            int Size(AvatarAnimatorData data) => System.Text.Encoding.UTF8.GetByteCount(JsonDom.Serialize(AvatarAnimatorData.Write(data)));
+            (string, bool)[] Turns(AvatarAnimatorData data) => data.Targets.Where(t => t.Property == "rotation").Select(t => (t.Channel, t.Euler)).ToArray();
+            string Left(AvatarAnimatorData data) => string.Join(" ", data.Omitted.Select(o => o.Kind + " " + o.Count));
+
+            var turned = capture.Resolve(Node);
+            Assert.That(Turns(turned), Is.EqualTo(new[] { ("x", false), ("y", false), ("z", false), ("w", false) }));
+            var size = Size(turned);
+            var left = Left(turned);
+
+            AvatarAnimatorCapture.MaximumBytes = size - 1;
+            var kept = capture.Resolve(Node);
+            Assert.That(Turns(kept), Is.EqualTo(new[] { ("x", true), ("y", true) }));
+            Assert.That(Left(kept), Is.EqualTo(left), "Nothing more is left out.");
+            Assert.That(Size(kept), Is.LessThan(size));
+        }
+
+        // Unity turns a clip's Euler angles into a rotation before it blends
+        // the clip with anything, so two states that turn a node about more
+        // than one axis pass, in the transition between them, through
+        // rotations their angles blended one by one do not give.
+        [Test]
+        public void EulerRotationsMatchUnityThroughATransition()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Ear", new Vector3(-24.142f, 36.583f, 28.858f));
+            var machine = Machine(avatar, "Ear", 1);
+            Switch(avatar, machine, .25f, true, Angles(avatar, "Down", "Ear", new Vector3(-24.142f, 36.583f, 28.858f)), Angles(avatar, "Up", "Ear", new Vector3(0, 0, 111)));
+            RotationsMatchUnity(avatar);
+        }
+
+        // Without Write Defaults, a state whose clip does not turn the node
+        // leaves it where the last frame left it: a transition out of that
+        // state blends from the rotation of the frame before, which has
+        // length 1, frame after frame. The transition into the state is not
+        // a whole number of frames long, so the frame it ends on, where the
+        // next one starts, does not depend on how its progress is rounded.
+        [Test]
+        public void ARotationKeptFromTheLastFrameMatchesUnity()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Tail", new Vector3(5, 10, 15));
+            var machine = Machine(avatar, "Tail", 1);
+            var idle = Angles(avatar, "Idle", "Tail", new Vector3(10, 20, 30));
+            var kept = avatar.Clip("Kept");
+            var roll = Angles(avatar, "Roll", "Tail", new Vector3(-40, 60, 80));
+            var states = new[] { idle, kept, roll }.Select(clip =>
+            {
+                var state = machine.AddState(clip.name);
+                state.motion = clip;
+                state.writeDefaultValues = false;
+                return state;
+            }).ToArray();
+            machine.defaultState = states[0];
+            foreach (var (from, to, on, duration) in new[] { (0, 1, true, .24f), (1, 2, true, .25f), (2, 0, false, .25f) })
+            {
+                var transition = states[from].AddTransition(states[to]);
+                transition.hasExitTime = false;
+                transition.duration = duration;
+                transition.AddCondition(on ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0, "Hat");
+            }
+            RotationsMatchUnity(avatar);
+        }
+
+        // A layer at half weight over a layer that turns the same node: its
+        // own rotation, the blend of its transition, has length 1 before it
+        // blends over the layer below, and so has what it leaves.
+        [Test]
+        public void ARotationOfALayerAtHalfWeightMatchesUnity()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Wing", new Vector3(0, 5, 0));
+            Machine(avatar, "Wing base", 1).AddState("Base").motion = Angles(avatar, "Base", "Wing", new Vector3(15, -30, 45));
+            Switch(avatar, Machine(avatar, "Wing", .5f), .25f, true, Angles(avatar, "Low", "Wing", new Vector3(50, 10, -20)), Angles(avatar, "High", "Wing", new Vector3(-70, 80, 30)));
+            RotationsMatchUnity(avatar);
+        }
+
+        // A tree adds the rotations of its children by their weights, each on
+        // the side of the sum so far, and what it gives has length 1 before a
+        // transition blends it with a clip. The children here are far apart,
+        // so the side each one is added on shows.
+        [Test]
+        public void RotationsOfATreeMatchUnity()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Fin", new Vector3(0, 0, 10));
+            var machine = Machine(avatar, "Fin", 1);
+            var tree = Tree(avatar, "Fin", (Angles(avatar, "Fin 1", "Fin", new Vector3(0, 0, 0)), .5f), (Angles(avatar, "Fin 2", "Fin", new Vector3(20, 170, 0)), .3f),
+                (Angles(avatar, "Fin 3", "Fin", new Vector3(0, -160, 40)), .4f));
+            Switch(avatar, machine, .25f, true, tree, Angles(avatar, "Fin 4", "Fin", new Vector3(80, 0, -60)));
+            RotationsMatchUnity(avatar);
+        }
+
+        // A tree with Write Defaults whose first child does not turn the node:
+        // the rest fills that child's weight, and the quaternion curves of the
+        // other child, written on the far side of the rest, are added on its side.
+        [Test]
+        public void ARotationOfATreeWithAChildThatLeavesItMatchesUnity()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Horn", new Vector3(5, 0, 0));
+            var turned = avatar.Clip("Horn turned");
+            var turn = Quaternion.Euler(20, 100, -50);
+            foreach (var (channel, value) in new[] { ("x", -turn.x), ("y", -turn.y), ("z", -turn.z), ("w", -turn.w) })
+                AnimationUtility.SetEditorCurve(turned, Moves("Horn", "m_LocalRotation." + channel), AnimationCurve.Constant(0, 1f / 60, value));
+            Machine(avatar, "Horn", 1).AddState("Horn").motion = Tree(avatar, "Horn", (avatar.Clip("Horn left"), .4f), (turned, .6f));
+            RotationsMatchUnity(avatar);
+        }
+
+        // A clip that turns a node around eight times between two keys: at
+        // the quarters of the clip the node is where it is at the ends, and
+        // the quaternion curves follow the turn all the same.
+        [Test]
+        public void ATurnThatGoesAroundMoreThanOnceMatchesUnity()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Fan", Vector3.zero);
+            var spin = avatar.Clip("Fan spin");
+            AnimationUtility.SetEditorCurve(spin, Moves("Fan", "localEulerAnglesRaw.x"), AnimationCurve.Constant(0, 2, 30));
+            AnimationUtility.SetEditorCurve(spin, Moves("Fan", "localEulerAnglesRaw.y"), AnimationCurve.Linear(0, 0, 2, 2880));
+            Machine(avatar, "Fan", 1).AddState("Spin").motion = spin;
+            RotationsMatchUnity(avatar);
+        }
+
+        // A child of the avatar root, turned to the angles, for a clip to turn.
+        static void Part(AnimatorAvatar avatar, string name, Vector3 angles)
+        {
+            var part = new GameObject(name).transform;
+            part.SetParent(avatar.Source.transform, false);
+            TransformUtils.SetInspectorRotation(part, angles);
+        }
+
+        // A clip that holds the object at the Euler angles.
+        static AnimationClip Angles(AnimatorAvatar avatar, string name, string path, Vector3 angles)
+        {
+            var clip = avatar.Clip(name);
+            for (var axis = 0; axis < 3; axis++)
+                AnimationUtility.SetEditorCurve(clip, Moves(path, "localEulerAnglesRaw." + "xyz"[axis]), AnimationCurve.Constant(0, 1f / 60, angles[axis]));
+            return clip;
+        }
+
+        static AnimatorStateMachine Machine(AnimatorAvatar avatar, string name, float weight)
+        {
+            avatar.Fx.AddLayer(name);
+            var layers = avatar.Fx.layers;
+            layers[layers.Length - 1].defaultWeight = weight;
+            avatar.Fx.layers = layers;
+            return layers[layers.Length - 1].stateMachine;
+        }
+
+        // Two states, the first the default, that the Hat toggle moves between over duration seconds.
+        static void Switch(AnimatorAvatar avatar, AnimatorStateMachine machine, float duration, bool writeDefaults, Motion off, Motion on)
+        {
+            var states = new[] { off, on }.Select((motion, i) =>
+            {
+                var state = machine.AddState(i == 0 ? "Off" : "On");
+                state.motion = motion;
+                state.writeDefaultValues = writeDefaults;
+                return state;
+            }).ToArray();
+            machine.defaultState = states[0];
+            foreach (var (from, to, hat) in new[] { (states[0], states[1], true), (states[1], states[0], false) })
+            {
+                var transition = from.AddTransition(to);
+                transition.hasExitTime = false;
+                transition.duration = duration;
+                transition.AddCondition(hat ? AnimatorConditionMode.If : AnimatorConditionMode.IfNot, 0, "Hat");
+            }
+        }
+
+        // A direct tree whose children's weights are parameters that stay at their defaults.
+        static BlendTree Tree(AnimatorAvatar avatar, string name, params (AnimationClip Clip, float Weight)[] children)
+        {
+            var tree = avatar.Asset(new BlendTree { name = name, blendType = BlendTreeType.Direct }, name + " tree.asset");
+            for (var c = 0; c < children.Length; c++)
+            {
+                var weight = name + " weight " + c;
+                avatar.Fx.AddParameter(new AnimatorControllerParameter { name = weight, type = AnimatorControllerParameterType.Float, defaultFloat = children[c].Weight });
+                tree.AddChild(children[c].Clip);
+                var added = tree.children;
+                added[c].directBlendParameter = weight;
+                tree.children = added;
+            }
+            EditorUtility.SetDirty(tree);
+            return tree;
+        }
+
+        // The export writes every rotation of the fixture as a quaternion, and
+        // Unity's Animator and the app's player show the same turns from the
+        // start and through the Hat toggle; with one turn's keys the other
+        // way about, they differ.
+        static void RotationsMatchUnity(AnimatorAvatar avatar)
+        {
+            var blend = avatar.Fx.layers.Single(l => l.name == "Blend").stateMachine;
+            blend.RemoveState(blend.states.Single(s => s.state.motion is BlendTree tree && tree.blendType != BlendTreeType.Simple1D).state);
+            AssetDatabase.SaveAssets();
+            var nodes = new Dictionary<GameObject, int>();
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            var resolved = capture.Resolve(gameObject => nodes.TryGetValue(gameObject, out var node) ? node : nodes[gameObject] = nodes.Count, null,
+                material => material.name == "Animator" ? 0 : -1);
+            // The targets keep their order through the file, so the bindings of those resolved show them.
+            var bindings = capture.Bindings(resolved);
+            var data = AvatarAnimatorData.Read(AvatarAnimatorData.Write(resolved));
+            var turns = Enumerable.Range(0, data.Targets.Count).Where(t => data.Targets[t].Property == "rotation").ToList();
+            Assert.That(turns.Select(t => (data.Targets[t].Channel, data.Targets[t].Euler)), Is.EqualTo(new[] { ("x", false), ("y", false), ("z", false), ("w", false) }));
+            Assert.That(Omitted(data, "rotationMixed"), Is.Zero);
+            var result = AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, data, bindings, null);
+            Assert.That(result.Unsupported, Is.Null);
+            Assert.That(result.Unbound, Is.Zero);
+            Assert.That(result.Mismatches.Where(m => turns.Contains(m.Target)).Select(m => $"{m.Input} {m.Frame} T{m.Target} {m.Unity} {m.Evaluator}"), Is.Empty);
+            Assert.That(result.Compared, Is.GreaterThan(1), "The start and the Hat toggle.");
+
+            var changed = AvatarAnimatorData.Read(AvatarAnimatorData.Write(data));
+            var moved = changed.Clips.SelectMany(clip => clip.Tracks).Where(track => changed.Targets[track.Target].Property == "rotation" && changed.Targets[track.Target].Channel == "y")
+                .First(track => track.Curves[0].Keys.Any(key => Math.Abs(key.Value) > .05));
+            foreach (var key in moved.Curves[0].Keys) key.Value = -key.Value;
+            Assert.That(AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, changed, bindings, null).Mismatches.Where(m => turns.Contains(m.Target)), Is.Not.Empty);
         }
 
         // Unity adds an additive layer's Transform curves to the pose, so they

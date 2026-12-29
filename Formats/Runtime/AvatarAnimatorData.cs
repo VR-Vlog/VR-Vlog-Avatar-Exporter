@@ -281,9 +281,12 @@ namespace VRVlog.AvatarAnimator
         // A translation, rotation or scale target is Channel of the local
         // position, rotation or scale of Node, in Unity's space as the curve
         // holds it (not glTF's), each one float. A rotation target is a
-        // quaternion channel (x, y, z or w), or with Euler an angle in degrees
+        // quaternion channel (x, y, z or w), the four of a node blended as
+        // one rotation (the evaluator's M17), or with Euler an angle in degrees
         // (x, y or z, Unity's localEulerAnglesRaw) that a player turns into a
-        // rotation with Quaternion.Euler after blending, as Unity does. The
+        // rotation with Quaternion.Euler after blending. Unity blends the
+        // rotations the angles make, so the exporter writes Euler targets
+        // only where the quaternion curves would not fit (see the README). The
         // rotation targets of one node are all Euler or all quaternion.
         // A muscle target is humanoid muscle Muscle (an index of Unity's
         // HumanTrait.MuscleName), which belongs to no node (Node is -1), its
