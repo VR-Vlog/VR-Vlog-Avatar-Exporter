@@ -347,13 +347,13 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return BaseLayerHand("baseLayerHandMidwayToNone", "none", false, true);
             yield return BaseLayerHand("baseLayerHandNoneToPoint", "point", true, false);
             yield return BaseLayerHand("baseLayerHandNoneToNone", "none", true, false);
-            // What a controller covers of the controllers below it (M18).
+            // What a controller covers of the controllers below it (M19).
             foreach (var c in Covers()) yield return c;
         }
 
         public static Case Find(string name) => Cases().Single(c => c.Name == name);
 
-        // M18: an FX over a Gesture that writes the first target (a position, a
+        // M19: an FX over a Gesture that writes the first target (a position, a
         // BlendShape or whether an object is active), which the FX does not
         // animate; its clips write the second. A layer of the FX that keeps values
         // (a state without Write Defaults playing a motion, or one without a motion
