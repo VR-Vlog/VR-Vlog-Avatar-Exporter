@@ -1948,6 +1948,32 @@ public static class AvatarAnimatorEvaluatorTests
             }
         }
 
+        // M19: an FX layer that keeps values covers the gesture's target with the
+        // rest. A Layer Control of a later layer that takes its weight to 0 at
+        // once counts from the next frame, for what the layer covers as for
+        // what it writes (M10).
+        b = new Builder();
+        go = b.Parameter("Go", "bool");
+        x = b.Target();
+        y = b.Target();
+        b.Layer("Base");
+        Builder.State(b.Layer("Keep"), "Y", b.Clip(0, false, (y, 1)), writeDefaults: false);
+        var lower = b.Layer("Lower");
+        var up = Builder.State(lower, "Up", -1);
+        var down = Builder.State(lower, "Down", -1);
+        lower.States[up].Transitions.Add(To(down).When(go, "if"));
+        lower.States[down].Behaviours.Add(new AvatarAnimatorData.Behaviour { Type = "layerControl", Playable = "fx", Layer = 1, GoalWeight = 0, BlendDuration = 0 });
+        Playable(b, "gesture");
+        Builder.State(b.Layer("Pose"), "Pose", b.Clip(0, false, (x, 4)));
+        e = b.Build();
+        e.Advance(Frame);
+        Check(e.Values[x] == 0 && e.Values[y] == 1, "an FX layer that keeps values covers the gesture's target with the rest");
+        e.Set(go, 1);
+        e.Advance(Frame);
+        Check(e.LayerWeight(1) == 0 && e.Values[x] == 0 && e.Values[y] == 1, "the layer still covers in the frame a later layer takes its weight to 0");
+        e.Advance(Frame);
+        Check(e.Values[x] == 4 && e.Values[y] == 0, "at weight 0 it covers nothing");
+
         // A float parameter only a skipped controller animates is still set by the host.
         (b, hat, node) = FxToggle();
         var amount = b.Parameter("Amount", "float");

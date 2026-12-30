@@ -20,12 +20,13 @@ namespace VRVlog.AvatarAnimator.Comparison
     // replays without Unity (Tools/Fixtures/AvatarAnimator).
     //
     // A case with layers in one controller plays it as the Animator's
-    // controller. A case with layers in more than one plays them as VRChat
+    // controller, unless its base layer's mask names transforms. Such a
+    // case, and a case with layers in more than one controller, plays as VRChat
     // stacks its playable layers (M15): a PlayableGraph whose
     // AnimationLayerMixerPlayable has the Gesture, the Action and the FX in
     // that order, the Action at weight 0, each masked with its base layer's
-    // body parts, as VRChat does, and the FX without muscles when its base
-    // layer has no mask (M16). The data's behaviours are played by the
+    // mask (the body parts, and the transforms when it names any), as VRChat
+    // does, and the FX without muscles when its base layer has no mask (M16). The data's behaviours are played by the
     // test, as plain Unity has no VRChat SDK (a StateMachineBehaviour of
     // this editor-only assembly cannot go on a state): after each frame, a
     // state that became a layer's current or next state is entered, and its
@@ -123,7 +124,9 @@ namespace VRVlog.AvatarAnimator.Comparison
                 var layerOwner = new List<(int Controller, int Layer)>();
                 for (var ci = 0; ci < data.Controllers.Count; ci++)
                     for (var l = 0; l < data.Controllers[ci].Layers.Count; l++) layerOwner.Add((ci, l));
-                if (played.Count == 1)
+                // A base layer's mask that names transforms masks the whole controller in
+                // VRChat, which only the graph does (M16).
+                if (played.Count == 1 && data.Controllers[played[0]].Layers[0].Mask?.Nodes == null)
                 {
                     animator.runtimeAnimatorController = controllers[played[0]];
                     animator.Rebind();
@@ -158,9 +161,8 @@ namespace VRVlog.AvatarAnimator.Comparison
                         var baseMask = data.Controllers[ci].Layers[0].Mask;
                         if (baseMask != null || data.Controllers[ci].Playable == "fx")
                         {
-                            var parts = new AvatarMask { name = "Playable " + i };
-                            for (var part = 0; part < (int)AvatarMaskBodyPart.LastBodyPart; part++)
-                                parts.SetHumanoidBodyPartActive((AvatarMaskBodyPart)part, baseMask != null && baseMask.Humanoid.Contains(part));
+                            // M16: the base layer's mask, its transforms too; no body part for an FX without one.
+                            var parts = Mask(c, baseMask ?? new AvatarAnimatorData.Mask(), "Playable " + i);
                             masks.Add(parts);
                             mixer.SetLayerMaskFromAvatarMask((uint)i, parts);
                         }
