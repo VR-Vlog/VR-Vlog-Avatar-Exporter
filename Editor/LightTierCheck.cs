@@ -49,7 +49,8 @@ namespace VRVlog.LilToonExporter
         // found to change.
         internal static void Apply(GameObject avatar, TexelDensity.Plan plan, ICollection<string> warnings, IEnumerable<Material> unbound = null)
         {
-            if (plan == null) return;
+            // A plan that already keeps every texture has nothing to judge.
+            if (plan == null || plan.KeepsEveryTextureFromHalving) return;
             Dictionary<Texture2D, Candidate> candidates;
             try
             {

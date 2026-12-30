@@ -184,7 +184,8 @@ namespace VRVlog.LilToonExporter.Tests
         // The list of textures to judge fails part way (here at the second
         // texture of the avatar): the export goes on, the judgement is not
         // asked, and every texture, listed or not, keeps its 最大 size and is
-        // not counted in the note.
+        // not counted in the note. A plan marked like that before the check
+        // (the animation's materials could not be listed) is not judged either.
         [Test]
         public void AFailingListOfCandidatesKeepsEveryTextureAtTheMaximumSize()
         {
@@ -217,6 +218,9 @@ namespace VRVlog.LilToonExporter.Tests
                 Assert.That(plan.KeepsFromHalving(unlisted), Is.True);
                 Assert.That(plan.KeepsFromHalving(measured), Is.True);
                 Assert.That(warnings, Is.Empty);
+                // The listing works now, but the plan is already marked.
+                LightTierCheck.Apply(quad, plan, warnings);
+                Assert.That(judged, Is.False);
             }
             finally
             {

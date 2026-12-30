@@ -296,9 +296,9 @@ namespace VRVlog.LilToonExporter
             internal void KeepFromHalving(IEnumerable<Texture> textures) { foreach (var texture in textures) if (texture != null) unhalved.Add(texture); }
             // For when the check cannot even list the textures it would judge:
             // every texture, listed or not, keeps its 最大 size.
-            bool everyUnhalved;
-            internal void KeepEveryTextureFromHalving() => everyUnhalved = true;
-            internal bool KeepsFromHalving(Texture texture) => texture != null && (everyUnhalved || unhalved.Contains(texture));
+            internal bool KeepsEveryTextureFromHalving { get; private set; }
+            internal void KeepEveryTextureFromHalving() => KeepsEveryTextureFromHalving = true;
+            internal bool KeepsFromHalving(Texture texture) => texture != null && (KeepsEveryTextureFromHalving || unhalved.Contains(texture));
 
             internal bool Measured(Texture texture) => texture != null && densities.ContainsKey(texture);
             internal double Density(Texture texture) => texture != null && densities.TryGetValue(texture, out var density) ? density : double.NaN;
