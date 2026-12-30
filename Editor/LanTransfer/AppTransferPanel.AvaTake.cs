@@ -14,7 +14,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal const string SendToAvaTakeKey = "VRVlog.LilToonExporter.SendToAvaTake";
         internal const string AvaTakeToggleText = "このPCのAvaTakeにも送る";
         internal const string SaveAndSendText = "VRMを保存して送る";
-        internal const string AvaTakeInstallText = "AvaTakeをインストールすると使えます";
+        internal const string AvaTakeInstallText = "AvaTakeをインストールすると使えます"; // 画面の文言
         internal const string AvaTakeUpdateText = "AvaTakeを更新すると使えます";
         // {0} is the line about the saved file.
         internal const string AvaTakeSendingText = "{0}・AvaTakeに送っています";
