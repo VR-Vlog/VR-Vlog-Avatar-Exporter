@@ -489,6 +489,56 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(AvatarAnimatorCrossCheck.Run(root, controllers, changed, withX, null).Mismatches.Select(m => (m.Input, m.Target)), Is.EqualTo(new[] { (fist, X) }));
         }
 
+        // The FX's base layer has a mask that names transforms and leaves Body
+        // out. VRChat masks the whole FX with it, so the Smile layer's move of
+        // Body does not show, on Unity's graph or in the evaluator; the hat and
+        // the smile, which no mask filters, still do. Data whose mask lets Body
+        // move (and leaves out another transform, so the graph still plays)
+        // moves it and differs.
+        [Test]
+        public void TheBaseLayersMaskKeepsTheFxOffATransform()
+        {
+            var (root, controller, data, bindings) = Build();
+            const int X = 2;
+            data.Targets.Add(new AvatarAnimatorData.Target { Node = 2, Property = "translation", Channel = "x", Rest = 0 });
+            var on = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(controller)).OfType<AnimationClip>().Single(clip => clip.name == "Clip3");
+            AnimationUtility.SetEditorCurve(on, EditorCurveBinding.FloatCurve("Body", typeof(Transform), "m_LocalPosition.x"), AnimationCurve.Constant(0, 1f / 60, .5f));
+            var track = new AvatarAnimatorData.Track { Target = X };
+            var curve = new ExpressionAnimationData.Curve();
+            curve.Keys.Add(new ExpressionAnimationData.Key { Time = 0, Value = .5, InTangent = 0, OutTangent = 0 });
+            curve.Keys.Add(new ExpressionAnimationData.Key { Time = 1.0 / 60, Value = .5, InTangent = 0, OutTangent = 0 });
+            track.Curves.Add(curve);
+            data.Clips[3].Tracks.Add(track);
+            var mask = new AvatarMask { name = "Base" };
+            mask.transformCount = 2;
+            mask.SetTransformPath(0, "Hat");
+            mask.SetTransformActive(0, true);
+            mask.SetTransformPath(1, "Body");
+            mask.SetTransformActive(1, false);
+            AssetDatabase.AddObjectToAsset(mask, controller);
+            var layers = controller.layers;
+            layers[0].avatarMask = mask;
+            controller.layers = layers;
+            AssetDatabase.SaveAssets();
+            data.Controllers[0].Layers[0].Mask = new AvatarAnimatorData.Mask { Nodes = new List<int> { 1 } };
+            data.Controllers[0].Layers[0].Mask.Humanoid.AddRange(Enumerable.Range(0, AvatarAnimatorData.BodyPartCount));
+            var withX = bindings.Concat(new[] { new AvatarAnimatorCrossCheck.Binding { Object = bindings[1].Renderer.gameObject, Path = "Body" } }).ToList();
+            data = AvatarAnimatorData.Read(AvatarAnimatorData.Write(data));
+
+            var result = AvatarAnimatorCrossCheck.Run(root, controller, data, withX, null);
+            Assert.That(result.Unsupported, Is.Null);
+            Assert.That((result.Inputs, result.Compared, result.Targets, result.Unbound), Is.EqualTo((9, 9, 3, 0)));
+            Assert.That(result.Mismatches.Select(m => $"{m.Input} {m.Frame} T{m.Target} {m.Unity} {m.Evaluator}"), Is.Empty);
+
+            var changed = AvatarAnimatorData.Read(AvatarAnimatorData.Write(data));
+            changed.Controllers[0].Layers[0].Mask.Nodes.Add(2);
+            changed.Targets.Add(new AvatarAnimatorData.Target { Node = 3, Property = "translation", Channel = "x", Rest = 0 });
+            var fist = ExporterLocalization.Format(AvatarAnimatorCrossCheck.GestureInput, ExporterLocalization.T(AvatarAnimatorCrossCheck.LeftHand), "Fist");
+            var differs = AvatarAnimatorCrossCheck.Run(root, controller, changed, withX, null);
+            Assert.That(differs.Unbound, Is.EqualTo(1));
+            Assert.That(differs.Mismatches.Select(m => (m.Input, m.Target)), Is.EqualTo(new[] { (fist, X) }));
+        }
+
         // Smile on also turns the object Head 90 degrees about y with the
         // four quaternion curves; over the 0.25 s transition the evaluator's
         // blend, normalized, follows Unity's.

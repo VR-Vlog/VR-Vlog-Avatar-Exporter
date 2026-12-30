@@ -347,9 +347,212 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return BaseLayerHand("baseLayerHandMidwayToNone", "none", false, true);
             yield return BaseLayerHand("baseLayerHandNoneToPoint", "point", true, false);
             yield return BaseLayerHand("baseLayerHandNoneToNone", "none", true, false);
+            // What a controller covers of the controllers below it (M19).
+            foreach (var c in Covers()) yield return c;
         }
 
         public static Case Find(string name) => Cases().Single(c => c.Name == name);
+
+        // M19: an FX over a Gesture that writes the first target (a position, a
+        // BlendShape or whether an object is active), which the FX does not
+        // animate; its clips write the second. A layer of the FX that keeps values
+        // (a state without Write Defaults playing a motion, or one without a motion
+        // entered from such a state) covers the first target with its rest, at any
+        // weight over 0 and whole; one that does not leaves it as the Gesture wrote
+        // it. A mask that leaves the transform out keeps the layer off it, the base
+        // layer's the whole controller. The Action's weight mixes what it covers.
+        static IEnumerable<Case> Covers()
+        {
+            int Five(Builder c, int o) => c.Constant(1, true, (o, 5));
+            int Six(Builder c, int o) => c.Constant(1, true, (o, 6));
+            int[] Only(Builder c, params int[] targets) => targets.Select(t => c.Case.Data.Targets[t].Node).ToArray();
+            var none = new int[0];
+            // The layer goes between a state that keeps values and another kind of state.
+            foreach (var kind in new[] { "position", "morph" })
+            {
+                var k = kind == "morph" ? "Morph" : "";
+                yield return Cover("coversOffToOn" + k, kind, (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, Six(c, o), true));
+                yield return Cover("coversOffToNoneOff" + k, kind, (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, -1, false));
+                yield return Cover("coversWeightHalf" + k, kind, (c, m, o, sw) => { c.Layer("Base"); c.State(c.Layer("Rest", .5), "Off", Five(c, o), false); });
+                yield return Cover("coversActionBlend" + k, kind, (c, m, o, sw) => CoverControl(c, sw),
+                    action: (c, m, o, sw) => c.State(c.Layer("Act"), "Off", Six(c, o), false));
+            }
+            yield return Cover("coversOnToOff", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Six(c, o), true, Five(c, o), false));
+            yield return Cover("coversOffToNoneOn", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, -1, true));
+            yield return Cover("coversNoneOnToOff", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, -1, true, Five(c, o), false));
+            yield return Cover("coversOffToOff", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, Six(c, o), false));
+            yield return Cover("coversOffToEmptyOn", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, c.Constant(1, true), true));
+            yield return Cover("coversOffToOnSecond", "position", (c, m, o, sw) => { c.Layer("Base"); CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, Six(c, o), true); });
+            yield return Cover("coversOffToOnMoving", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, Six(c, o), true), moving: true);
+            yield return Cover("coversOffToOffMoving", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, Six(c, o), false), moving: true);
+            yield return Cover("coversBothOff", "position", (c, m, o, sw) => c.State(c.Layer("Rest"), "Off", Five(c, o), false), gestureOff: true, moving: true);
+            yield return Cover("coversTree", "position", (c, m, o, sw) =>
+                c.State(c.Layer("Rest"), "Off", c.Tree("1d", c.Parameter("Blend", "float", .5), (Five(c, o), 0, 1), (Six(c, o), 1, 1)), false));
+            // The weight of the layer that keeps values.
+            yield return Cover("coversWeightZero", "position", (c, m, o, sw) => { c.Layer("Base"); c.State(c.Layer("Rest", 0), "Off", Five(c, o), false); });
+            yield return Cover("coversWeightChange", "position", (c, m, o, sw) =>
+            {
+                c.Layer("Base");
+                c.State(c.Layer("Rest"), "Off", Five(c, o), false);
+                c.Weight(.5, 1, .5).Weight(1.0, 1, 0).Weight(1.3, 1, .25);
+            });
+            yield return Cover("coversHalfUnderOn", "position", (c, m, o, sw) =>
+            {
+                c.Layer("Base");
+                c.State(c.Layer("Rest", .5), "Off", Five(c, o), false);
+                c.State(c.Layer("On"), "On", Six(c, o), true);
+            });
+            // Masks: the layer's own, the base layer's, and what no mask leaves out.
+            yield return Cover("coversSecondMasked", "position", (c, m, o, sw) => { c.Layer("Base"); c.State(c.Layer("Rest", mask: Mask(none, Only(c, o))), "Off", Five(c, o), false); });
+            yield return Cover("coversBaseMasked", "position", (c, m, o, sw) => { c.Layer("Base", mask: Mask(none, Only(c, o))); c.State(c.Layer("Rest"), "Off", Five(c, o), false); });
+            yield return Cover("coversBaseMaskedOnState", "position", (c, m, o, sw) =>
+            {
+                c.State(c.Layer("Base", mask: Mask(none, Only(c, o))), "On", Six(c, o), true);
+                c.State(c.Layer("Rest"), "Off", Five(c, o), false);
+            });
+            yield return Cover("coversFirstMaskedSecondOff", "position", (c, m, o, sw) =>
+            {
+                c.State(c.Layer("Rest", mask: Mask(none, Only(c, o))), "Off", Five(c, o), false);
+                c.State(c.Layer("Rest2"), "Off", c.Constant(1, true), false);
+            });
+            yield return Cover("coversSecondMaskedThirdOff", "position", (c, m, o, sw) =>
+            {
+                c.Layer("Base");
+                c.State(c.Layer("Rest", mask: Mask(none, Only(c, o))), "Off", Five(c, o), false);
+                c.State(c.Layer("Rest2"), "Off", c.Constant(1, true), false);
+            });
+            yield return Cover("coversBaseMaskedAll", "position", (c, m, o, sw) => { c.Layer("Base", mask: Mask(none, none)); c.State(c.Layer("Rest"), "Off", Five(c, o), false); });
+            yield return Cover("coversMaskIncludes", "position", (c, m, o, sw) => c.State(c.Layer("Rest", mask: Mask(none, Only(c, m, o))), "Off", Five(c, o), false));
+            yield return Cover("coversFirstMasked", "position", (c, m, o, sw) => c.State(c.Layer("Rest", mask: Mask(none, Only(c, o))), "Off", Five(c, o), false));
+            yield return Cover("coversFirstMaskedMorph", "morph", (c, m, o, sw) => c.State(c.Layer("Rest", mask: Mask(none, Only(c, o))), "Off", Five(c, o), false));
+            yield return Cover("coversPartsOnlyMask", "position", (c, m, o, sw) => c.State(c.Layer("Rest", mask: Mask(new[] { 7 })), "Off", Five(c, o), false));
+            // Whether an object is active.
+            yield return Cover("coversActive", "active", (c, m, o, sw) => c.State(c.Layer("Rest"), "Off", Five(c, o), false));
+            yield return Cover("coversActiveOn", "active", (c, m, o, sw) => c.State(c.Layer("Rest"), "On", Five(c, o), true));
+            yield return Cover("coversActiveMasked", "active", (c, m, o, sw) => c.State(c.Layer("Rest", mask: Mask(none, Only(c, o))), "Off", Five(c, o), false));
+            // The FX animates the first target too, in a state it is not in: M15 as before.
+            yield return Cover("coversOwnSameLayer", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, c.Constant(1, true, (m, 7)), false));
+            yield return Cover("coversOwnOtherLayer", "position", (c, m, o, sw) =>
+            {
+                c.State(c.Layer("Rest"), "Off", Five(c, o), false);
+                CoverTwo(c, c.Layer("Writer"), sw, -1, true, c.Constant(1, true, (m, 7)), true);
+            });
+            // The Action between them, blended in by the FX, and the FX over the Action.
+            yield return Cover("coversActionZero", "position", (c, m, o, sw) => c.State(c.Layer("Rest"), "On", Five(c, o), true),
+                action: (c, m, o, sw) => c.State(c.Layer("Act"), "Off", Six(c, o), false));
+            yield return Cover("coversActionBlendOn", "position", (c, m, o, sw) => CoverControl(c, sw),
+                action: (c, m, o, sw) => c.State(c.Layer("Act"), "On", Six(c, o), true));
+            yield return Cover("coversFxOverAction", "position", (c, m, o, sw) => { CoverControl(c, sw); c.State(c.Layer("Rest"), "Off", Five(c, o), false); },
+                action: (c, m, o, sw) => c.State(c.Layer("Act"), "On", c.Constant(1, true, (m, 8)), true));
+            yield return Cover("coversFxOnOverAction", "position", (c, m, o, sw) => { CoverControl(c, sw); c.State(c.Layer("Rest"), "On", Five(c, o), true); },
+                action: (c, m, o, sw) => c.State(c.Layer("Act"), "On", c.Constant(1, true, (m, 8)), true));
+            // What the layer holds of its own in a state without a motion or Write Defaults.
+            yield return Cover("coversOnToNoneOff", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), true, -1, false));
+            yield return Cover("coversNoneOnToNoneOff", "position", (c, m, o, sw) => CoverTwo(c, c.Layer("Rest"), sw, -1, true, -1, false));
+            yield return Cover("coversOnToNoneOffSecond", "position", (c, m, o, sw) => { c.Layer("Base"); CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), true, -1, false); });
+            yield return Cover("coversNoneOnToOffSecond", "position", (c, m, o, sw) => { c.Layer("Base"); CoverTwo(c, c.Layer("Rest"), sw, -1, true, Five(c, o), false); });
+            yield return Cover("coversOffToNoneOnSecond", "position", (c, m, o, sw) => { c.Layer("Base"); CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, -1, true); });
+            yield return Cover("coversOffToNoneOffSecond", "position", (c, m, o, sw) => { c.Layer("Base"); CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, -1, false); });
+            yield return Cover("coversWeightZeroNoneOff", "position", (c, m, o, sw) =>
+            {
+                c.Layer("Base");
+                CoverTwo(c, c.Layer("Rest"), sw, Five(c, o), false, -1, false);
+                c.Weight(.9, 1, 0).Weight(1.0, 1, 1);
+            }, back: false);
+            // A transition interrupted from its source a moment in, or from its
+            // destination; the three states are with Write Defaults (on), without
+            // (off), or without a motion (none).
+            foreach (var (shape, second, destination) in new[]
+            {
+                ("off on on", false, false), ("on off on", false, false), ("on on off", false, false), ("off off on", false, false),
+                ("on none off", false, false), ("off none on", false, false), ("on off on", true, false), ("on none off", true, false),
+                ("off on on", false, true), ("on off on", false, true), ("on on off", false, true), ("off on none", false, true),
+                ("none off on", false, true), ("none off none", false, true), ("on off on", true, true),
+            })
+            {
+                var kinds = shape.Split(' ');
+                var name = "coversInterrupted" + (destination ? "Later" : "") + string.Concat(kinds.Select(kind => char.ToUpperInvariant(kind[0]) + kind.Substring(1))) + (second ? "Second" : "");
+                yield return Cover(name, "position", (c, m, o, sw) =>
+                {
+                    if (second) c.Layer("Base");
+                    var layer = c.Layer("Rest");
+                    var states = kinds.Select((kind, i) => c.State(layer, "S" + i + kind, kind == "none" ? -1 : c.Constant(1, true, (o, 5 + i)), kind != "off")).ToArray();
+                    var first = To(states[1], duration: .3).When(sw, "equals", 1);
+                    first.InterruptionSource = destination ? "destination" : "source";
+                    layer.States[states[0]].Transitions.Add(first);
+                    layer.States[states[destination ? 1 : 0]].Transitions.Add(To(states[2], duration: .3).When(sw, "equals", 2));
+                    layer.States[states[2]].Transitions.Add(To(states[0], duration: .3).When(sw, "equals", 0));
+                }, steps: true, interrupt: true);
+            }
+            // A synced layer keeps values as its states say, with its own motions.
+            foreach (var (name, off, motion) in new[] { ("coversSynced", true, true), ("coversSyncedSourceNone", true, false), ("coversSyncedOn", false, true) })
+                yield return Cover(name, "position", (c, m, o, sw) =>
+                {
+                    var source = c.Layer("Source");
+                    CoverTwo(c, source, sw, motion ? Five(c, o) : -1, !off, motion ? Six(c, o) : -1, !off);
+                    var synced = c.Layer("Synced");
+                    synced.SyncedLayer = 0;
+                    synced.Machines[0].Name = source.Machines[0].Name;
+                    c.State(synced, source.States[0].Name, c.Constant(1, true, (o, 7)), !off);
+                    c.State(synced, source.States[1].Name, -1, !off);
+                    synced.Machines[0].DefaultState = source.Machines[0].DefaultState;
+                });
+        }
+
+        // Two states, to the second while Sw is 1 and back at 0, over 0.3 s.
+        static void CoverTwo(Builder c, AvatarAnimatorData.Layer layer, int sw, int motionA, bool defaultsA, int motionB, bool defaultsB)
+        {
+            var a = c.State(layer, "A" + (defaultsA ? "on" : "off") + (motionA < 0 ? "None" : ""), motionA, defaultsA);
+            var b = c.State(layer, "B" + (defaultsB ? "on" : "off") + (motionB < 0 ? "None" : ""), motionB, defaultsB);
+            layer.States[a].Transitions.Add(To(b, duration: .3).When(sw, "equals", 1));
+            layer.States[b].Transitions.Add(To(a, duration: .3).When(sw, "equals", 0));
+        }
+
+        // A layer of the FX without motions that blends the Action in while Sw is 1 and out at 0.
+        static void CoverControl(Builder c, int sw)
+        {
+            var layer = c.Layer("Ctl");
+            var idle = c.State(layer, "Idle", -1, true);
+            var go = c.State(layer, "Go", -1, true);
+            layer.States[idle].Transitions.Add(To(go).When(sw, "equals", 1));
+            layer.States[go].Transitions.Add(To(idle).When(sw, "equals", 0));
+            c.PlayableControl(layer, idle, "action", 0, .3);
+            c.PlayableControl(layer, go, "action", 1, .3);
+        }
+
+        // The Gesture rests in a clip writing the first target (moving: goes to
+        // another and back with Face; gestureOff: without Write Defaults). fx
+        // and action build their layers from (the first target, the second, Sw).
+        static Case Cover(string name, string kind, Action<Builder, int, int, int> fx, Action<Builder, int, int, int> action = null, bool gestureOff = false,
+            bool moving = false, bool steps = false, bool interrupt = false, bool back = true)
+        {
+            var c = new Builder(name, steps ? 2.0 : 1.6);
+            var face = c.Parameter("Face", "int");
+            var sw = c.Parameter("Sw", "int");
+            var moved = kind == "morph" ? c.Morph(1) : kind == "active" ? c.Target(0, true) : c.Position(1);
+            var other = c.Position(1);
+            c.Controller("fx");
+            fx(c, moved, other, sw);
+            c.Controller("gesture");
+            var layer = c.Layer("Face");
+            var a = c.State(layer, "A", c.Constant(1, true, (moved, kind == "active" ? 1 : 3)), !gestureOff);
+            if (moving)
+            {
+                var b = c.State(layer, "B", c.Constant(1, true, (moved, 4)), !gestureOff);
+                layer.States[a].Transitions.Add(To(b, duration: .31).When(face, "equals", 1));
+                layer.States[b].Transitions.Add(To(a, duration: .29).When(face, "equals", 0));
+                c.Input(.3, face, 1).Input(.9, face, 0);
+            }
+            if (action != null)
+            {
+                c.Controller("action");
+                action(c, moved, other, sw);
+            }
+            if (interrupt) c.Input(.5, sw, 1).Input(.6, sw, 2).Input(1.3, sw, 0);
+            else if (back) c.Input(.5, sw, 1).Input(1.1, sw, 0);
+            else c.Input(.5, sw, 1);
+            return c.Case;
+        }
 
         // The toggle an exported avatar has: Any State into Off or On, 0 s,
         // Write Defaults off, clips of one frame.

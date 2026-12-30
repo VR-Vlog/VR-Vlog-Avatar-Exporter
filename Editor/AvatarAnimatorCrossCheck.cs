@@ -42,8 +42,10 @@ namespace VRVlog.LilToonExporter
     // PlayableGraph plays them as VRChat stacks them (M15): an
     // AnimationLayerMixerPlayable with the Gesture, the Action and the FX in
     // that order, at the weights the evaluator starts them at (the Action at
-    // 0), each masked with its base layer's body parts, and the FX without
-    // the muscles when its base layer has no mask (M16). A Playable Layer Control on the Gesture or the Action blends that
+    // 0), each masked with its base layer's mask (the body parts, and the
+    // transforms when it names any), and the FX without
+    // the muscles when its base layer has no mask (M16). The FX alone plays on
+    // the graph too when its base layer's mask leaves out a transform the data moves. A Playable Layer Control on the Gesture or the Action blends that
     // input's weight from the next frame, and the parameters go to every
     // controller, as VRChat sets them on each.
     internal static class AvatarAnimatorCrossCheck
@@ -272,7 +274,12 @@ namespace VRVlog.LilToonExporter
             var probe = new AvatarAnimatorEvaluator(data, () => 0);
             var played = Enumerable.Range(0, data.Controllers.Count)
                 .Select(c => c < controllers.Count && probe.SkipReason(c) == null ? controllers[c] : null).ToList();
-            var graph = muscles.Count > 0 || played.Skip(1).Any(c => c != null);
+            // A base layer's mask that leaves out a transform the data moves masks the
+            // whole controller in VRChat, which only the graph does (M16).
+            bool LeavesOut(AvatarAnimatorData.Controller c) => c.Layers.Count > 0 && c.Layers[0].Mask?.Nodes is List<int> nodes &&
+                data.Targets.Any(target => IsTransform(target.Property) && !nodes.Contains(target.Node));
+            var graph = muscles.Count > 0 || played.Skip(1).Any(c => c != null) ||
+                Enumerable.Range(0, played.Count).Any(c => played[c] != null && LeavesOut(data.Controllers[c]));
             var player = new UnityPlayer(animator, data, readBehaviour, graph ? played : null);
             var poses = muscles.Count > 0 ? new MuscleReader(animator, root.transform) : null;
             using (HookBehaviours ? new Hooks(player) : null)
@@ -310,6 +317,13 @@ namespace VRVlog.LilToonExporter
             }
             result.Seconds = clock.Elapsed.TotalSeconds;
             return result;
+        }
+
+        // The mask of the controller's base layer, through the controllers that override its clips.
+        static AvatarMask BaseMask(RuntimeAnimatorController controller)
+        {
+            for (var passed = 0; controller is AnimatorOverrideController over && passed < 16; passed++) controller = over.runtimeAnimatorController;
+            return controller is UnityEditor.Animations.AnimatorController source && source.layers.Length > 0 ? source.layers[0].avatarMask : null;
         }
 
         // The object Unity's Animator binds a curve path to, as the capture read it.
@@ -885,14 +899,25 @@ namespace VRVlog.LilToonExporter
                     inputs[c] = i;
                     graph.Connect(playable, 0, mixer, i);
                     mixer.SetInputWeight(i, data.Controllers[c].Playable == "action" ? 0 : 1);
-                    // M16: VRChat masks each playable with its base layer's body
-                    // parts, and applies no muscle of an FX whose base layer has no mask.
+                    // M16: VRChat masks each playable with its base layer's mask, the
+                    // transforms as the controller's own mask names them, and applies no
+                    // muscle of an FX whose base layer has no mask.
                     var baseMask = data.Controllers[c].Layers.Count > 0 ? data.Controllers[c].Layers[0].Mask : null;
+                    var transforms = BaseMask(controllers[c]);
                     if (baseMask != null || data.Controllers[c].Playable == "fx")
                     {
                         var parts = new AvatarMask { name = "Playable " + i, hideFlags = HideFlags.HideAndDontSave };
                         for (var part = 0; part < (int)AvatarMaskBodyPart.LastBodyPart; part++)
                             parts.SetHumanoidBodyPartActive((AvatarMaskBodyPart)part, baseMask != null && baseMask.Humanoid.Contains(part));
+                        if (transforms != null)
+                        {
+                            parts.transformCount = transforms.transformCount;
+                            for (var k = 0; k < transforms.transformCount; k++)
+                            {
+                                parts.SetTransformPath(k, transforms.GetTransformPath(k));
+                                parts.SetTransformActive(k, transforms.GetTransformActive(k));
+                            }
+                        }
                         masks.Add(parts);
                         mixer.SetLayerMaskFromAvatarMask((uint)i, parts);
                     }
