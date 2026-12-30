@@ -20,7 +20,7 @@ namespace VRVlog.AvatarAnimator
     // The marks name rules the README explains ("Avatar animator evaluator").
     // M1-M7, M11-M14, M17 and M19 are measured: Tests/AnimatorComparison records Unity's Animator
     // and Tools/Fixtures/AvatarAnimator replays the recordings here.
-    // M1 an animated activeSelf is on at any value other than 0; M2 an exit
+    // M1 an animated activeSelf is on above .001 in magnitude; M2 an exit
     // time e is crossed when the state's normalized time passes e (e >= 1
     // once, e < 1 at each loop after the start), and the rest of the frame
     // already advances the transition and its destination; M3 a layer whose
@@ -216,8 +216,8 @@ namespace VRVlog.AvatarAnimator
         // M9.
         public const double EmptyLength = 1;
 
-        // Unity turns an animated activeSelf on at any value other than 0, negative too.
-        public static bool Active(double value) => value != 0;
+        // M1: Animator applies this same test to activeSelf and Renderer.enabled.
+        public static bool Active(double value) => Math.Abs((float)value) > .001f;
 
         // The omitted kinds that change how the controller moves: playing
         // without them would take other transitions than Unity.
@@ -447,7 +447,8 @@ namespace VRVlog.AvatarAnimator
             internal bool Poses;
             internal bool Started, Transitioning, Frozen, ActiveFromAny;
             internal int State = -1, Next = -1;
-            internal double Time, NextTime, Progress, Duration;
+            internal double Time, NextTime, Progress;
+            internal float TransitionUnit;
             internal AvatarAnimatorData.Transition Active;
             internal double Weight, WeightFrom, WeightGoal, WeightDuration, WeightElapsed;
             internal bool WeightBlending;
@@ -1204,7 +1205,7 @@ namespace VRVlog.AvatarAnimator
                 if (Crosses(layer.WatchTime, layer.Time, layer.PendingTime)) return false;
                 if (!layer.Transitioning) continue;
                 layer.PendingNext = AdvanceTime(states[layer.Next], layer.NextTime, dt, layer.SettledNextLength);
-                layer.PendingProgress = layer.Progress + (layer.Duration > 0 ? dt / layer.Duration : 1);
+                layer.PendingProgress = AdvanceProgress(layer, dt);
                 if (layer.PendingProgress >= 1 || Crosses(layer.WatchNext, layer.NextTime, layer.PendingNext)) return false;
             }
             Changed = false;
@@ -1405,7 +1406,7 @@ namespace VRVlog.AvatarAnimator
             {
                 next0 = layer.NextTime;
                 layer.NextTime = AdvanceTime(states[layer.Next], next0, dt, StateLength(states[layer.Next]));
-                layer.Progress += layer.Duration > 0 ? dt / layer.Duration : 1;
+                layer.Progress = AdvanceProgress(layer, dt);
                 if (layer.Progress >= 1)
                 {
                     // M3: a layer whose transition ended this frame starts none until the next.
@@ -1552,14 +1553,26 @@ namespace VRVlog.AvatarAnimator
             return ResolveEntry(layer, m.Parent, depth);
         }
 
+        // M3: Animator rounds each division and the sum to single precision.
+        // For a relative duration it first puts the step in units of the
+        // source state's length. Folding the divisions together can move
+        // the first frame on which the next transition may start.
+        static double AdvanceProgress(LayerRun layer, double dt)
+        {
+            var units = (float)((float)dt / layer.TransitionUnit);
+            var step = (float)(units / (float)layer.Active.Duration);
+            return (float)(layer.Progress + step);
+        }
+
         void Fire(LayerRun layer, AvatarAnimatorData.Transition transition, int destination, bool fromAny,
             double sourceLength, double overshoot)
         {
-            var duration = transition.HasFixedDuration ? transition.Duration : transition.Duration * sourceLength;
+            var unit = transition.HasFixedDuration ? 1f : (float)sourceLength;
+            var instant = (float)transition.Duration <= 0 || unit <= 0;
             // A layer that enters its own state again at once, each frame (an Any
             // State transition that may go to itself, say), repeats the frame
             // exactly; Settles decides whether the frames to come are the same.
-            if (!layer.Transitioning && destination == layer.State && !transition.HasExitTime && duration <= 0 && layer.Repeated == null)
+            if (!layer.Transitioning && destination == layer.State && !transition.HasExitTime && instant && layer.Repeated == null)
                 layer.Repeated = transition;
             else moved = true;
             // M4: the triggers the transitions passed are used up at the end of the frame.
@@ -1582,7 +1595,7 @@ namespace VRVlog.AvatarAnimator
             layer.Next = destination;
             layer.NextTime = transition.Offset;
             layer.Progress = 0;
-            layer.Duration = duration;
+            layer.TransitionUnit = unit;
             if (restart)
             {
                 layer.EnterSerial++;
@@ -1593,10 +1606,12 @@ namespace VRVlog.AvatarAnimator
             {
                 var states = layer.Layer.States;
                 layer.NextTime = AdvanceTime(states[destination], layer.NextTime, overshoot, StateLength(states[destination]));
-                if (layer.Duration > 0) layer.Progress = overshoot / layer.Duration;
+                // Unity takes this part from the normalized time past the exit
+                // time, so the last digits differ here (2026-12-30 decision).
+                if (!instant) layer.Progress = AdvanceProgress(layer, overshoot);
             }
             // M3: a transition of no length ends now; the next waits a frame.
-            if (layer.Duration <= 0 || layer.Progress >= 1) Complete(layer);
+            if (instant || layer.Progress >= 1) Complete(layer);
         }
 
         // A layer that passed keeps no Out, so rebuild it before copying.

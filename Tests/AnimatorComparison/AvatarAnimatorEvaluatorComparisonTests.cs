@@ -60,6 +60,62 @@ namespace VRVlog.AvatarAnimator.Comparison
             Assert.That(mismatch, Is.Null);
         }
 
+        // Compare the clock directly: the last blend alone cannot distinguish
+        // a transition just short of completion from one that already ended.
+        // fps 0 plays the uneven frame times of the recordings.
+        [TestCase(60, 1f, .2f, true)]
+        [TestCase(60, 1f, .24f, true)]
+        [TestCase(60, 1f, .25f, true)]
+        [TestCase(30, 1f, .2f, true)]
+        [TestCase(50, 1f, .2f, true)]
+        [TestCase(24, .7f, .2f, false)]
+        [TestCase(50, .7f, .4f, false)]
+        [TestCase(90, .7f, .3f, false)]
+        [TestCase(120, 2f, .1f, false)]
+        [TestCase(0, 1f, .2f, true)]
+        [TestCase(0, .7f, .3f, false)]
+        public void TransitionChainMatchesUnity(int fps, float length, float duration, bool fixedDuration) =>
+            Assert.That(ChainMismatch(fps, length, duration, fixedDuration), Is.Null);
+
+        // The first frame on which Unity and the evaluator are not in the
+        // same transition with the same progress, null when there is none.
+        static string ChainMismatch(int fps, float length, float duration, bool fixedDuration)
+        {
+            var c = AvatarAnimatorComparison.TransitionChain(length, duration, fixedDuration);
+            var evaluator = new AvatarAnimatorEvaluator(AvatarAnimatorData.Read(AvatarAnimatorData.Write(c.Data)), () => 0);
+            var states = c.Data.Controllers[0].Layers[0].States;
+            // Unity takes deltaTime as a float.
+            var steps = fps > 0 ? Enumerable.Repeat((double)(1f / fps), (int)c.Seconds * fps).ToArray() : AvatarAnimatorComparison.Steps(c, "jitter");
+            if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets", Folder.Substring("Assets/".Length));
+            var root = new GameObject("Chain");
+            try
+            {
+                new GameObject(Path(0)).transform.SetParent(root.transform, false);
+                var animator = root.AddComponent<Animator>();
+                animator.runtimeAnimatorController = Controller(c, 0, Folder + "/Chain.controller");
+                animator.Rebind();
+                for (int frame = 0; frame < steps.Length; frame++)
+                {
+                    if (frame == 1)
+                    {
+                        animator.SetBool("Go", true);
+                        evaluator.Set(0, 1);
+                    }
+                    animator.Update((float)steps[frame]);
+                    evaluator.Advance(steps[frame]);
+                    var next = evaluator.NextState(0);
+                    if (next >= 0 != animator.IsInTransition(0)) return $"frame {frame}: in a transition, Unity {animator.IsInTransition(0)}";
+                    if (next < 0) continue;
+                    if (Animator.StringToHash(states[next].Name) != animator.GetNextAnimatorStateInfo(0).shortNameHash) return $"frame {frame}: evaluator goes to {states[next].Name}";
+                    var progress = (double)animator.GetAnimatorTransitionInfo(0).normalizedTime;
+                    if (evaluator.TransitionProgress(0) != progress) return $"frame {frame}: progress, Unity {progress:R}, evaluator {evaluator.TransitionProgress(0):R}";
+                }
+                if (animator.GetCurrentAnimatorStateInfo(0).shortNameHash != Animator.StringToHash("C")) return "Unity does not end in C";
+                return states[evaluator.State(0)].Name == "C" ? null : "the evaluator does not end in C";
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         // The humanoid cases with more than one controller, played again over
         // a host pose: one more input under the Gesture, at weight 1 without
         // a mask, whose controller holds AvatarAnimatorComparison.HostPose,
