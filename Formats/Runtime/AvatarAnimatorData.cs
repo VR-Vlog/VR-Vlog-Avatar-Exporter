@@ -282,7 +282,7 @@ namespace VRVlog.AvatarAnimator
         // position, rotation or scale of Node, in Unity's space as the curve
         // holds it (not glTF's), each one float. A rotation target is a
         // quaternion channel (x, y, z or w), the four of a node blended as
-        // one rotation (the evaluator's M17), or with Euler an angle in degrees
+        // one rotation (the evaluator's M18), or with Euler an angle in degrees
         // (x, y or z, Unity's localEulerAnglesRaw) that a player turns into a
         // rotation with Quaternion.Euler after blending. Unity blends the
         // rotations the angles make, so the exporter writes Euler targets

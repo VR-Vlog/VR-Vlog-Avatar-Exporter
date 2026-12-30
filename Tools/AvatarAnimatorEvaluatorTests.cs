@@ -519,7 +519,7 @@ public static class AvatarAnimatorEvaluatorTests
             Check(Math.Abs(shown[c] - q[c]) < 1e-6, what + ": " + AvatarAnimatorData.QuaternionChannels[c] + " = " + shown[c] + ", expected " + q[c]);
     }
 
-    // M17: the four quaternion targets of a node blend as one rotation.
+    // M18: the four quaternion targets of a node blend as one rotation.
     static void Turns()
     {
         var rest = Turned(5, 10, 15);
@@ -675,6 +675,56 @@ public static class AvatarAnimatorEvaluatorTests
             Run(e, .5);
             Near(e.FxWeight, .5, "the FX's weight");
             Shows(e, turn, Mixed(rest, high, .5), "a controller at half weight blends its rotation over the rest");
+        }
+
+        // M5: a blend from a state without a motion (Write Defaults) holds the turn by the
+        // destination's weight only, and so does its still copy. Interrupted halfway, the copy
+        // nears the next state's turn and shows over the layer below by the part of the blend
+        // that holds a value, each time on the nearer side and at length 1 (the clips hold the
+        // turns on far sides, so one channel at a time would give another rotation).
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var stop = b.Parameter("Stop", "bool");
+            var turn = Turn(b, 7, rest);
+            var below = Turned(15, -30, 45);
+            if (Dot(below, high) > 0) below = Negative(below);
+            var far = Dot(high, low) > 0 ? Negative(low) : low;
+            var bottom = b.Layer("Bottom");
+            Builder.State(bottom, "Base", b.Clip(1, true, Holds(turn, below)));
+            var top = b.Layer("Top");
+            var idle = Builder.State(top, "Idle", -1, writeDefaults: true);
+            var up = Builder.State(top, "High", b.Clip(1, true, Holds(turn, high)));
+            var down = Builder.State(top, "Low", b.Clip(1, true, Holds(turn, far)));
+            var slow = To(up, duration: 1).When(go, "if");
+            slow.InterruptionSource = "source";
+            top.States[idle].Transitions.Add(slow);
+            top.States[idle].Transitions.Add(To(down, duration: 1).When(stop, "if"));
+            var e = b.Build();
+            e.Advance(Frame);
+            Shows(e, turn, below, "a state without a motion leaves the turn to the layer below");
+            e.Set(go, 1);
+            e.Advance(Frame);
+            e.Set(go, 0);
+            e.Advance(.5);
+            Check(e.NextState(1) == up, "the blend toward the first turn runs");
+            Near(e.TransitionProgress(1), .5, "halfway");
+            Shows(e, turn, Mixed(below, high, .5), "a blend from a state without a motion shows the turn by the destination's weight");
+            e.Set(stop, 1);
+            e.Advance(Frame);
+            Check(e.NextState(1) == down && e.TransitionProgress(1) == 0, "the source's other transition interrupts");
+            Shows(e, turn, Mixed(below, high, .5), "the still copy shows what the blend showed");
+            e.Advance(.5);
+            Shows(e, turn, Mixed(below, Mixed(high, low, .5), .75), "the copy nears the next turn and shows by the part that holds a value");
+            Run(e, 1);
+            Shows(e, turn, low, "and ends at the next state's turn");
+            var skipped = Lockstep(b, 150, (played, frame) =>
+            {
+                if (frame == 5) played.Set(go, 1);
+                if (frame == 6) played.Set(go, 0);
+                if (frame == 30) played.Set(stop, 1);
+            });
+            Check(Count(skipped, 31, 80) == 0, "a still copy that holds a turn by a part of its weight plays every frame");
         }
 
         // A rotation with only three of its channels as targets blends one channel at a time, as before.
@@ -1051,7 +1101,8 @@ public static class AvatarAnimatorEvaluatorTests
         b.Data.Targets.Add(new AvatarAnimatorData.Target { Node = 0, Property = "morph", Morph = 2, Rest = 30, Baked = 30, End = 100 });
         var morph = b.Data.Targets.Count - 1;
         var layer = b.Layer("Base");
-        var idle = Builder.State(layer, "Idle", -1);
+        // An empty clip: the base layer does not blend a state without a motion (M17).
+        var idle = Builder.State(layer, "Idle", b.Clip(0, false));
         layer.States[idle].WriteDefaults = true;
         var on = Builder.State(layer, "On", b.Clip(0, false, (morph, 80)));
         layer.States[idle].Transitions.Add(To(on, duration: 1).When(go, "if"));
