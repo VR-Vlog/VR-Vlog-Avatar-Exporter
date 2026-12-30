@@ -613,9 +613,17 @@ namespace VRVlog.LilToonExporter
             foreach (var parameter in data.Parameters)
                 if (parameter.Origin != "expression")
                     parameter.Origin = VrChatParameterDriver.BuiltIn.Contains(parameter.Name) || physBones != null && physBones.Contains(parameter.Name) ? "builtin" : "animator";
-            // Over the size, the parts' enabled curves go first (they count as
-            // before), then the BlendShape curves.
+            // Over the size, the nodes only Euler curves turn keep those curves
+            // first, as files had them before (TransformTargets); then the
+            // parts' enabled curves go (they count as before), then the
+            // BlendShape curves.
+            eulerKept = false;
             Build(node, sources, material, constraint, true, part);
+            if (eulerTurned > 0 && OverMaximumBytes())
+            {
+                eulerKept = true;
+                Build(node, sources, material, constraint, true, part);
+            }
             if (partTargetCount > 0 && OverMaximumBytes())
                 Build(node, sources, material, constraint, true, part = null);
             if (morphBinds.Count > 0 && OverMaximumBytes())
@@ -623,6 +631,11 @@ namespace VRVlog.LilToonExporter
             RenumberAgain();
             return data;
         }
+
+        // Whether the nodes only Euler curves turn keep their Euler curves, and
+        // how many of them the last Build gave quaternion curves (TransformTargets).
+        bool eulerKept;
+        int eulerTurned;
 
         bool OverMaximumBytes() => Encoding.UTF8.GetByteCount(JsonDom.Serialize(AvatarAnimatorData.Write(data))) > MaximumBytes;
 
@@ -872,53 +885,80 @@ namespace VRVlog.LilToonExporter
         // layer that is not additive moves, ordered by kind, node and channel,
         // and returns each Transform curve's target, or -1
         // when the file has no node for its object. Rest is the object's local
-        // value when the file is written, which its glTF node holds; that of
-        // an Euler rotation is the angles the inspector shows, those Unity's
-        // Animator starts the channels a clip leaves from. The rotation
-        // targets of a node are all Euler or all quaternion: a node that Euler
-        // and quaternion rotation curves both move, in any clips of the
-        // controller, has quaternion targets, and each clip's Euler curves on
-        // it become the quaternion curves of the same turn (QuaternionCurves).
+        // value when the file is written, which its glTF node holds. The
+        // rotation targets of a node are quaternion ones: Unity turns a
+        // clip's Euler curves into a rotation before it blends the clip with
+        // anything, so each clip's Euler curves on a node become the
+        // quaternion curves of the same turn (QuaternionCurves), and an
+        // evaluator blends them as it does those Unity holds as quaternions.
         // tracks are each clip's Transform curves with those in their place.
-        // A clip that moves such a node both ways itself, or that the new
-        // keys would take past MaximumKeysPerClip, has the node's rotation
-        // curves left out: mixed counts them, as rotationMixed.
+        // A node that only Euler curves move, and that the new keys would take
+        // a clip past MaximumKeysPerClip, keeps Euler targets and its Euler
+        // curves in every clip, as files had them before: it shows what Unity
+        // does while one clip plays, not through a blend. Its Rest is the
+        // angles the inspector shows. So do all such nodes when the new keys
+        // would take the extension past MaximumBytes (eulerKept, from
+        // Resolve). On a node that quaternion curves move
+        // too, a clip that moves it both ways itself, or that the new keys
+        // would take past the limit, has the node's rotation curves left out:
+        // mixed counts them, as rotationMixed.
         int[] TransformTargets(Func<GameObject, int> node, out List<(int Transform, ExpressionAnimationData.Curve Curve)>[] tracks, out int mixed)
         {
             bool IsRotation(int i) => transforms[i].Moves.Property == "rotation" && transforms[i].Object != null;
-            var eulerOf = new Dictionary<GameObject, bool>();
-            var mixedObjects = new HashSet<GameObject>();
+            // The objects with a node that an Euler curve turns, in the order read, and those a
+            // quaternion curve turns. Without a node the curves stay, each counted as missingNode.
+            var turnedObjects = new List<GameObject>();
+            var turnedSet = new HashSet<GameObject>();
+            var quaternionObjects = new HashSet<GameObject>();
             foreach (var i in clipTransformTracks.Where((_, clip) => !additiveClips.Contains(clip)).SelectMany(each => each.Select(track => track.Transform)).Where(IsRotation))
             {
                 var (gameObject, moves) = transforms[i];
-                if (eulerOf.TryGetValue(gameObject, out var euler) && euler != moves.Euler) mixedObjects.Add(gameObject);
-                eulerOf[gameObject] = moves.Euler;
+                if (!moves.Euler) quaternionObjects.Add(gameObject);
+                else if (node(gameObject) >= 0 && turnedSet.Add(gameObject)) turnedObjects.Add(gameObject);
             }
-            mixed = 0;
+            // Those a quaternion curve turns too come first: their Euler curves can only be written turned.
+            turnedObjects = turnedObjects.OrderByDescending(quaternionObjects.Contains).ToList();
             tracks = new List<(int, ExpressionAnimationData.Curve)>[clipTransformTracks.Count];
-            for (var clip = 0; clip < tracks.Length; clip++)
+            // The objects that stay Euler. Each one found starts over, as the
+            // clips before it turned its curves already.
+            var plain = new HashSet<GameObject>();
+            if (eulerKept) plain.UnionWith(turnedObjects.Where(gameObject => !quaternionObjects.Contains(gameObject)));
+            var count = -1;
+            do
             {
-                tracks[clip] = clipTransformTracks[clip].ToList();
-                if (additiveClips.Contains(clip)) continue;
-                var keys = clipKeysRead[clip];
-                foreach (var gameObject in mixedObjects)
+                count = plain.Count;
+                mixed = 0;
+                for (var clip = 0; clip < tracks.Length; clip++)
                 {
-                    var turns = tracks[clip].Where(track => IsRotation(track.Transform) && transforms[track.Transform].Object == gameObject).ToList();
-                    if (turns.All(track => !transforms[track.Transform].Moves.Euler)) continue;
-                    tracks[clip].RemoveAll(turns.Contains);
-                    var euler = new ExpressionAnimationData.Curve[3];
-                    foreach (var (index, curve) in turns)
-                        if (transforms[index].Moves.Euler) euler[Array.IndexOf(AvatarAnimatorData.VectorChannels, transforms[index].Moves.Channel)] = curve;
-                    var turned = turns.All(track => transforms[track.Transform].Moves.Euler)
-                        ? QuaternionCurves(euler, gameObject.transform.localRotation, data.Clips[clip].Duration)
-                        : null;
-                    var added = turned == null ? 0 : turned.Sum(curve => curve.Keys.Count) - turns.Sum(track => track.Curve.Keys.Count);
-                    if (turned == null || keys + added > AvatarAnimatorData.MaximumKeysPerClip) { mixed += turns.Count; continue; }
-                    keys += added;
-                    for (var c = 0; c < 4; c++)
-                        tracks[clip].Add((TransformTarget(gameObject, ("rotation", AvatarAnimatorData.QuaternionChannels[c], false)), turned[c]));
+                    tracks[clip] = clipTransformTracks[clip].ToList();
+                    if (additiveClips.Contains(clip)) continue;
+                    var keys = clipKeysRead[clip];
+                    foreach (var gameObject in turnedObjects)
+                    {
+                        if (plain.Contains(gameObject)) continue;
+                        var turns = tracks[clip].Where(track => IsRotation(track.Transform) && transforms[track.Transform].Object == gameObject).ToList();
+                        if (turns.All(track => !transforms[track.Transform].Moves.Euler)) continue;
+                        tracks[clip].RemoveAll(turns.Contains);
+                        var euler = new ExpressionAnimationData.Curve[3];
+                        foreach (var (index, curve) in turns)
+                            if (transforms[index].Moves.Euler) euler[Array.IndexOf(AvatarAnimatorData.VectorChannels, transforms[index].Moves.Channel)] = curve;
+                        var turned = turns.All(track => transforms[track.Transform].Moves.Euler)
+                            ? QuaternionCurves(euler, gameObject.transform.localRotation, data.Clips[clip].Duration)
+                            : null;
+                        var added = turned == null ? 0 : turned.Sum(curve => curve.Keys.Count) - turns.Sum(track => track.Curve.Keys.Count);
+                        if (turned == null || keys + added > AvatarAnimatorData.MaximumKeysPerClip)
+                        {
+                            if (quaternionObjects.Contains(gameObject)) mixed += turns.Count;
+                            else plain.Add(gameObject);
+                            continue;
+                        }
+                        keys += added;
+                        for (var c = 0; c < 4; c++)
+                            tracks[clip].Add((TransformTarget(gameObject, ("rotation", AvatarAnimatorData.QuaternionChannels[c], false)), turned[c]));
+                    }
                 }
-            }
+            } while (plain.Count > count);
+            eulerTurned = turnedObjects.Count(gameObject => !quaternionObjects.Contains(gameObject) && !plain.Contains(gameObject));
             var played = new HashSet<int>(tracks.Where((_, clip) => !additiveClips.Contains(clip)).SelectMany(each => each.Select(track => track.Transform)));
             var map = new int[transforms.Count];
             var order = new List<(int Index, int Node)>();
@@ -960,7 +1000,8 @@ namespace VRVlog.LilToonExporter
         // Quaternion.Euler does (z, then x, then y). Between the Euler curves'
         // keys the turn is sampled, each stretch split in halves until a
         // straight line, normalized as a player normalizes a quaternion, stays
-        // within TurnTolerance of the turn or the stretch is MinimumStep long;
+        // within TurnTolerance of the turn, with no angle moving a quarter turn
+        // between the samples, or the stretch is MinimumStep long;
         // the keys are the samples with straight tangents. A stretch that
         // jumps at its end, as at a stepped key, holds as a stepped key if it
         // does not turn, and otherwise ends in a stepped key just before the
@@ -992,13 +1033,19 @@ namespace VRVlog.LilToonExporter
             // A time just before time, where a curve that jumps at a key
             // still has the value before the jump.
             double Before(double time) => time - Math.Max(1, time) * 1e-9;
+            // Whether an angle moves a quarter turn or more between two of
+            // the samples of the stretch. Such a stretch is split whatever
+            // the samples show: those of a turn that goes around more than
+            // once can lie on a straight line the turn does not follow.
+            bool Swings(double from, double to) => euler.Any(curve => curve != null && Enumerable.Range(0, 4).Any(i =>
+                Math.Abs(curve.Evaluate(i == 3 ? Before(to) : from + (to - from) * (i + 1) / 4) - curve.Evaluate(from + (to - from) * i / 4)) >= 90));
             // From the last point to the turn at time to: end is the turn just
             // before it, after the turn at it.
             void Stretch(double to, double[] end, double[] after)
             {
                 var (from, start, _) = points[points.Count - 1];
                 end = Signed(end, start);
-                var straight = new[] { .25, .5, .75 }.All(s => Close(Between(start, end, s), Signed(Turn(from + (to - from) * s), start)));
+                var straight = !Swings(from, to) && new[] { .25, .5, .75 }.All(s => Close(Between(start, end, s), Signed(Turn(from + (to - from) * s), start)));
                 if (!straight && to - from > MinimumStep)
                 {
                     var middle = Turn((from + to) / 2);
@@ -1475,7 +1522,8 @@ namespace VRVlog.LilToonExporter
         // held still is the value of the active target of its node, or each
         // channel the translation, rotation or scale target of its node and
         // channel, from glTF's space to Unity's (position -x, rotation -y and
-        // -z), the rotation as Euler or quaternion as the target is.
+        // -z). Angles held on a node whose rotation targets are quaternion
+        // ones (TransformTargets) are the rotation Unity makes of them.
         internal static List<(int Target, double Value)> FaceValues(GlbDocument document, AvatarAnimatorData data, string name, out string reason)
         {
             reason = null;
@@ -1548,11 +1596,19 @@ namespace VRVlog.LilToonExporter
                 default: reason = "transform " + track.Property; return false;
             }
             if (track.Curves.Count != channels.Length) { reason = "transform " + track.Property; return false; }
+            var held = channels.Select((_, c) => sign[c] * Held(c)).ToArray();
+            if (isEuler == true && channels.All(channel => Find(property, channel, true) < 0))
+            {
+                var turn = Quaternion.Euler((float)held[0], (float)held[1], (float)held[2]);
+                held = new double[] { turn.x, turn.y, turn.z, turn.w };
+                channels = AvatarAnimatorData.QuaternionChannels;
+                isEuler = false;
+            }
             for (var c = 0; c < channels.Length; c++)
             {
                 var t = Find(property, channels[c], isEuler);
                 if (t < 0) { reason = $"{track.Property} {track.Node}.{channels[c]} is no target"; return false; }
-                result[t] = sign[c] * Held(c);
+                result[t] = held[c];
             }
             return true;
         }

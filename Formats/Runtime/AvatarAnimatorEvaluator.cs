@@ -177,6 +177,24 @@ namespace VRVlog.AvatarAnimator
     // nothing. The layers above the base layer blend by the progress
     // (measured in the baseLayer cases, alone in an Animator and stacked;
     // a transition that ends in the frame it starts, and a stepped target, are not measured).
+    // M18 the four quaternion targets of a node's rotation are one turn,
+    // which Unity blends whole (measured in a project of its own: see the
+    // decision record of 2026-12-29 on rotations, and the rotation cases of
+    // AvatarAnimatorCaptureTests). A tree adds its children in order, each
+    // with the sign nearer the sum so far (what fills the weight its children
+    // leave is added after them, the same way: its place in the order is not
+    // measured). Each side of a transition is scaled to length 1 before the
+    // two blend, the destination with the sign nearer the source, and so is
+    // the layer's own value before it blends over the layers below by its
+    // weight, with the sign nearer theirs. What a layer writes has length 1,
+    // so the value a later frame starts from has too. Under a playable
+    // weight (M15) a turn the controller wrote blends the same way over what
+    // lies under the controller; that one is not measured. Nor is a still
+    // copy that holds a turn by a part of its weight only (M5): it nears the
+    // destination's turn and shows over what lies below by that part, each
+    // time as turns blend. A node whose rotation targets are not all four
+    // there, and an Euler target, blend one channel at a time as any float
+    // does, and so does a still copy whose channels differ in that part.
     public sealed class AvatarAnimatorEvaluator
     {
         // M9.
@@ -434,6 +452,11 @@ namespace VRVlog.AvatarAnimator
             // The transition of no length without an exit time by which the
             // layer, resting in a state, entered that state again this frame (or null).
             internal AvatarAnimatorData.Transition Repeated;
+            // M18: the turns whose four targets are all in Animated, each as
+            // their indexes there (x, y, z, w); per index in Animated its turn
+            // here (-1 none); and per turn the Output that last gave it.
+            internal int[][] Turns;
+            internal int[] TurnOf, TurnSeen;
         }
 
         readonly AvatarAnimatorData data;
@@ -519,6 +542,21 @@ namespace VRVlog.AvatarAnimator
         readonly double[] startParameters;
         // Per motion: whether every curve it plays has one value at all times.
         readonly bool[] still;
+        // M18: the turns, each as its four targets (x, y, z, w). Per clip, the
+        // turns all of whose targets it has a track of, each as the indexes of
+        // those tracks, and per track whether it is one of them. Per layer and
+        // state, the turns all of whose targets the state's motion writes.
+        readonly int[][] turns;
+        readonly int[][][] clipTurns;
+        readonly bool[][] clipTurned;
+        readonly int[][][] stateTurns;
+        // The two sides of the turn being output, whether the layer has a value
+        // of each channel, and the count of Outputs (LayerRun.TurnSeen).
+        readonly double[] turnA = new double[4], turnB = new double[4], turnFrom = new double[4], turnShare = new double[4];
+        readonly bool[] turnHas = new bool[4];
+        int outputs;
+        // Per turn, whether the controller playing blends it by its playable weight (Play).
+        readonly bool[] turnBlended;
 
         public AvatarAnimatorEvaluator(AvatarAnimatorData data, Func<double> random)
             : this(data, random == null ? (Func<int, double>)null : _ => random())
@@ -567,6 +605,11 @@ namespace VRVlog.AvatarAnimator
                 parameters[parameter] = Convert(types[parameter], rest[i]);
             }
             muscleTargets = muscles.ToArray();
+            var turnOf = Turns(data, out turns);
+            turnBlended = new bool[turns.Length];
+            clipTurns = new int[data.Clips.Count][][];
+            clipTurned = new bool[data.Clips.Count][];
+            for (var c = 0; c < clipTurns.Length; c++) clipTurns[c] = Grouped(turnOf, data.Clips[c].Tracks.Count, i => data.Clips[c].Tracks[i].Target, out clipTurned[c]);
             values = (double[])rest.Clone();
             previous = (double[])rest.Clone();
             lastPrevious = (double[])rest.Clone();
@@ -659,17 +702,21 @@ namespace VRVlog.AvatarAnimator
 
             layers = new LayerRun[source.Count];
             stateTargets = new int[source.Count][][];
+            stateTurns = new int[source.Count][][];
             var machines = 1;
             var controllerTargets = new HashSet<int>[controllerCount];
             for (var c = 0; c < controllerCount; c++) controllerTargets[c] = new HashSet<int>();
             for (var l = 0; l < source.Count; l++)
             {
                 stateTargets[l] = new int[source[l].States.Count][];
+                stateTurns[l] = new int[source[l].States.Count][];
                 for (var s = 0; s < source[l].States.Count; s++)
                 {
                     var motion = source[l].States[s].Motion;
                     // A skipped layer writes nothing, so the controller animates only what the others do.
-                    stateTargets[l][s] = motion < 0 || dropped[l] ? Array.Empty<int>() : motionTargets[motion];
+                    var own = stateTargets[l][s] = motion < 0 || dropped[l] ? Array.Empty<int>() : motionTargets[motion];
+                    var whole = Grouped(turnOf, own.Length, i => own[i], out _);
+                    stateTurns[l][s] = Array.ConvertAll(whole, group => turnOf[own[group[0]]]);
                     foreach (var t in stateTargets[l][s])
                         if (!Masked(owners[l], source[l], t)) controllerTargets[owners[l]].Add(t);
                 }
@@ -742,8 +789,14 @@ namespace VRVlog.AvatarAnimator
                 var first = l == controllerStart[c];
                 // A synced layer is interrupted with its source.
                 var copies = !first && !dropped[l] && Interruptible(layer.SyncedLayer >= 0 ? data.Controllers[c].Layers[layer.SyncedLayer] : layer);
+                var layerTurns = Grouped(turnOf, list.Count, i => list[i], out _);
+                var layerTurnOf = new int[list.Count];
+                for (var k = 0; k < layerTurnOf.Length; k++) layerTurnOf[k] = -1;
+                for (var g = 0; g < layerTurns.Length; g++)
+                    foreach (var k in layerTurns[g]) layerTurnOf[k] = g;
                 layers[l] = new LayerRun
                 {
+                    Turns = layerTurns, TurnOf = layerTurnOf, TurnSeen = new int[layerTurns.Length],
                     Layer = layer, Index = l, Source = layer.SyncedLayer >= 0 && !dropped[l] ? controllerStart[c] + layer.SyncedLayer : -1,
                     Controller = c, First = first, Skipped = dropped[l], AnimatesAll = list.Count == controllerTargets[c].Count, Animated = list.ToArray(),
                     Out = new double[list.Count], Snapshot = new double[list.Count], Held = new double[list.Count], Own = new double[list.Count],
@@ -786,6 +839,75 @@ namespace VRVlog.AvatarAnimator
         {
             Accumulated = new double[count], AccumulatedWeight = new double[count], Value = new double[count], Best = new double[count], Stamp = new int[count]
         };
+
+        // M18: per target its turn (-1 none), and the turns: the x, y, z and w
+        // quaternion rotation targets of a node that has all four, once each.
+        static int[] Turns(AvatarAnimatorData data, out int[][] turns)
+        {
+            var byNode = new Dictionary<int, int[]>();
+            var twice = new HashSet<int>();
+            for (var t = 0; t < data.Targets.Count; t++)
+            {
+                var target = data.Targets[t];
+                if (target.Property != "rotation" || target.Euler) continue;
+                var channel = Array.IndexOf(AvatarAnimatorData.QuaternionChannels, target.Channel);
+                if (channel < 0) continue;
+                if (!byNode.TryGetValue(target.Node, out var group)) byNode[target.Node] = group = new[] { -1, -1, -1, -1 };
+                if (group[channel] >= 0) twice.Add(target.Node);
+                group[channel] = t;
+            }
+            var turnOf = new int[data.Targets.Count];
+            for (var t = 0; t < turnOf.Length; t++) turnOf[t] = -1;
+            var list = new List<int[]>();
+            foreach (var pair in byNode)
+            {
+                if (twice.Contains(pair.Key) || Array.IndexOf(pair.Value, -1) >= 0) continue;
+                foreach (var t in pair.Value) turnOf[t] = list.Count;
+                list.Add(pair.Value);
+            }
+            turns = list.ToArray();
+            return turnOf;
+        }
+
+        // Of count entries, each of one target, the turns all four of whose
+        // targets have an entry: each as those entries' indexes (x, y, z, w).
+        // inTurn is whether an entry is in one of them. A target with two
+        // entries leaves its turn out.
+        int[][] Grouped(int[] turnOf, int count, Func<int, int> target, out bool[] inTurn)
+        {
+            inTurn = new bool[count];
+            Dictionary<int, int[]> found = null;
+            for (var i = 0; i < count; i++)
+            {
+                var t = target(i);
+                var turn = turnOf[t];
+                if (turn < 0) continue;
+                if (found == null) found = new Dictionary<int, int[]>();
+                if (!found.TryGetValue(turn, out var group)) found[turn] = group = new[] { -1, -1, -1, -1 };
+                var channel = Array.IndexOf(turns[turn], t);
+                // -2: twice.
+                group[channel] = group[channel] == -1 ? i : -2;
+            }
+            if (found == null) return Array.Empty<int[]>();
+            var list = new List<int[]>();
+            foreach (var group in found.Values)
+            {
+                if (Array.Exists(group, i => i < 0)) continue;
+                foreach (var i in group) inTurn[i] = true;
+                list.Add(group);
+            }
+            return list.ToArray();
+        }
+
+        // Scales a turn to length 1. One of that length already (to rounding,
+        // so that scaling a scaled turn again changes nothing) or of none stays.
+        static void Unit(double[] q)
+        {
+            var square = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+            if (!(square > 0) || Math.Abs(square - 1) <= 1e-12) return;
+            var scale = 1 / Math.Sqrt(square);
+            for (var c = 0; c < 4; c++) q[c] *= scale;
+        }
 
         int[] MotionTargets(int motion)
         {
@@ -1609,8 +1731,19 @@ namespace VRVlog.AvatarAnimator
             // poses, where none of them wrote one too; in a frame none does, it
             // leaves every muscle to what lies under it.
             var pose = posed ? controllerPose[c] : null;
+            // M18: a turn the controller wrote takes the sign nearer what it blends over below.
+            if (weight < 1)
+                for (var g = 0; g < turns.Length; g++)
+                {
+                    var turn = turns[g];
+                    turnBlended[g] = written[turn[0]] && written[turn[1]] && written[turn[2]] && written[turn[3]];
+                    if (!turnBlended[g]) continue;
+                    double dot = 0;
+                    foreach (var t in turn) dot += values[t] * (stacked && belowWritten[t] ? below[t] : rest[t]);
+                    if (dot < 0)
+                        foreach (var t in turn) values[t] = -values[t];
+                }
             if (!stacked)
-            {
                 for (var t = 0; t < values.Length; t++)
                     if (written[t])
                     {
@@ -1620,26 +1753,35 @@ namespace VRVlog.AvatarAnimator
                     // Alone it plays over the rest as before, but over the host's pose its muscles
                     // cover the host's even where no clip moves them (M16): the rest under its weight.
                     else if (pose != null && pose[t]) hostShare[t] = left;
-                return;
-            }
-            for (var t = 0; t < values.Length; t++)
-            {
-                if (!written[t] && pose != null && pose[t])
+            if (stacked)
+                for (var t = 0; t < values.Length; t++)
                 {
-                    values[t] = rest[t];
-                    written[t] = true;
+                    if (!written[t] && pose != null && pose[t])
+                    {
+                        values[t] = rest[t];
+                        written[t] = true;
+                    }
+                    if (written[t])
+                    {
+                        if (weight < 1) values[t] = Blend(t, belowWritten[t] ? below[t] : rest[t], values[t], weight);
+                        hostShare[t] *= left;
+                    }
+                    else
+                    {
+                        values[t] = below[t];
+                        written[t] = belowWritten[t];
+                    }
                 }
-                if (written[t])
+            // And has length 1 after the blend.
+            if (weight < 1)
+                for (var g = 0; g < turns.Length; g++)
                 {
-                    if (weight < 1) values[t] = Blend(t, belowWritten[t] ? below[t] : rest[t], values[t], weight);
-                    hostShare[t] *= left;
+                    if (!turnBlended[g]) continue;
+                    var turn = turns[g];
+                    for (var i = 0; i < 4; i++) turnA[i] = values[turn[i]];
+                    Unit(turnA);
+                    for (var i = 0; i < 4; i++) values[turn[i]] = turnA[i];
                 }
-                else
-                {
-                    values[t] = below[t];
-                    written[t] = belowWritten[t];
-                }
-            }
         }
 
         // VRChat's Avatar Parameter Driver.
@@ -1981,6 +2123,36 @@ namespace VRVlog.AvatarAnimator
                 side.Value[t] = stepped[t] ? (side.Best[t] >= side.Total - side.AccumulatedWeight[t] ? side.Accumulated[t] : fallback)
                     : side.Accumulated[t] + missing * fallback + unweighted * rest[t];
             }
+            // M18: a turn is filled whole, by the same weights: the fallback and
+            // then the rest join the sum with the sign nearer it, as a child does.
+            foreach (var g in stateTurns[layer.Index][state])
+            {
+                var turn = turns[g];
+                if (side.Stamp[turn[0]] != side.Current || side.Stamp[turn[1]] != side.Current || side.Stamp[turn[2]] != side.Current || side.Stamp[turn[3]] != side.Current) continue;
+                double dot = 0;
+                for (var c = 0; c < 4; c++)
+                {
+                    var t = turn[c];
+                    turnA[c] = side.Accumulated[t];
+                    turnB[c] = s.WriteDefaults ? rest[t] : Wrote(t) ? values[t] : previous[t];
+                    dot += turnA[c] * turnB[c];
+                }
+                var sign = dot < 0 ? -1 : 1;
+                for (var c = 0; c < 4; c++)
+                {
+                    var given = side.AccumulatedWeight[turn[c]];
+                    turnA[c] += sign * (s.WriteDefaults ? Math.Max(0, 1 - given) : side.Total - given) * turnB[c];
+                }
+                var left = s.WriteDefaults ? 0 : Math.Max(0, 1 - side.Total);
+                if (left > 0)
+                {
+                    dot = 0;
+                    for (var c = 0; c < 4; c++) dot += turnA[c] * rest[turn[c]];
+                    sign = dot < 0 ? -1 : 1;
+                    for (var c = 0; c < 4; c++) turnA[c] += sign * left * rest[turn[c]];
+                }
+                for (var c = 0; c < 4; c++) side.Value[turn[c]] = turnA[c];
+            }
         }
 
         void Accumulate(Side side, int motion, double weight, double normalized)
@@ -1992,8 +2164,12 @@ namespace VRVlog.AvatarAnimator
                 var clip = data.Clips[m.Clip];
                 var local = normalized + (clip.Loop ? clip.CycleOffset : 0);
                 var time = clip.Duration <= 0 ? 0 : (clip.Loop ? local - Math.Floor(local) : Math.Max(0, Math.Min(1, local))) * clip.Duration;
-                foreach (var track in clip.Tracks)
+                var tracks = clip.Tracks;
+                var turned = clipTurned[m.Clip];
+                for (var i = 0; i < tracks.Count; i++)
                 {
+                    if (turned[i]) continue;
+                    var track = tracks[i];
                     var t = track.Target;
                     side.AccumulatedWeight[t] += weight;
                     side.Muscles |= isMuscle[t];
@@ -2003,6 +2179,24 @@ namespace VRVlog.AvatarAnimator
                     {
                         side.Best[t] = weight;
                         side.Accumulated[t] = track.Curves[0].Evaluate(time);
+                    }
+                }
+                // M18: a turn is added whole, with the sign nearer the sum so far.
+                foreach (var turn in clipTurns[m.Clip])
+                {
+                    double dot = 0;
+                    for (var c = 0; c < 4; c++)
+                    {
+                        var track = tracks[turn[c]];
+                        turnA[c] = track.Curves[0].Evaluate(time);
+                        dot += side.Accumulated[track.Target] * turnA[c];
+                    }
+                    var signed = dot < 0 ? -weight : weight;
+                    for (var c = 0; c < 4; c++)
+                    {
+                        var t = tracks[turn[c]].Target;
+                        side.AccumulatedWeight[t] += weight;
+                        side.Accumulated[t] += signed * turnA[c];
                     }
                 }
                 return;
@@ -2066,6 +2260,7 @@ namespace VRVlog.AvatarAnimator
         void Blended(LayerRun layer)
         {
             var animated = layer.Animated;
+            outputs++;
             layer.Mixed = false;
             layer.Poses = false;
             if (layer.State < 0)
@@ -2172,77 +2367,73 @@ namespace VRVlog.AvatarAnimator
 
         void OutputTarget(LayerRun layer, int k, double weight)
         {
-            var states = layer.Layer.States;
             var t = layer.Animated[k];
             if (isMuscle[t])
             {
                 OutputMuscle(layer, k, weight);
                 return;
             }
-            // What the layers below leave: this frame's value, else the last frame's.
-            var through = Wrote(t) ? values[t] : previous[t];
-            // Mid-transition the layer holds a target either side's motion writes.
-            var bound = layer.Transitioning && layer.Progress > 0 && (sideB.Stamp[t] == sideB.Current
-                || (layer.Frozen ? layer.SnapshotWritten[k] : sideA.Stamp[t] == sideA.Current));
-            // What a side that holds no value of the target leaves (SideValue).
-            var below = Wrote(t) ? values[t] : rest[t];
-            double value, b = 0, share;
-            bool has;
-            // M5: a still copy that holds a value of the target by a part of its weight only.
-            // Toward a motion without Write Defaults that does not write the target (not
-            // measured), the copy blends as one that holds every value, as before.
-            if (layer.Frozen && layer.Share != null && !stepped[t] && layer.SnapshotShare[k] < 1
-                && (Writes(sideB, layer, layer.Next, t) || states[layer.Next].WriteDefaults || states[layer.Next].Motion < 0 || sideB.Total <= 0))
+            var turn = layer.TurnOf[k];
+            if (turn >= 0)
             {
+                // M18: once for its four channels.
+                if (layer.TurnSeen[turn] == outputs) return;
+                layer.TurnSeen[turn] = outputs;
+                OutputTurn(layer, layer.Turns[turn], weight);
+                return;
+            }
+            OutputChannel(layer, k, weight);
+        }
+
+        // M5: whether Animated[k] comes from a still copy that holds a value of the
+        // target by a part of its weight only. Toward a motion without Write Defaults
+        // that does not write the target (not measured), the copy blends as one that
+        // holds every value, as before.
+        bool Partial(LayerRun layer, int k)
+        {
+            var states = layer.Layer.States;
+            var t = layer.Animated[k];
+            return layer.Frozen && layer.Share != null && !stepped[t] && layer.SnapshotShare[k] < 1
+                && (Writes(sideB, layer, layer.Next, t) || states[layer.Next].WriteDefaults || states[layer.Next].Motion < 0 || sideB.Total <= 0);
+        }
+
+        // A target other than a muscle, by itself.
+        void OutputChannel(LayerRun layer, int k, double weight)
+        {
+            var states = layer.Layer.States;
+            var t = layer.Animated[k];
+            if (Partial(layer, k))
+            {
+                // What the layers below leave: this frame's value, else the last frame's.
+                var through = Wrote(t) ? values[t] : previous[t];
+                // What a side that holds no value of the target leaves (SideValue).
+                var below = Wrote(t) ? values[t] : rest[t];
                 var progress = Math.Min(1, layer.Progress);
                 var next = states[layer.Next];
                 var copied = layer.SnapshotShare[k];
                 var writes = Writes(sideB, layer, layer.Next, t);
-                var hasB = SideValue(sideB, layer, layer.Next, t, k, through, layer.Progress > 0 && (writes || copied > 0), out b);
+                var hasB = SideValue(sideB, layer, layer.Next, t, k, through, layer.Progress > 0 && (writes || copied > 0), out var to);
                 // The destination holds a value where its motion writes the target; a motion
                 // that does not, with Write Defaults, holds the rest once the copy holds a
                 // value; a state without a motion or Write Defaults, the layer's own.
                 var holds = hasB && (writes || (next.Motion >= 0 && sideB.Total > 0 ? next.WriteDefaults && copied > 0 : !next.WriteDefaults));
-                share = copied + ((holds ? 1 : 0) - copied) * progress;
-                var copy = holds ? layer.SnapshotMix[k] + (b - layer.SnapshotMix[k]) * progress : layer.SnapshotMix[k];
-                value = below + share * (copy - below);
+                var part = copied + ((holds ? 1 : 0) - copied) * progress;
+                var copy = holds ? layer.SnapshotMix[k] + (to - layer.SnapshotMix[k]) * progress : layer.SnapshotMix[k];
+                var shown = below + part * (copy - below);
                 layer.Mixed = true;
-                layer.Out[k] = value;
+                layer.Out[k] = shown;
                 layer.OutWritten[k] = true;
-                layer.Share[k] = share;
+                layer.Share[k] = part;
                 layer.Mix[k] = copy;
                 if (isParameter[t])
-                    layer.Own[k] = layer.Progress > 0 && next.Motion < 0 && !next.WriteDefaults ? rest[t] + (b - rest[t]) * progress : value;
-                Write(layer, t, value, weight);
+                    layer.Own[k] = layer.Progress > 0 && next.Motion < 0 && !next.WriteDefaults ? rest[t] + (to - rest[t]) * progress : shown;
+                Write(layer, t, shown, weight);
                 return;
             }
-            if (layer.Frozen)
-            {
-                value = layer.Snapshot[k];
-                has = layer.SnapshotWritten[k];
-                if (!has) value = through;
-                share = layer.Share != null ? layer.SnapshotShare[k] : 1;
-            }
-            else
-            {
-                has = SideValue(sideA, layer, layer.State, t, k, through, bound, out value);
-                share = layer.SourceHolds ? 1 : 0;
-            }
-            // The value of the sides that hold one alone (the other side gave what lies below).
-            var mix = layer.SourceHolds ? value : rest[t];
+            var has = Sides(layer, k, out var value, out var b, out var share);
+            var a = value;
             if (layer.Transitioning)
             {
-                var hasB = SideValue(sideB, layer, layer.Next, t, k, through, bound, out b);
-                share += ((layer.NextHolds ? 1 : 0) - share) * Math.Min(1, layer.Progress);
-                // M6: an empty source without Write Defaults holds the layer's
-                // values from when the transition started.
-                if (!layer.Frozen && states[layer.State].Motion < 0 && !states[layer.State].WriteDefaults) value = layer.Held[k];
-                if (layer.SourceHolds) mix = value;
-                else if (layer.NextHolds) mix = b;
-                has |= hasB;
-                // M11: a parameter's own value nears the rest by the progress, below.
-                if (value != b || (isParameter[t] && b != rest[t] && states[layer.Next].Motion < 0 && !states[layer.Next].WriteDefaults))
-                    layer.Mixed = true;
                 var progress = layer.Blend;
                 // Unity takes an object reference only from the motions that
                 // write it, the rest of Write Defaults not counting: when one
@@ -2256,19 +2447,8 @@ namespace VRVlog.AvatarAnimator
                 if (stepped[t] && !layer.Frozen && writesA != writesB && RestsByDefault(layer, writesA ? layer.Next : layer.State))
                     value = writesB ? (progress > 0 ? b : value) : (progress < 1 ? value : b);
                 else value = Blend(t, value, b, progress);
-                if (layer.SourceHolds && layer.NextHolds) mix = value;
             }
-            if (has || layer.Transitioning)
-            {
-                layer.Out[k] = value;
-                layer.OutWritten[k] = has;
-            }
-            if (layer.Share != null)
-            {
-                layer.Share[k] = share;
-                // A side without weight yet is not in the blend: the rest (measured in stillCopyNoneToShape).
-                layer.Mix[k] = share > 0 ? mix : rest[t];
-            }
+            Keep(layer, k, value, a, b, has, share);
             // M11: moving into an empty state without Write Defaults, a
             // parameter's own value takes the rest where the source had it:
             // it starts from the layer's last value and nears the rest.
@@ -2276,6 +2456,170 @@ namespace VRVlog.AvatarAnimator
                 layer.Own[k] = layer.Transitioning && layer.Progress > 0 && states[layer.Next].Motion < 0 && !states[layer.Next].WriteDefaults
                     ? rest[t] + (b - rest[t]) * Math.Min(1, layer.Progress) : layer.Out[k];
             if (has) Write(layer, t, value, weight);
+        }
+
+        // What the layer's state gives Animated[k], other than a muscle, and
+        // mid-transition what the state it moves to gives it (b); how much of
+        // the blend holds a value of the target (share, M5); whether the layer
+        // has a value of the target.
+        bool Sides(LayerRun layer, int k, out double value, out double b, out double share)
+        {
+            var states = layer.Layer.States;
+            var t = layer.Animated[k];
+            // What the layers below leave: this frame's value, else the last frame's.
+            var through = Wrote(t) ? values[t] : previous[t];
+            // Mid-transition the layer holds a target either side's motion writes.
+            var bound = layer.Transitioning && layer.Progress > 0 && (sideB.Stamp[t] == sideB.Current
+                || (layer.Frozen ? layer.SnapshotWritten[k] : sideA.Stamp[t] == sideA.Current));
+            bool has;
+            b = 0;
+            if (layer.Frozen)
+            {
+                value = layer.Snapshot[k];
+                has = layer.SnapshotWritten[k];
+                if (!has) value = through;
+                share = layer.Share != null ? layer.SnapshotShare[k] : 1;
+            }
+            else
+            {
+                has = SideValue(sideA, layer, layer.State, t, k, through, bound, out value);
+                share = layer.SourceHolds ? 1 : 0;
+            }
+            if (!layer.Transitioning) return has;
+            var hasB = SideValue(sideB, layer, layer.Next, t, k, through, bound, out b);
+            share += ((layer.NextHolds ? 1 : 0) - share) * Math.Min(1, layer.Progress);
+            // M6: an empty source without Write Defaults holds the layer's
+            // values from when the transition started.
+            if (!layer.Frozen && states[layer.State].Motion < 0 && !states[layer.State].WriteDefaults) value = layer.Held[k];
+            // M11: a parameter's own value nears the rest by the progress (OutputChannel).
+            if (value != b || (isParameter[t] && b != rest[t] && states[layer.Next].Motion < 0 && !states[layer.Next].WriteDefaults))
+                layer.Mixed = true;
+            return has | hasB;
+        }
+
+        // Keeps the layer's own value of Animated[k]: value, the blend of a, its
+        // state's, and mid-transition b, the one of the state it moves to. For a
+        // still copy to come (M5), also how much of the blend holds a value and
+        // the value of the sides that hold one alone (the other side gave what
+        // lies below).
+        void Keep(LayerRun layer, int k, double value, double a, double b, bool has, double share)
+        {
+            if (has || layer.Transitioning)
+            {
+                layer.Out[k] = value;
+                layer.OutWritten[k] = has;
+            }
+            if (layer.Share == null) return;
+            var t = layer.Animated[k];
+            layer.Share[k] = share;
+            var mix = layer.Transitioning && layer.SourceHolds && layer.NextHolds ? value
+                : layer.SourceHolds ? a : layer.Transitioning && layer.NextHolds ? b : rest[t];
+            // A side without weight yet is not in the blend: the rest (measured in stillCopyNoneToShape).
+            layer.Mix[k] = share > 0 ? mix : rest[t];
+        }
+
+        // M5 for a turn (M18): a still copy that holds the turn by a part of its
+        // weight only (Partial, for its four channels). The copy nears the
+        // destination's turn where that holds one, and the layer shows it over
+        // what lies below by the part of the blend that holds a value, both as
+        // turns blend (not measured for a turn; what holds a value is decided as
+        // for any target, in OutputChannel). Leaves the turn in turnA. False,
+        // with nothing kept, when the channels differ in how much of them the
+        // copy holds or in whether the destination holds them.
+        bool PartialTurn(LayerRun layer, int[] keys)
+        {
+            var animated = layer.Animated;
+            var next = layer.Layer.States[layer.Next];
+            var progress = Math.Min(1, layer.Progress);
+            var copied = layer.SnapshotShare[keys[0]];
+            var held = false;
+            for (var c = 0; c < 4; c++)
+            {
+                var k = keys[c];
+                var t = animated[k];
+                if (layer.SnapshotShare[k] != copied) return false;
+                var through = Wrote(t) ? values[t] : previous[t];
+                var writes = Writes(sideB, layer, layer.Next, t);
+                var hasB = SideValue(sideB, layer, layer.Next, t, k, through, layer.Progress > 0 && (writes || copied > 0), out turnA[c]);
+                var holds = hasB && (writes || (next.Motion >= 0 && sideB.Total > 0 ? next.WriteDefaults && copied > 0 : !next.WriteDefaults));
+                if (c > 0 && holds != held) return false;
+                held = holds;
+                turnFrom[c] = layer.SnapshotMix[k];
+                turnB[c] = Wrote(t) ? values[t] : rest[t];
+            }
+            var part = copied + ((held ? 1 : 0) - copied) * progress;
+            Unit(turnFrom);
+            if (held)
+            {
+                Unit(turnA);
+                var side = turnFrom[0] * turnA[0] + turnFrom[1] * turnA[1] + turnFrom[2] * turnA[2] + turnFrom[3] * turnA[3] < 0 ? -1 : 1;
+                for (var c = 0; c < 4; c++) turnFrom[c] += (side * turnA[c] - turnFrom[c]) * progress;
+                Unit(turnFrom);
+            }
+            var over = turnB[0] * turnFrom[0] + turnB[1] * turnFrom[1] + turnB[2] * turnFrom[2] + turnB[3] * turnFrom[3] < 0 ? -1 : 1;
+            for (var c = 0; c < 4; c++) turnA[c] = turnB[c] + part * (over * turnFrom[c] - turnB[c]);
+            Unit(turnA);
+            layer.Mixed = true;
+            for (var c = 0; c < 4; c++)
+            {
+                var k = keys[c];
+                layer.Out[k] = turnA[c];
+                layer.OutWritten[k] = true;
+                layer.Share[k] = part;
+                layer.Mix[k] = turnFrom[c];
+                turnHas[c] = true;
+            }
+            return true;
+        }
+
+        // M18: a turn, keys its four indexes in Animated.
+        void OutputTurn(LayerRun layer, int[] keys, double weight)
+        {
+            var animated = layer.Animated;
+            var partial = 0;
+            for (var c = 0; c < 4; c++)
+                if (Partial(layer, keys[c])) partial++;
+            var has = partial == 4 && PartialTurn(layer, keys);
+            if (partial > 0 && !has)
+            {
+                // The channels differ in what holds a value of them: one at a time.
+                for (var c = 0; c < 4; c++) OutputChannel(layer, keys[c], weight);
+                return;
+            }
+            if (partial == 0)
+            {
+                for (var c = 0; c < 4; c++) has |= turnHas[c] = Sides(layer, keys[c], out turnA[c], out turnB[c], out turnShare[c]);
+                Unit(turnA);
+                for (var c = 0; c < 4; c++) turnFrom[c] = turnA[c];
+                if (layer.Transitioning)
+                {
+                    Unit(turnB);
+                    // M17: the base layer shows whole a side that alone holds a value (Blend).
+                    var progress = layer.Blend;
+                    // A destination that equals the source leaves it as it is, whatever the progress (Settles).
+                    var side = turnA[0] * turnB[0] + turnA[1] * turnB[1] + turnA[2] * turnB[2] + turnA[3] * turnB[3] < 0 ? -1 : 1;
+                    for (var c = 0; c < 4; c++) turnA[c] += (side * turnB[c] - turnA[c]) * progress;
+                    Unit(turnA);
+                }
+                for (var c = 0; c < 4; c++) Keep(layer, keys[c], turnA[c], turnFrom[c], turnB[c], turnHas[c], turnShare[c]);
+            }
+            if (!has) return;
+            if (weight < 1)
+            {
+                // M7, whole: over the layers below, or over the rest when none wrote it.
+                double dot = 0;
+                for (var c = 0; c < 4; c++)
+                {
+                    var t = animated[keys[c]];
+                    turnB[c] = Wrote(t) ? values[t] : rest[t];
+                    dot += turnB[c] * turnA[c];
+                }
+                var side = dot < 0 ? -1 : 1;
+                for (var c = 0; c < 4; c++) turnA[c] = turnB[c] + (side * turnA[c] - turnB[c]) * Math.Max(0, weight);
+                Unit(turnA);
+            }
+            for (var c = 0; c < 4; c++)
+                if (turnHas[c]) Set(layer, animated[keys[c]], turnA[c]);
         }
 
         // M6: a layer poses whole or not at all. One that does not poses
@@ -2349,7 +2693,12 @@ namespace VRVlog.AvatarAnimator
         void Write(LayerRun layer, int t, double value, double weight)
         {
             var below = Wrote(t) ? values[t] : rest[t];
-            values[t] = weight >= 1 ? value : Blend(t, below, value, Math.Max(0, weight));
+            Set(layer, t, weight >= 1 ? value : Blend(t, below, value, Math.Max(0, weight)));
+        }
+
+        void Set(LayerRun layer, int t, double value)
+        {
+            values[t] = value;
             written[t] = true;
             logLayer[logCount] = layer.Index;
             logValue[logCount] = values[t];

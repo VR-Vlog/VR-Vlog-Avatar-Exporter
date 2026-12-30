@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using VRVlog.AvatarAnimator;
 using VRVlog.Expressions;
 
@@ -130,6 +131,7 @@ public static class AvatarAnimatorEvaluatorTests
         WriteDefaults();
         PassThroughThenHold();
         LayerWeights();
+        Turns();
         ParameterDrivers();
         ParameterCurves();
         LayerControl();
@@ -455,6 +457,299 @@ public static class AvatarAnimatorEvaluatorTests
         e.Advance(Frame);
         Near(e.Values[node], 1 + (5 - 1) * .25, "an override layer blends over the layers below by its weight");
         Near(e.LayerWeight(0), 1, "the first layer is always at weight 1");
+    }
+
+    // The rotation Unity makes of Euler angles in degrees (z, then x, then y), as x, y, z, w.
+    static double[] Turned(double x, double y, double z)
+    {
+        double[] About(int axis, double degrees)
+        {
+            var q = new double[4];
+            q[axis] = Math.Sin(degrees * Math.PI / 360);
+            q[3] = Math.Cos(degrees * Math.PI / 360);
+            return q;
+        }
+        double[] Product(double[] a, double[] b) => new[]
+        {
+            a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+            a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+        };
+        return Product(Product(About(1, y), About(0, x)), About(2, z));
+    }
+
+    static double[] Unit(double[] q)
+    {
+        var length = Math.Sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        return new[] { q[0] / length, q[1] / length, q[2] / length, q[3] / length };
+    }
+
+    static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+
+    static double[] Negative(double[] q) => new[] { -q[0], -q[1], -q[2], -q[3] };
+
+    // From a toward b by w, b on a's side, at length 1.
+    static double[] Mixed(double[] a, double[] b, double w)
+    {
+        if (Dot(a, b) < 0) b = Negative(b);
+        return Unit(new[] { a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w, a[3] + (b[3] - a[3]) * w });
+    }
+
+    // The four quaternion targets of a node's rotation, resting at q.
+    static int[] Turn(Builder b, int node, double[] q)
+    {
+        var targets = new int[4];
+        for (var c = 0; c < 4; c++)
+        {
+            b.Data.Targets.Add(new AvatarAnimatorData.Target { Node = node, Property = "rotation", Channel = AvatarAnimatorData.QuaternionChannels[c], Rest = q[c] });
+            targets[c] = b.Data.Targets.Count - 1;
+        }
+        return targets;
+    }
+
+    static (int, double)[] Holds(int[] turn, double[] q) => new[] { (turn[0], q[0]), (turn[1], q[1]), (turn[2], q[2]), (turn[3], q[3]) };
+
+    // Whether the evaluator shows the turn as q or its negative (one rotation), at length 1.
+    // The file holds a key as a float, so a channel is told to 1e-6.
+    static void Shows(AvatarAnimatorEvaluator e, int[] turn, double[] q, string what)
+    {
+        var shown = new[] { e.Values[turn[0]], e.Values[turn[1]], e.Values[turn[2]], e.Values[turn[3]] };
+        Near(Dot(shown, shown), 1, what + ": length");
+        if (Dot(shown, q) < 0) q = Negative(q);
+        for (var c = 0; c < 4; c++)
+            Check(Math.Abs(shown[c] - q[c]) < 1e-6, what + ": " + AvatarAnimatorData.QuaternionChannels[c] + " = " + shown[c] + ", expected " + q[c]);
+    }
+
+    // M18: the four quaternion targets of a node blend as one rotation.
+    static void Turns()
+    {
+        var rest = Turned(5, 10, 15);
+        var low = Turned(-24, 37, 29);
+        var high = Turned(0, 0, 111);
+
+        // A transition: each side at length 1, the destination on the source's side.
+        foreach (var far in new[] { false, true })
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var turn = Turn(b, 7, rest);
+            var layer = b.Layer("Turn");
+            // Twice as long as a rotation is: a clip's curve need not hold length 1.
+            var from = Builder.State(layer, "Low", b.Clip(1, true, Holds(turn, new[] { 2 * low[0], 2 * low[1], 2 * low[2], 2 * low[3] })));
+            var to = Builder.State(layer, "High", b.Clip(1, true, Holds(turn, far ? Negative(high) : high)));
+            layer.States[from].Transitions.Add(To(to, duration: .5).When(go, "if"));
+            var e = b.Build();
+            e.Advance(Frame);
+            Shows(e, turn, low, "a state's rotation has length 1");
+            e.Set(go, 1);
+            e.Advance(.1);
+            e.Advance(.125);
+            Near(e.TransitionProgress(0), .25, "progress");
+            Shows(e, turn, Mixed(low, high, .25), "a transition blends two rotations the short way, far " + far);
+            Run(e, 1);
+            Shows(e, turn, high, "and ends at the destination");
+            for (var i = 0; i < 4; i++) e.Advance(Frame);
+            Check(!e.Changed, "a rotation at rest settles");
+        }
+
+        // Without Write Defaults a clip that leaves the turn keeps the last frame's rotation,
+        // which has length 1: a transition into it blends toward that, frame after frame.
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var turn = Turn(b, 7, rest);
+            var other = b.Target();
+            var layer = b.Layer("Kept");
+            var from = Builder.State(layer, "Low", b.Clip(1, true, Holds(turn, low)), writeDefaults: false);
+            var kept = Builder.State(layer, "Kept", b.Clip(1, true, (other, 1)), writeDefaults: false);
+            var to = Builder.State(layer, "High", b.Clip(1, true, Holds(turn, high)), writeDefaults: false);
+            layer.States[from].Transitions.Add(To(kept, duration: .2).When(go, "if"));
+            layer.States[kept].Transitions.Add(To(to, duration: .2).When(go, "if"));
+            var e = b.Build();
+            e.Advance(Frame);
+            e.Set(go, 1);
+            e.Advance(Frame);
+            var last = low;
+            for (var frame = 1; e.State(0) == from; frame++)
+            {
+                e.Advance(Frame);
+                if (e.State(0) != from) break;
+                last = Mixed(low, last, e.TransitionProgress(0));
+                Shows(e, turn, last, "frame " + frame + " blends toward the rotation of the frame before");
+            }
+            Check(e.State(0) == kept, "the transition ended in the state that leaves the turn");
+            Shows(e, turn, last, "which keeps it");
+            var held = last;
+            e.Advance(.1);
+            Shows(e, turn, Mixed(held, high, e.TransitionProgress(0)), "and blends from it to the next state");
+        }
+
+        // A layer under weight 1: its own rotation at length 1, on the side of the layers below.
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var turn = Turn(b, 7, rest);
+            var bottom = b.Layer("Bottom");
+            var below = Turned(15, -30, 45);
+            Builder.State(bottom, "Base", b.Clip(1, true, Holds(turn, below)));
+            var top = b.Layer("Top", weight: .5);
+            var from = Builder.State(top, "Low", b.Clip(1, true, Holds(turn, Negative(low))));
+            var to = Builder.State(top, "High", b.Clip(1, true, Holds(turn, high)));
+            top.States[from].Transitions.Add(To(to, duration: .5).When(go, "if"));
+            var e = b.Build();
+            e.Advance(Frame);
+            Shows(e, turn, Mixed(below, low, .5), "a layer at half weight blends its rotation over the layer below");
+            e.Set(go, 1);
+            e.Advance(.1);
+            e.Advance(.25);
+            Shows(e, turn, Mixed(below, Mixed(low, high, .5), .5), "its transition's blend has length 1 before the layers blend");
+        }
+
+        // A direct tree: the children in order, each on the side of the sum so far. The third
+        // child is on the first one's far side, but on the near side of the first two's sum.
+        {
+            var b = new Builder();
+            var weights = new[] { .3, .5, .4 };
+            var children = new[] { Turned(0, 0, 0), Turned(0, 250, 0), Turned(0, -190, 0) };
+            var parameters = weights.Select((w, i) => b.Parameter("W" + i, "float", w)).ToArray();
+            var turn = Turn(b, 7, rest);
+            var layer = b.Layer("Tree");
+            Builder.State(layer, "Tree", b.Tree("direct", 0, children.Select((q, i) => (b.Clip(1, true, Holds(turn, q)), (double)parameters[i])).ToArray()));
+            var e = b.Build();
+            e.Advance(Frame);
+            var sum = new double[4];
+            var tells = false;
+            for (var i = 0; i < 3; i++)
+            {
+                var far = Dot(sum, children[i]) < 0;
+                if (i == 2) tells = !far && Dot(children[0], children[2]) < 0;
+                var q = far ? Negative(children[i]) : children[i];
+                for (var c = 0; c < 4; c++) sum[c] += weights[i] * q[c];
+            }
+            Check(tells, "the case tells the sum so far from the first child");
+            Shows(e, turn, Unit(sum), "a tree adds each child on the side of the sum so far");
+        }
+
+        // A transition between two states of one rotation leaves it as it is at any progress,
+        // so the evaluator that skips settled frames gives what the one that plays them all gives.
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var turn = Turn(b, 7, rest);
+            var layer = b.Layer("Same");
+            var from = Builder.State(layer, "A", b.Clip(1, true, Holds(turn, low)));
+            var to = Builder.State(layer, "B", b.Clip(1, true, Holds(turn, low)));
+            layer.States[from].Transitions.Add(To(to, duration: 1).When(go, "if"));
+            var skipped = Lockstep(b, 120, (e, frame) => { if (frame == 5) e.Set(go, 1); });
+            Check(Count(skipped, 10, 60) > 40, "a transition between two states of one rotation is skipped");
+        }
+
+        // A tree whose one child has half the weight: the rest fills the other half on the
+        // child's side, with Write Defaults (as what the child leaves of 1) and without
+        // (as what the weights leave of 1).
+        foreach (var writeDefaults in new[] { true, false })
+        {
+            var b = new Builder();
+            var half = b.Parameter("Half", "float", .5);
+            var turn = Turn(b, 7, rest);
+            var layer = b.Layer("Tree");
+            Builder.State(layer, "Tree", b.Tree("direct", 0, (b.Clip(1, true, Holds(turn, Negative(high))), half)), writeDefaults);
+            var e = b.Build();
+            e.Advance(Frame);
+            Shows(e, turn, Mixed(rest, high, .5), "the rest fills a tree's weight on the side of its children, Write Defaults " + writeDefaults);
+        }
+
+        // Under a playable weight the controller's rotation blends over what lies under it
+        // on that side, and keeps length 1: here over the rest, from its far side.
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var turn = Turn(b, 7, rest);
+            var layer = b.Layer("Turn");
+            var idle = Builder.State(layer, "Idle", -1);
+            var play = Builder.State(layer, "Play", b.Clip(1, true, Holds(turn, Negative(high))));
+            layer.States[idle].Transitions.Add(To(play).When(go, "if"));
+            layer.States[play].Behaviours.Add(new AvatarAnimatorData.Behaviour { Type = "playableLayerControl", Playable = "fx", GoalWeight = .5, BlendDuration = 0 });
+            var e = b.Build();
+            e.Advance(Frame);
+            e.Set(go, 1);
+            Run(e, .5);
+            Near(e.FxWeight, .5, "the FX's weight");
+            Shows(e, turn, Mixed(rest, high, .5), "a controller at half weight blends its rotation over the rest");
+        }
+
+        // M5: a blend from a state without a motion (Write Defaults) holds the turn by the
+        // destination's weight only, and so does its still copy. Interrupted halfway, the copy
+        // nears the next state's turn and shows over the layer below by the part of the blend
+        // that holds a value, each time on the nearer side and at length 1 (the clips hold the
+        // turns on far sides, so one channel at a time would give another rotation).
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var stop = b.Parameter("Stop", "bool");
+            var turn = Turn(b, 7, rest);
+            var below = Turned(15, -30, 45);
+            if (Dot(below, high) > 0) below = Negative(below);
+            var far = Dot(high, low) > 0 ? Negative(low) : low;
+            var bottom = b.Layer("Bottom");
+            Builder.State(bottom, "Base", b.Clip(1, true, Holds(turn, below)));
+            var top = b.Layer("Top");
+            var idle = Builder.State(top, "Idle", -1, writeDefaults: true);
+            var up = Builder.State(top, "High", b.Clip(1, true, Holds(turn, high)));
+            var down = Builder.State(top, "Low", b.Clip(1, true, Holds(turn, far)));
+            var slow = To(up, duration: 1).When(go, "if");
+            slow.InterruptionSource = "source";
+            top.States[idle].Transitions.Add(slow);
+            top.States[idle].Transitions.Add(To(down, duration: 1).When(stop, "if"));
+            var e = b.Build();
+            e.Advance(Frame);
+            Shows(e, turn, below, "a state without a motion leaves the turn to the layer below");
+            e.Set(go, 1);
+            e.Advance(Frame);
+            e.Set(go, 0);
+            e.Advance(.5);
+            Check(e.NextState(1) == up, "the blend toward the first turn runs");
+            Near(e.TransitionProgress(1), .5, "halfway");
+            Shows(e, turn, Mixed(below, high, .5), "a blend from a state without a motion shows the turn by the destination's weight");
+            e.Set(stop, 1);
+            e.Advance(Frame);
+            Check(e.NextState(1) == down && e.TransitionProgress(1) == 0, "the source's other transition interrupts");
+            Shows(e, turn, Mixed(below, high, .5), "the still copy shows what the blend showed");
+            e.Advance(.5);
+            Shows(e, turn, Mixed(below, Mixed(high, low, .5), .75), "the copy nears the next turn and shows by the part that holds a value");
+            Run(e, 1);
+            Shows(e, turn, low, "and ends at the next state's turn");
+            var skipped = Lockstep(b, 150, (played, frame) =>
+            {
+                if (frame == 5) played.Set(go, 1);
+                if (frame == 6) played.Set(go, 0);
+                if (frame == 30) played.Set(stop, 1);
+            });
+            Check(Count(skipped, 31, 80) == 0, "a still copy that holds a turn by a part of its weight plays every frame");
+        }
+
+        // A rotation with only three of its channels as targets blends one channel at a time, as before.
+        {
+            var b = new Builder();
+            var go = b.Parameter("Go", "bool");
+            var targets = new int[3];
+            for (var c = 0; c < 3; c++)
+            {
+                b.Data.Targets.Add(new AvatarAnimatorData.Target { Node = 7, Property = "rotation", Channel = AvatarAnimatorData.QuaternionChannels[c], Rest = 0 });
+                targets[c] = b.Data.Targets.Count - 1;
+            }
+            var layer = b.Layer("Part");
+            var from = Builder.State(layer, "A", b.Clip(1, true, (targets[0], 0), (targets[1], 0), (targets[2], 0)));
+            var to = Builder.State(layer, "B", b.Clip(1, true, (targets[0], .5), (targets[1], -.5), (targets[2], 1)));
+            layer.States[from].Transitions.Add(To(to, duration: .5).When(go, "if"));
+            var e = b.Build();
+            e.Advance(Frame);
+            e.Set(go, 1);
+            e.Advance(.1);
+            e.Advance(.25);
+            Near(e.Values[targets[0]], .25, "x of a rotation without all four channels");
+            Near(e.Values[targets[1]], -.25, "y of a rotation without all four channels");
+            Near(e.Values[targets[2]], .5, "z of a rotation without all four channels");
+        }
     }
 
     static void ParameterDrivers()
