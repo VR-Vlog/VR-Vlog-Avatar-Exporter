@@ -15,7 +15,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
     // vrvlog://import#... link. The quick transfer exports with the remembered settings. The
     // detailed one is the third page of the expression board, which shows the same panel; this
     // window opens for it only when the exporter cannot run, to say why.
-    public sealed class AppTransferWindow : EditorWindow
+    public sealed class AppTransferWindow : EditorWindow, IHasCustomMenu
     {
         internal const string QuickMenu = "アプリに転送（かんたん）｜Send to App (Quick)...", DetailedMenu = "アプリに転送（通常）｜Send to App...";
         internal const string QuickMenuPath = ExporterMenu.Hierarchy + QuickMenu, DetailedMenuPath = ExporterMenu.Hierarchy + DetailedMenu;
@@ -35,6 +35,24 @@ namespace VRVlog.LilToonExporter.LanTransfer
             get => EditorPrefs.GetBool(QrReadySoundPreference, AppTransferFlow.QrReadySoundByDefault);
             set => EditorPrefs.SetBool(QrReadySoundPreference, value);
         }
+
+        // The prototype layout of the quick window (AppTransferPanel.PreviewFirst.cs), off until chosen in
+        // the window's menu.
+        internal const string PreviewFirstPreference = "VRVlog.AppTransfer.PreviewFirst";
+        internal static bool PreviewFirst
+        {
+            get => EditorPrefs.GetBool(PreviewFirstPreference, false);
+            set => EditorPrefs.SetBool(PreviewFirstPreference, value);
+        }
+
+        internal static void AddPreviewFirstItem(GenericMenu menu) =>
+            menu.AddItem(new GUIContent(ExporterLocalization.T(PreviewFirstText.Switch)), PreviewFirst, () =>
+            {
+                PreviewFirst = !PreviewFirst;
+                foreach (var live in AppTransferPanel.Live.ToArray()) { live.Refresh(); live.FitPreviewFirst(); }
+            });
+
+        public void AddItemsToMenu(GenericMenu menu) { if (!Panel.Detailed) AddPreviewFirstItem(menu); }
 
         // The avatar, the name and whether it is detailed survive a domain reload with the window.
         [SerializeField] private AppTransferPanel panel = new AppTransferPanel();
@@ -97,6 +115,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             panel.Select(target, true);
             window.minSize = panel.FormSize;
             window.Show();
+            panel.FitPreviewFirst();
         }
 
         // Before the window shows the target: a panel uploading or showing its QR, the board's third

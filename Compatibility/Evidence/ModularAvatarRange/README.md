@@ -1,4 +1,4 @@
-# Modular Avatar 1.10.4 to 1.20.1 with the appearance freeze
+# Modular Avatar 1.10.4 to 1.20.2 with the appearance freeze
 
 The exporter freezes the current appearance of Modular Avatar Shape Changer,
 Object Toggle, Material Setter, Material Swap and Mesh Cutter on the export copy.
@@ -344,6 +344,43 @@ images of 1.20.1 and 1.19.5 differ no more than two draws of the same file.
 Not covered by these avatars: the features of 1.20.0 that need VRChat SDK 3.11
 (smaller Int menu parameters, the removal of Sync Parameter Sequence) and
 `MA Native Facial Tracking`.
+
+## 1.20.2
+
+U1 (Modular Avatar 1.20.1) and U2 (1.20.2), each with NDMF 1.15.4, VRChat SDK
+3.10.7, lilToon 2.3.4, AAO 1.8.15 and no project UniVRM, ran every EditMode test
+of the exporter on commit 6abc14ab on an eighth Windows PC (PC 8), in batch mode
+with graphics, in two halves split by class name. Each Modular Avatar zip was
+checked against the SHA-256 of the VPM listing. The only code change in 1.20.2 is
+in the Editor's armature lock (`ArmatureLockOperator`, `UpdateLoopController` and
+the placeholder in `Util`), which was slow when `MA Merge Armature` was added or
+removed. The exporter does not read those types, and the types and members the
+freeze reads are in files that did not change.
+
+| Set | Modular Avatar | NDMF | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| U1 | 1.20.1 | 1.15.4 | 5271 | 0 | 163 |
+| U2 | 1.20.2 | 1.15.4 | 5271 | 0 | 163 |
+
+The skips are the same cases on both sets.
+
+The twelve test avatars were exported twice with 1.20.1 and twice with 1.20.2,
+with the exporter of commit 6abc14ab, on PC 7, in two copies of the test avatar
+project (VRChat SDK 3.10.1, NDMF 1.15.4, lilToon 2.3.4, AAO 1.8.16) that differ
+only in the MA package. All 48 exports succeeded. 1.20.2 against 1.20.1: apart
+from the GUIDs in names and warnings that change between exports, the whole glTF
+JSON (including every VRM extension), the BIN chunk and the warnings were the
+same for all 24 pairs. `Tools/compare-exports.py` masks only some of these GUIDs,
+so it reports 18 of the 24 pairs, and 9 of the 12 pairs of two runs of one
+version; every GUID was masked in a separate comparison. The exported files were
+also drawn with the app's loader, shaders and lights, counting the pixels that
+differ by more than 8 of 255. Seven avatars gave the same pixels in every draw. The other
+five also differ between two files of the same version: four by about as much as
+between the versions, and one by less in the first draws (7 pixels against 84
+from the front). That one was drawn twelve more times with the versions
+alternating, and the largest difference was 138 pixels within a version and 126
+between them from the front, and 176 and 169 on the face, so the differences come
+from drawing and not from the MA version.
 
 ## Failures outside the range
 

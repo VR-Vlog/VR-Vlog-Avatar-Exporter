@@ -395,6 +395,26 @@
     margin-left: 0;
 }
 
+/* "このPCのAvaTakeにも送る": before "VRMを保存", or on a row of its own above it in a narrow panel. */
+.avatake {
+    flex-shrink: 0;
+    flex-direction: row;
+    align-items: center;
+    height: 28px;
+}
+
+.avatake > .unity-toggle {
+    margin: 0;
+}
+
+/* Ends where "VRMを保存" ends: before "QRコードを作る" and its margin. */
+.above-save {
+    flex-shrink: 0;
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: 4px 184px 0 16px;
+}
+
 /* "QRを作り直す" takes the place of "QRコードを作る" on the QR screen, at the same width. */
 .create,
 .regenerate {
@@ -802,9 +822,22 @@
     padding: 0 16px;
 }
 
+/* A send that failed: the reason must be readable, so a narrow panel wraps it. */
+.save-row--wrap {
+    height: auto;
+    min-height: 24px;
+    padding-bottom: 4px;
+}
+
+.save-row--wrap > .save-result {
+    white-space: normal;
+}
+
+/* The line never widens the panel: it takes what the row has. */
 .save-result {
     flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     margin-left: 0;
     white-space: nowrap;
     overflow: hidden;
