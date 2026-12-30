@@ -80,11 +80,25 @@ The hook scans the pushed branch name, commit messages, added lines and file pat
 
 Host behavior checks also use PowerShell 7. The [Validate workflow](.github/workflows/validate.yml) is the complete command reference, including dependency, exporter, transfer, pose, bake and NDMF host checks. These host checks do not prove Unity integration or device behavior.
 
-For implementation changes, run the relevant pinned Unity profiles from the [compatibility guide](Compatibility/README.md#exporter-behavior-and-integration-regression-profiles). Record the actual Editor and package versions, tested commit, results and any skips. Preserve the original avatar and its referenced assets. Do not use host adapters, relabeled dependencies or older test results as evidence of a successful Unity run.
+For implementation changes that need T2 or above (see [How far to verify a change](#how-far-to-verify-a-change)), run the relevant pinned Unity profiles from the [compatibility guide](Compatibility/README.md#exporter-behavior-and-integration-regression-profiles). Record the actual Editor and package versions, tested commit, results and any skips. Preserve the original avatar and its referenced assets. Do not use host adapters, relabeled dependencies or older test results as evidence of a successful Unity run.
 
 PR, main, release-candidate and publication host checks share `Tools/run-validation.py`. With Python 3.12 and PowerShell 7, install the hash-pinned parser using `python3 -m pip install --require-hashes --only-binary=:all: -r Tools/pipeline-requirements.txt`, then run `python3 Tools/run-validation.py --report work/validation.json`. This receipt covers host checks only. The [development pipeline](Documentation~/DevelopmentPipeline.md) explains triage, latest-head review, Unity acceptance, non-publishing candidates, publication approval, recovery and the Actions cost model.
 
 For documentation changes, verify relative links and examples and check that the documented behavior matches source. If a change is intended to preserve implementation, confirm that product source, dependency policy, version metadata and package tooling are unchanged.
+
+### How far to verify a change
+
+Pick the lightest level that can show the change works, and do not wait for a heavier check than the change needs. Decide by what determines the result of the change, not by where the file is. In the PR, write the level you checked at and anything left unchecked.
+
+| Level | What it means here | Enough for |
+| --- | --- | --- |
+| T0 Read | Reading the diff, plus the host checks above | Documentation, schemas, listing and release tooling, version strings |
+| T1 Run in the Editor | The related EditMode tests and the windows, in one Unity 2022.3 project | UI and wording, diagnostics, export logic that generated fixtures cover |
+| T2 Other versions | The pinned Unity profiles: the supported Unity versions, colour spaces and dependency versions | Version gates, calls into a dependency's API, anything behind a version check |
+| T3 Real avatars | Exporting real avatars and comparing the results (below) | Conversion of materials, expressions and physics, and anything whose input varies by avatar; changes that must keep the export identical |
+| T4 The distributed package | Installing the built ZIP into a new project from the package listing | Packaging, dependency declarations, the first import into a clean project |
+
+A phone is needed only when the change alters what the app plays back.
 
 ### Checking that a change keeps the export identical
 

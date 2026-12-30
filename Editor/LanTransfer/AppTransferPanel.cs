@@ -206,6 +206,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             missingShaders = 0;
             exportNotes = savedCopyNotes = TransferNotes.Build(null);
             savedCopy = saveProblem = null;
+            avaTakeSend = null;
             ForgetSavedForReuse();
             // A name left over from an avatar that no longer exists is not the user's choice for this one.
             var untouched = opened || avatar == null || !AppTransferFlow.HasListedName(avatarName) || avatarName == avatar.name
@@ -217,6 +218,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             nameFits = null;
             pressedWhileBlocked = false;
             Exporter?.SelectAvatar(target);
+            SelectPreviewFirst();
             SetMinimumSize(FormSize);
             Refresh();
         }
@@ -310,7 +312,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         // The smallest window for the form. With the preview it has the room for both,
         // unless the Unity window is narrower; the preview then stays hidden (PlacePreview).
-        internal Vector2 FormSize => new Vector2(WithPreview(FormMinimumSize.x, FormColumnWidth), FormMinimumSize.y);
+        internal Vector2 FormSize => PreviewFirst ? PreviewFirstMinimumSize : new Vector2(WithPreview(FormMinimumSize.x, FormColumnWidth), FormMinimumSize.y);
 
         private float WithPreview(float alone, float column)
         {
@@ -325,6 +327,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         // takes the whole width as it does without the preview. The column never follows its text.
         private void PlacePreview()
         {
+            if (builtPreviewFirst) { PlacePreviewFirst(); return; }
             var main = MainColumnWidth;
             var shown = HasPreview && columns.contentRect.width >= main + 1f + PreviewMinimumWidth;
             Show(previewLine, shown);
@@ -347,6 +350,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         private void Poll()
         {
             var time = EditorApplication.timeSinceStartup;
+            if (avaTakeBox != null && time >= nextAvaTakeLook) LookForAvaTake();
             // Until the view is built there is no flow; the form also refreshes every 0.2 s below,
             // so it follows the Editor (Play mode, the privacy choice shared with "スマホに送る").
             if (flow == null) return;
@@ -363,7 +367,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
             flow.Tick(time);
             SyncQr();
-            flow.TakeEndedResult(T)?.Invoke();
+            // The preview-first page lists the result of a finished transfer itself.
+            var ended = flow.TakeEndedResult(T);
+            if (!builtPreviewFirst || flow.View != AppTransferView.Completed) ended?.Invoke();
             var view = flow.View;
             if (view == polledView && time < nextRepaint) return;
             polledView = view;
@@ -508,6 +514,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var source = avatar;
             // Taken now: the recovery window can write the file much later.
             var key = SaveKey(name);
+            // What the form says now, not what it says when the file is written.
+            if (OffersAvaTake) LookForAvaTake();
+            var send = SendsToAvaTake;
             string failure;
             try
             {
@@ -515,8 +524,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
                 {
                     // Also later, when the recovery window saves; by then the panel may
                     // show another avatar, whose row must not claim this file.
+                    var sending = send ? SendToAvaTakeNow(path, name) : null;
                     if (avatar != source) return;
                     SavedCopy(path, missing, ExportedNotes(), Written(AppTransferFlow.FileHashOf(path), key, source));
+                    if (sending == null) return;
+                    avaTakeSend = sending;
+                    Refresh();
                 });
             }
             catch (Exception exception) { failure = exception.Message ?? ""; }
@@ -550,6 +563,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         private void SavedCopy(string path, int missing, TransferNotes notes, WrittenVrm written)
         {
             savedCopy = path;
+            avaTakeSend = null;
             savedCopyMissingShaders = missing;
             savedCopyNotes = notes;
             saveProblem = null;
@@ -624,7 +638,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
 
         private void RefreshSaveRow()
         {
-            saveButton.text = T(SaveCopyText);
+            RefreshAvaTake();
+            saveButton.text = T(SendsToAvaTake ? SaveAndSendText : SaveCopyText);
             saveButton.SetEnabled(CanSaveCopy);
             string result = "", detail = "";
             var warn = false;
@@ -640,14 +655,22 @@ namespace VRVlog.LilToonExporter.LanTransfer
             {
                 var file = Path.GetFileName(savedCopy);
                 result = savedCopyMissingShaders > 0 ? string.Format(T(SavedCopyMissingShadersText), file, savedCopyMissingShaders)
-                    : string.Format(T(Flow.View == AppTransferView.Form && MayReuseSavedCopy(false) ? SavedCopyReusedText : SavedCopyText), file);
+                    : string.Format(T(avaTakeSend == null && Flow.View == AppTransferView.Form && MayReuseSavedCopy(false) ? SavedCopyReusedText : SavedCopyText), file);
                 warn = savedCopyMissingShaders > 0;
                 // The row has room for the count only; the tooltip says what to do, as the QR screen's warning does.
                 detail = warn ? savedCopy + "\n" + string.Format(T(MissingShadersText), savedCopyMissingShaders) : savedCopy;
+                if (avaTakeSend != null)
+                {
+                    result = WithAvaTake(result);
+                    // The row can cut the line short, so the tooltip has all of it.
+                    detail = result + "\n" + detail;
+                    warn |= AvaTakeFailed;
+                }
             }
             saveResult.text = result;
             saveResult.tooltip = detail;
             saveResult.EnableInClassList("save-result--warn", warn);
+            saveResult.parent.EnableInClassList("save-row--wrap", saveProblem == null && avaTakeSend != null && AvaTakeFailed);
             saveOpen.text = T(ExportResultText.OpenSaveLocation);
             Show(saveOpen, saveProblem == null && savedCopy != null && File.Exists(savedCopy));
         }
@@ -753,8 +776,10 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
         }
 
-        // On the board the QR takes what the page's height leaves it (FitToArea); in the window, its full size.
-        private float QrSide(int matrixSide) => embedded
+        // On the board and in the preview-first window the QR takes what the height leaves it (FitToArea);
+        // in the current window, its full size.
+        private bool FitsQr => embedded || builtPreviewFirst;
+        private float QrSide(int matrixSide) => FitsQr
             ? TransferQrCode.FittedSide(matrixSide, embeddedRoom, ScaleFactor)
             : TransferQrCode.DisplaySide(matrixSide, ScaleFactor);
 
@@ -763,11 +788,13 @@ namespace VRVlog.LilToonExporter.LanTransfer
         // and resizing the QR area changes the rows' total by as much, so it settles at once.
         private void FitToArea()
         {
-            if (!embedded || !built || transfer.resolvedStyle.display == DisplayStyle.None) return;
+            if (!FitsQr || !built || transfer.resolvedStyle.display == DisplayStyle.None) return;
             var visible = transferScroll.contentViewport.layout.height;
             var rows = transferBody.layout.height - slotRow.layout.height;
             if (float.IsNaN(visible) || float.IsNaN(rows) || visible <= 0f) return;
             var room = Mathf.Floor(visible - rows);
+            // Its column does not widen for a long QR.
+            if (builtPreviewFirst && slotRow.layout.width > 0f) room = Mathf.Min(room, Mathf.Floor(slotRow.layout.width));
             if (Mathf.Abs(room - embeddedRoom) < 0.5f) return;
             embeddedRoom = room;
             slotRow.style.height = SlotSide;
@@ -805,6 +832,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var screen = EditorGUIUtility.GetMainWindowPosition().height;
             if (screen > 0f) height = Mathf.Min(height, Mathf.Max(FormMinimumSize.y, screen));
             var alone = Mathf.Max(FormMinimumSize.x, side + 2f * Padding);
+            // The QR fits this window instead.
+            if (builtPreviewFirst) return;
             SetMinimumSize(new Vector2(WithPreview(alone, Mathf.Max(FormColumnWidth, side + 2f * Padding)), height));
         }
 
@@ -828,9 +857,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal void Build(VisualElement container)
         {
             root = container;
-            var tree = Load<VisualTreeAsset>(LayoutGuid, ".uxml");
+            built = false;
+            var previewFirst = PreviewFirst;
+            var tree = previewFirst ? AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(AssetDatabase.GUIDToAssetPath(PreviewFirstLayoutGuid)) : Load<VisualTreeAsset>(LayoutGuid, ".uxml");
             var sheet = Load<StyleSheet>(StyleGuid, ".uss");
-            if (tree == null || sheet == null)
+            var previewFirstSheet = previewFirst ? AssetDatabase.LoadAssetAtPath<StyleSheet>(AssetDatabase.GUIDToAssetPath(PreviewFirstStyleGuid)) : null;
+            if (tree == null || sheet == null || previewFirst && previewFirstSheet == null)
             {
                 // A package imported without these files would otherwise open an empty window.
                 root.Clear();
@@ -840,7 +872,16 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
             root.Clear();
             tree.CloneTree(root);
-            root.styleSheets.Add(sheet);
+            // Built again when the layout changes: only that layout's own sheet goes, never Unity's.
+            if (addedSheet != null) root.styleSheets.Remove(addedSheet);
+            addedSheet = previewFirstSheet;
+            if (!root.styleSheets.Contains(sheet)) root.styleSheets.Add(sheet);
+            if (addedSheet != null) root.styleSheets.Add(addedSheet);
+            // The current layout has no way back from the face or a part.
+            if (builtPreviewFirst && !previewFirst) Entry?.LookAt(TransferPreviewView.Body, null);
+            builtPreviewFirst = previewFirst;
+            Entry?.ShowArmsDown(previewFirst);
+            doneView = null;
             root.AddToClassList("app-transfer");
             root.AddToClassList(EditorGUIUtility.isProSkin ? "app-transfer--dark" : "app-transfer--light");
             var font = AppTransferWindow.TextFont();
@@ -1013,6 +1054,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             hideQrButton.clicked += HideQr;
             closeButton.clicked += () => { if (Window != null) Window.Close(); };
             saveButton.clicked += SaveCopy;
+            BuildAvaTake();
             saveOpen.RegisterCallback<ClickEvent>(_ => { if (savedCopy != null && File.Exists(savedCopy)) EditorUtility.RevealInFinder(savedCopy); });
             soundToggle.RegisterValueChangedCallback(changed => AppTransferWindow.QrReadySound = changed.newValue);
             uploadBar.onGUIHandler = DrawUploadBar;
@@ -1025,12 +1067,17 @@ namespace VRVlog.LilToonExporter.LanTransfer
             transferScroll = root.Q<ScrollView>("transfer-scroll");
             transferBody = transferScroll.Q(className: "body");
             transferScroll.verticalScroller.valueChanged += _ => PlaceSlot();
-            if (embedded)
+            embeddedRoom = float.PositiveInfinity;
+            if (FitsQr)
             {
                 transferScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FitToArea());
                 transferBody.RegisterCallback<GeometryChangedEvent>(_ => FitToArea());
+            }
+            if (embedded)
+            {
                 warningRow.RegisterCallback<GeometryChangedEvent>(_ => FitWarning());
             }
+            if (builtPreviewFirst) BuildPreviewFirst();
             built = true;
             Refresh();
         }
@@ -1081,6 +1128,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
         internal void Refresh()
         {
             if (!built) return;
+            // Switched in the window's menu, or opened as the other transfer; a transfer on screen keeps its layout.
+            // Not sized in Build: the window is still being made when it builds its first content.
+            if (builtPreviewFirst != PreviewFirst && AtForm) { Build(root); SetMinimumSize(FormSize); return; }
             var enabled = CloudTransferAvailability.Enabled;
             disabledBox.text = enabled ? "" : T(CloudTransferAvailability.DisabledMessage);
             Show(disabledBox, !enabled);
@@ -1092,7 +1142,8 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
             if (Window != null)
             {
-                var title = avatar != null ? string.Format(T(AppTransferText.TitleWithAvatar), avatar.name) : T(AppTransferText.Title);
+                // The preview-first layout has the avatar's name at its top.
+                var title = avatar != null && !PreviewFirst ? string.Format(T(AppTransferText.TitleWithAvatar), avatar.name) : T(AppTransferText.Title);
                 if (Window.titleContent.text != title || Window.titleContent.image != null) Window.titleContent = new GUIContent(title);
             }
             var view = shownView = Flow.View;
@@ -1115,6 +1166,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             // One line each, shortened in the narrowest column; the tooltip keeps the whole text.
             previewNote.text = previewNote.tooltip = T(AppTransferText.PreviewNote);
             previewHint.text = previewHint.tooltip = T(AppTransferText.PreviewHint);
+            RefreshPreviewFirst(view);
             PlacePreview();
         }
 
@@ -1175,7 +1227,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
             summaryButton.SetEnabled(avatar != null && !Transferring);
             nameLabel.text = T(AppTransferText.Name);
             if (nameField.value != avatarName) nameField.SetValueWithoutNotify(avatarName);
-            nameHint.text = T(AppTransferText.NameHint);
+            if (!builtPreviewFirst) nameHint.text = T(AppTransferText.NameHint);
             Show(lightweightRow, !detailed && entry != null);
             Show(lightweightNote, !detailed && entry != null);
             lightweightLabel.text = T(AppTransferText.Lightweight);
@@ -1184,8 +1236,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
             if (lightweightNote.text != lightweight) { lightweightNote.text = lightweight; lightweightNote.tooltip = lightweight; lightweightView.MarkDirtyRepaint(); }
             lightweightView.SetEnabled(avatar != null && !Transferring);
             termsLabel.text = T(AppTransferText.Terms);
-            readTerms.text = T(AppTransferText.ReadTerms);
-            consentText.text = AppTransferFlow.ConsentText;
+            // The preview-first layout words these itself (RefreshPreviewFirst).
+            if (!builtPreviewFirst)
+            {
+                readTerms.text = T(AppTransferText.ReadTerms);
+                consentText.text = AppTransferFlow.ConsentText;
+            }
             consentToggle.SetValueWithoutNotify(consented);
             // The same saved choice, link and wording as "スマホに送る".
             if (!CloudVrmTransferWindow.PrivacyConsentAccepted) showPrivacy = true;
@@ -1202,11 +1258,12 @@ namespace VRVlog.LilToonExporter.LanTransfer
             var marked = entry == null ? RequiredInput.None : MarkedInputs(pressedWhileBlocked);
             avatarLabel.EnableInClassList("missing", (marked & RequiredInput.Avatar) != 0);
             nameLabel.EnableInClassList("missing", (marked & RequiredInput.Name) != 0);
-            nameHint.EnableInClassList("missing", (marked & RequiredInput.Name) != 0);
+            if (!builtPreviewFirst) nameHint.EnableInClassList("missing", (marked & RequiredInput.Name) != 0);
             consentText.EnableInClassList("missing", (marked & RequiredInput.Consent) != 0);
             privacyText.EnableInClassList("missing", (marked & RequiredInput.PrivacyConsent) != 0);
             // The author is the IMGUI section, which draws its red itself once asked to draw again.
             if (authorMarked != ((marked & RequiredInput.Author) != 0)) { authorMarked = !authorMarked; termsView.MarkDirtyRepaint(); }
+            if (builtPreviewFirst) return;
             createButton.text = T(AppTransferText.Create);
             // Pressed while an input is missing, it marks that input; only the board's own problems keep it disabled.
             createButton.SetEnabled(!playing && entry != null && !AppTransferFlow.BoardBlocks(reason) && (reason == null || MarkedInputs(true) != RequiredInput.None));
