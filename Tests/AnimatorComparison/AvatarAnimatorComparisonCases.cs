@@ -367,6 +367,22 @@ namespace VRVlog.AvatarAnimator.Comparison
             return c.Case;
         }
 
+        // A condition shared by both transitions exposes the first frame
+        // on which the layer is free to leave B.
+        internal static Case TransitionChain(float length, float duration, bool fixedDuration)
+        {
+            var c = new Builder("transitionChain", 4);
+            var go = c.Parameter("Go", "bool");
+            var node = c.Target(0);
+            var layer = c.Layer("Chain");
+            var a = c.State(layer, "A", c.Constant(length, false, (node, 0)));
+            var b = c.State(layer, "B", c.Constant(1, false, (node, 0)));
+            var end = c.State(layer, "C", c.Constant(1, false, (node, 1)));
+            layer.States[a].Transitions.Add(To(b, duration: duration, fixedDuration: fixedDuration).When(go, "if"));
+            layer.States[b].Transitions.Add(To(end, duration: .25).When(go, "if"));
+            return c.Case;
+        }
+
         // Timed transitions: fixed and normalized durations and an offset.
         static Case Fade()
         {

@@ -2013,11 +2013,11 @@ namespace VRVlog.LilToonExporter.Tests
         // Without Write Defaults, a state whose clip does not turn the node
         // leaves it where the last frame left it: a transition out of that
         // state blends from the rotation of the frame before, which has
-        // length 1, frame after frame. The transition into the state is not
-        // a whole number of frames long, so the frame it ends on, where the
-        // next one starts, does not depend on how its progress is rounded.
-        [Test]
-        public void ARotationKeptFromTheLastFrameMatchesUnity()
+        // length 1, frame after frame. At .2 seconds the next transition
+        // also depends on the rounding of the last step into Kept.
+        [TestCase(.24f)]
+        [TestCase(.2f)]
+        public void ARotationKeptFromTheLastFrameMatchesUnity(float durationIntoKept)
         {
             using var avatar = new AnimatorAvatar();
             Part(avatar, "Tail", new Vector3(5, 10, 15));
@@ -2033,7 +2033,7 @@ namespace VRVlog.LilToonExporter.Tests
                 return state;
             }).ToArray();
             machine.defaultState = states[0];
-            foreach (var (from, to, on, duration) in new[] { (0, 1, true, .24f), (1, 2, true, .25f), (2, 0, false, .25f) })
+            foreach (var (from, to, on, duration) in new[] { (0, 1, true, durationIntoKept), (1, 2, true, .25f), (2, 0, false, .25f) })
             {
                 var transition = states[from].AddTransition(states[to]);
                 transition.hasExitTime = false;

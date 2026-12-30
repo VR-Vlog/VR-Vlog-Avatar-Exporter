@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using VRVlog.AvatarAnimator;
+using VRVlog.AvatarAnimator.Comparison;
 using VRVlog.Expressions;
 
 // AvatarAnimatorEvaluator without Unity: the rules it plays by, M1..M10. The
@@ -197,7 +198,12 @@ public static class AvatarAnimatorEvaluatorTests
         e.Advance(.25);
         Near(e.TransitionProgress(0), .5, "progress");
         Near(e.Values[node], .5, "a target blends linearly between the two states");
-        Check(AvatarAnimatorEvaluator.Active(.3) && AvatarAnimatorEvaluator.Active(-1) && !AvatarAnimatorEvaluator.Active(0), "M1: active at any value but 0");
+        Check(AvatarAnimatorEvaluator.Active(.3) && AvatarAnimatorEvaluator.Active(-1) && !AvatarAnimatorEvaluator.Active(0), "M1: either sign can turn the object on");
+        foreach (var sign in new[] { -1, 1 })
+        {
+            Check(!AvatarAnimatorEvaluator.Active(sign * .001f), "M1: the boundary itself is off");
+            Check(AvatarAnimatorEvaluator.Active(sign * .00100000016f), "M1: the next float beyond the boundary is on");
+        }
         e.Advance(.25);
         Check(e.State(0) == c && e.NextState(0) == -1 && e.Values[node] == 1, "the transition ends after its duration");
 
@@ -214,6 +220,24 @@ public static class AvatarAnimatorEvaluatorTests
         e.Advance(Frame);
         e.Advance(.25);
         Near(e.TransitionProgress(0), .5, "0.25 of a 2 s state is 0.5 s");
+
+        // M3: measured by TransitionChainMatchesUnity. The first two
+        // states look alike, so the settled path also has to keep time.
+        foreach (var skip in new[] { false, true })
+        {
+            var chain = AvatarAnimatorComparison.TransitionChain(1f, .2f, true);
+            e = new AvatarAnimatorEvaluator(AvatarAnimatorData.Read(AvatarAnimatorData.Write(chain.Data)), () => 0) { SkipsSettledFrames = skip };
+            e.Advance(Frame);
+            e.Set(0, 1);
+            e.Advance(Frame);
+            for (int i = 0; i < 12; i++) e.Advance(Frame);
+            Check(e.NextState(0) == 1 && e.TransitionProgress(0) == .9999999f, "M3: still approaching B after twelve steps");
+            Check(e.Changed != skip, "the settled path can skip the last step short of completion");
+            e.Advance(Frame);
+            Check(e.State(0) == 1 && e.NextState(0) == -1, "M3: B is current after thirteen steps");
+            e.Advance(Frame);
+            Check(e.NextState(0) == 2, "M3: the next transition starts after fourteen steps");
+        }
     }
 
     static void ExitTimes()
