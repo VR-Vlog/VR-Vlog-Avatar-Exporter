@@ -806,7 +806,8 @@ public static class AvatarAnimatorEvaluatorTests
         b.Data.Targets.Add(new AvatarAnimatorData.Target { Node = 0, Property = "morph", Morph = 2, Rest = 30, Baked = 30, End = 100 });
         var morph = b.Data.Targets.Count - 1;
         var layer = b.Layer("Base");
-        var idle = Builder.State(layer, "Idle", -1);
+        // An empty clip: the base layer does not blend a state without a motion (M17).
+        var idle = Builder.State(layer, "Idle", b.Clip(0, false));
         layer.States[idle].WriteDefaults = true;
         var on = Builder.State(layer, "On", b.Clip(0, false, (morph, 80)));
         layer.States[idle].Transitions.Add(To(on, duration: 1).When(go, "if"));

@@ -18,7 +18,7 @@ namespace VRVlog.AvatarAnimator
     // Values did not change, and the host need not write them.
     //
     // The marks name rules the README explains ("Avatar animator evaluator").
-    // M1-M7 and M11-M14 are measured: Tests/AnimatorComparison records Unity's Animator
+    // M1-M7, M11-M14 and M17 are measured: Tests/AnimatorComparison records Unity's Animator
     // and Tools/Fixtures/AvatarAnimator replays the recordings here.
     // M1 an animated activeSelf is on at any value other than 0; M2 an exit
     // time e is crossed when the state's normalized time passes e (e >= 1
@@ -42,8 +42,8 @@ namespace VRVlog.AvatarAnimator
     // copy holds a value, or a state with neither a motion nor Write
     // Defaults) and 0 when not. The value it writes that way goes from the
     // copy's toward the destination's only when the destination holds one
-    // (measured in the stillCopy cases; the base layer's copy and a stepped
-    // target blend as a copy that holds every value);
+    // (measured in the stillCopy cases; the base layer's copy (M17) and a
+    // stepped target blend as a copy that holds every value);
     // M6 for a target a state's motion does not write: mid-transition, when
     // the other side's motion writes it, a Write Defaults side gives the
     // rest; otherwise a Write Defaults state leaves it to the layers below
@@ -168,6 +168,15 @@ namespace VRVlog.AvatarAnimator
     // fxHands cases: every layer rests in a state that does not pose), the
     // controller leaves every muscle to the controllers below, and a muscle
     // no controller writes is the rest.
+    // M17 a controller's base layer mixes only the sides of a transition
+    // that hold a value (M5): between a state without a motion with Write
+    // Defaults and a state that holds one, the latter shows whole, from the
+    // first frame of the transition into it, and through the transition out
+    // of it and the frame in which that ends. A still copy counts as a side
+    // that holds a value, the rest where the blend it stopped showed
+    // nothing. The layers above the base layer blend by the progress
+    // (measured in the baseLayer cases, alone in an Animator and stacked;
+    // a transition that ends in the frame it starts, and a stepped target, are not measured).
     public sealed class AvatarAnimatorEvaluator
     {
         // M9.
@@ -384,6 +393,16 @@ namespace VRVlog.AvatarAnimator
             internal double Pose, SnapshotPose;
             // Whether the source and the destination of the last Output held values (Holds).
             internal bool SourceHolds, NextHolds;
+            // M17: how far the values of the last Output were from the source's toward
+            // the destination's: the progress, but in a base layer's blend only one side
+            // of which holds a value, that side whole. Left is the state the layer's
+            // transition left when it ended in this frame's Step (or -1), LeftTime its
+            // time and LeftFrozen whether it was a still copy: Output decides whether
+            // the blend shows one frame more.
+            internal double Blend;
+            internal int Left = -1;
+            internal double LeftTime;
+            internal bool LeftFrozen;
             // M6: whether the layer poses this frame (Output).
             internal bool Poses;
             internal bool Started, Transitioning, Frozen, ActiveFromAny;
@@ -1217,6 +1236,12 @@ namespace VRVlog.AvatarAnimator
                 {
                     // M3: a layer whose transition ended this frame starts none until the next.
                     moved = true;
+                    if (layer.First)
+                    {
+                        layer.Left = layer.State;
+                        layer.LeftTime = layer.Time;
+                        layer.LeftFrozen = layer.Frozen;
+                    }
                     Complete(layer);
                     return;
                 }
@@ -1996,8 +2021,49 @@ namespace VRVlog.AvatarAnimator
             }
         }
 
-        // M6 and M7 decide what a side or a layer that does not write a target leaves.
+        // M17: in the frame a base layer's transition ends in a state that holds no
+        // value, out of a side that held one, the layer still shows that side.
         void Output(LayerRun layer)
+        {
+            var left = layer.Left;
+            layer.Left = -1;
+            if (left < 0 || layer.State < 0 || layer.Transitioning)
+            {
+                Blended(layer);
+                return;
+            }
+            var states = layer.Layer.States;
+            var state = layer.State;
+            var time = layer.Time;
+            Evaluate(sideB, layer, state, time);
+            var lingers = Holds(sideB, states[state]) <= 0;
+            if (lingers && !layer.LeftFrozen)
+            {
+                Evaluate(sideA, layer, left, layer.LeftTime);
+                lingers = Holds(sideA, states[left]) > 0;
+            }
+            if (!lingers)
+            {
+                Blended(layer);
+                return;
+            }
+            // The blend once more, whole on the side that held a value (Blend is 0).
+            layer.State = left;
+            layer.Time = layer.LeftTime;
+            layer.Next = state;
+            layer.NextTime = time;
+            layer.Transitioning = true;
+            layer.Frozen = layer.LeftFrozen;
+            Blended(layer);
+            layer.State = state;
+            layer.Time = time;
+            layer.Next = -1;
+            layer.Transitioning = false;
+            layer.Frozen = false;
+        }
+
+        // M6 and M7 decide what a side or a layer that does not write a target leaves.
+        void Blended(LayerRun layer)
         {
             var animated = layer.Animated;
             layer.Mixed = false;
@@ -2015,9 +2081,12 @@ namespace VRVlog.AvatarAnimator
             layer.SourceHolds = layer.Frozen || Holds(sideA, states[layer.State]) > 0;
             layer.NextHolds = layer.Transitioning && Holds(sideB, states[layer.Next]) > 0;
             layer.Pose = layer.Frozen ? layer.SnapshotPose : layer.SourceHolds ? 1 : 0;
+            layer.Blend = layer.Transitioning ? Math.Min(1, layer.Progress) : 0;
             if (layer.Transitioning)
             {
                 var held = layer.NextHolds ? 1 : 0;
+                // M17: the base layer mixes only the sides that hold a value, and a still copy is one.
+                if (layer.First && layer.SourceHolds != layer.NextHolds) layer.Blend = held;
                 // The part moves with the progress, which only a still copy reads: the
                 // frames to come differ when the transition may be interrupted (a source
                 // that does not hold the transition itself counts as one that may).
@@ -2028,9 +2097,9 @@ namespace VRVlog.AvatarAnimator
             }
             // M6: the layer poses when its state, or the state it moves to once that has
             // weight, does; with the still copy of an interrupted blend, when any of the
-            // blend holds a pose (a layer that keeps no such part, the base layer, always).
+            // blend holds a pose (a layer that keeps no such part, the base layer, always: M17).
             layer.Poses = layer.Frozen ? layer.Share == null || layer.Pose > 0
-                : Poses(sideA, states[layer.State]) || (layer.Transitioning && layer.Progress > 0 && Poses(sideB, states[layer.Next]));
+                : Poses(sideA, states[layer.State]) || (layer.Transitioning && layer.Blend > 0 && Poses(sideB, states[layer.Next]));
             posed |= layer.Poses;
             // A layer resting in a motion state without Write Defaults at full weight passes
             // every target its motion does not write through unchanged: the value stays what
@@ -2174,7 +2243,7 @@ namespace VRVlog.AvatarAnimator
                 // M11: a parameter's own value nears the rest by the progress, below.
                 if (value != b || (isParameter[t] && b != rest[t] && states[layer.Next].Motion < 0 && !states[layer.Next].WriteDefaults))
                     layer.Mixed = true;
-                var progress = Math.Min(1, layer.Progress);
+                var progress = layer.Blend;
                 // Unity takes an object reference only from the motions that
                 // write it, the rest of Write Defaults not counting: when one
                 // side's motion alone writes a stepped target and the other
@@ -2242,7 +2311,7 @@ namespace VRVlog.AvatarAnimator
                 {
                     var b = SideMuscle(sideB, layer, layer.Next, t, k, false);
                     if (value != b) layer.Mixed = true;
-                    value = Blend(t, value, b, Math.Min(1, layer.Progress));
+                    value = Blend(t, value, b, layer.Blend);
                     if (layer.NextHolds) mix = layer.SourceHolds ? value : b;
                 }
             }
