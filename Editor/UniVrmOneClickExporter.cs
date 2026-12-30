@@ -1067,7 +1067,12 @@ namespace VRVlog.LilToonExporter
                             avatarAnimator.SourceOf = recoveryReport.SourceMaterial;
                             unbound = avatarAnimator.UnboundSwaps(ExportRendererSelection.ExportedMeshRenderers(clone));
                         }
-                        catch (Exception error) when (!(error is OperationCanceledException)) { Debug.LogException(error); }
+                        catch (Exception error) when (!(error is OperationCanceledException))
+                        {
+                            // The textures of those materials cannot be listed, so none is judged and none is halved.
+                            Debug.LogException(error);
+                            lightweight.KeepEveryTextureFromHalving();
+                        }
                     LightTierCheck.Apply(clone, lightweight, warnings, unbound);
                 }
                 var fullSnapshot = exporterVersion != null ? guard.Step(ExportStage.LilToonSnapshot,
