@@ -43,17 +43,30 @@ namespace VRVlog.LilToonExporter
         // Marks in plan the textures whose halving shows. A texture the check
         // cannot see keeps its 最大 size: one of a material only an animation
         // sets (unbound, not drawn here), and every one when the avatar cannot
-        // be drawn (no graphics device, or the drawing fails). The light tier
-        // is lighter than 最大 only where the check passed. The note counts
-        // the textures the drawing found to change.
+        // be drawn (no graphics device, or the drawing fails) or the textures
+        // to judge cannot be listed. The light tier is lighter than 最大 only
+        // where the check passed. The note counts the textures the drawing
+        // found to change.
         internal static void Apply(GameObject avatar, TexelDensity.Plan plan, ICollection<string> warnings, IEnumerable<Material> unbound = null)
         {
             if (plan == null) return;
-            var renderers = ExportRendererSelection.ExportedMeshRenderers(avatar);
-            var unseen = Candidates(Array.Empty<Renderer>(), plan, unbound).Keys;
-            var candidates = Candidates(renderers, plan);
-            plan.KeepFromHalving(unseen);
-            foreach (var texture in unseen) candidates.Remove(texture);
+            Dictionary<Texture2D, Candidate> candidates;
+            try
+            {
+                var renderers = ExportRendererSelection.ExportedMeshRenderers(avatar);
+                var unseen = Candidates(Array.Empty<Renderer>(), plan, unbound);
+                candidates = Candidates(renderers, plan);
+                plan.KeepFromHalving(unseen.Keys);
+                foreach (var texture in unseen.Keys) candidates.Remove(texture);
+            }
+            catch (Exception error) when (!(error is OperationCanceledException))
+            {
+                // The list of what to judge is incomplete, so no texture is
+                // known to be safe to halve.
+                Debug.LogException(error);
+                plan.KeepEveryTextureFromHalving();
+                return;
+            }
             if (candidates.Count == 0) return;
             HashSet<Texture2D> kept;
             try
