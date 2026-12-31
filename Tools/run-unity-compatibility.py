@@ -972,6 +972,7 @@ BEHAVIOR_CASES = {
         'OnlyATextureWhoseHalvingShowsIsKept': 2,
         'AKeptTextureIsWrittenAtTheMaximumSize': 2,
         'ATextureOfAMaterialOnlyAnAnimationSetsIsKeptUnjudged': 1,
+        'AFailingListOfCandidatesKeepsEveryTextureAtTheMaximumSize': 1,
     },
     # 軽量化 標準: texture sizes from texel density; なし measures nothing.
     'TexelDensityTests': {

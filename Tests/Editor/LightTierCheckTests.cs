@@ -166,6 +166,70 @@ namespace VRVlog.LilToonExporter.Tests
             }
         }
 
+        // Throws on the nth look-up of a texture's measured density, once armed.
+        sealed class FailingLookUp : IEqualityComparer<Texture>
+        {
+            readonly int failAt;
+            int calls;
+            internal bool Armed;
+            internal FailingLookUp(int failAt) { this.failAt = failAt; }
+            public bool Equals(Texture a, Texture b) => a == b;
+            public int GetHashCode(Texture texture)
+            {
+                if (Armed && ++calls == failAt) throw new InvalidOperationException("The listing failed.");
+                return texture.GetHashCode();
+            }
+        }
+
+        // The list of textures to judge fails part way (here at the second
+        // texture of the avatar): the export goes on, the judgement is not
+        // asked, and every texture, listed or not, keeps its 最大 size and is
+        // not counted in the note. A plan marked like that before the check
+        // (the animation's materials could not be listed) is not judged either.
+        [Test]
+        public void AFailingListOfCandidatesKeepsEveryTextureAtTheMaximumSize()
+        {
+            var listed = Texture(512, TextureFormat.RGBA32, "Light tier listed");
+            var unlisted = Texture(512, TextureFormat.RGBA32, "Light tier unlisted");
+            var measured = Texture(512, TextureFormat.RGBA32, "Light tier measured");
+            var material = new Material(Shader.Find("lilToon"));
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            var previous = LightTierCheck.Judge;
+            try
+            {
+                material.SetTexture("_MainTex", listed);
+                material.SetTexture("_ShadowColorTex", unlisted);
+                quad.GetComponent<MeshRenderer>().sharedMaterial = material;
+                // Three look-ups of the density make one texture (the 最大
+                // size, the high tier's inside the light tier's, and the light
+                // tier's), so the fourth is the second texture's. The measured
+                // texture keeps the dictionary from being empty, which would
+                // skip the comparer.
+                var lookUp = new FailingLookUp(4);
+                var plan = new TexelDensity.Plan(new Dictionary<Texture, double>(lookUp) { { measured, 1 } });
+                lookUp.Armed = true;
+                var judged = false;
+                LightTierCheck.Judge = (avatar, candidates) => { judged = true; return new HashSet<Texture2D>(); };
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("The listing failed"));
+                var warnings = new List<string>();
+                Assert.DoesNotThrow(() => LightTierCheck.Apply(quad, plan, warnings));
+                Assert.That(judged, Is.False);
+                Assert.That(plan.KeepsFromHalving(listed), Is.True);
+                Assert.That(plan.KeepsFromHalving(unlisted), Is.True);
+                Assert.That(plan.KeepsFromHalving(measured), Is.True);
+                Assert.That(warnings, Is.Empty);
+                // The listing works now, but the plan is already marked.
+                LightTierCheck.Apply(quad, plan, warnings);
+                Assert.That(judged, Is.False);
+            }
+            finally
+            {
+                LightTierCheck.Judge = previous;
+                Object.DestroyImmediate(quad);
+                foreach (var item in new Object[] { listed, unlisted, measured, material }) Object.DestroyImmediate(item);
+            }
+        }
+
         // A material only an animation sets is not drawn by the check: its
         // textures keep their 最大 size without being judged, and the note
         // does not count them.
