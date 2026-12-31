@@ -19,7 +19,6 @@ namespace VRVlog.LilToonExporter.LanTransfer
         private string error;
         private double nextPoll;
         private Vector2 scroll;
-        private GUIStyle contentStyle, cardStyle, headingStyle, bodyStyle, consentStyle, linkStyle;
         [NonSerialized] private float heightBeforeQr, expandedQrHeight;
 
         internal const string PrivacyPolicyUrl = "https://vrvlog.fun/privacy/";
@@ -99,7 +98,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
                 window.StopAndClean();
                 window.source = prepared;
                 window.minSize = new Vector2(360, 340);
-                if (compact) window.position = new Rect(window.position.x, window.position.y, 430, 460 + ExporterWindowHeader.Height);
+                if (compact) window.position = new Rect(window.position.x, window.position.y, 430, 452 + ExporterWindowHeader.Height);
                 window.Show();
             }
             catch
@@ -208,25 +207,24 @@ namespace VRVlog.LilToonExporter.LanTransfer
             using (var scrolling = new EditorGUILayout.ScrollViewScope(scroll))
             {
                 scroll = scrolling.scrollPosition;
-                EnsureStyles();
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.FlexibleSpace();
-                    using (new EditorGUILayout.VerticalScope(contentStyle, GUILayout.Width(Mathf.Min(position.width - 22, 560))))
+                    using (new EditorGUILayout.VerticalScope(ExporterUi.Page, GUILayout.Width(Mathf.Min(position.width - 22, 560))))
                     {
-                        GUILayout.Label(ExporterLocalization.T("QRコードでスマホに送る"), headingStyle);
+                        GUILayout.Label(ExporterLocalization.T("QRコードでスマホに送る"), ExporterUi.Heading);
                         EditorGUILayout.Space(14);
-                        using (new EditorGUILayout.VerticalScope(cardStyle))
+                        using (new EditorGUILayout.VerticalScope(ExporterUi.Card))
                         {
                             GUILayout.Label(ExporterLocalization.T("送るアバター"), EditorStyles.miniLabel);
-                            GUILayout.Label(source?.Name ?? ExporterLocalization.T("VRMを保存してから、この画面を開いてください。"), bodyStyle);
+                            GUILayout.Label(source?.Name ?? ExporterLocalization.T("VRMを保存してから、この画面を開いてください。"), ExporterUi.Wrapped);
                             if (source != null) GUILayout.Label(EditorUtility.FormatBytes(source.Size), EditorStyles.miniLabel);
                         }
                         EditorGUILayout.Space(12);
                         if (session == null || session.Terminal)
                         {
-                            GUILayout.Label(ExporterLocalization.T("アバターを暗号化してクラウドに一時保存し、スマホのVR Vlogで受け取ります。"), bodyStyle);
-                            GUILayout.Label(ExporterLocalization.T("受取期限は作成から3分。同じWi-Fiは不要です。"), bodyStyle);
+                            GUILayout.Label(ExporterLocalization.T("アバターを暗号化してクラウドに一時保存し、スマホのVR Vlogで受け取ります。"), ExporterUi.Wrapped);
+                            GUILayout.Label(ExporterLocalization.T("受取期限は作成から3分。同じWi-Fiは不要です。"), ExporterUi.Wrapped);
                             EditorGUILayout.Space(16);
                         }
                         if (session != null) DrawTransferStatus();
@@ -239,9 +237,9 @@ namespace VRVlog.LilToonExporter.LanTransfer
                         {
                             DrawConsent();
                             using (new EditorGUI.DisabledScope(!CanBeginTransfer))
-                                if (GUILayout.Button(ExporterLocalization.T(session == null ? "アップロードしてQRを表示" : "新しいQRを作成"), GUILayout.Height(36))) Begin();
+                                if (ExporterUi.Button(ExporterLocalization.T(session == null ? "アップロードしてQRを表示" : "新しいQRを作成"), ExporterUi.ButtonSize.Primary)) Begin();
                         }
-                        else if (GUILayout.Button(ExporterLocalization.T("転送を中止"), GUILayout.Height(32)))
+                        else if (ExporterUi.Button(ExporterLocalization.T("転送を中止"), ExporterUi.ButtonSize.Primary))
                         {
                             _ = session.CancelAsync(); ClearQr();
                             error = "中止通知が届かない場合も、受取期限でクラウドのコピーは削除されます。";
@@ -252,33 +250,22 @@ namespace VRVlog.LilToonExporter.LanTransfer
             }
         }
 
-        private void EnsureStyles()
-        {
-            if (contentStyle != null) return;
-            contentStyle = new GUIStyle { padding = new RectOffset(16, 16, 16, 16) };
-            cardStyle = new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(12, 12, 10, 10) };
-            headingStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 18, wordWrap = true };
-            bodyStyle = new GUIStyle(EditorStyles.wordWrappedLabel) { fontSize = 12 };
-            consentStyle = new GUIStyle(bodyStyle);
-            linkStyle = new GUIStyle(EditorStyles.linkLabel) { wordWrap = true, alignment = TextAnchor.MiddleLeft };
-        }
-
         private void DrawConsent()
         {
-            if (GUILayout.Button(ExporterLocalization.T("プライバシーポリシーを開く"), linkStyle))
+            if (GUILayout.Button(ExporterLocalization.T("プライバシーポリシーを開く"), ExporterUi.Link))
                 Application.OpenURL(PrivacyPolicyUrl);
             EditorGUILayout.Space(8);
             var label = ExporterLocalization.T("プライバシーポリシーに同意する");
-            var height = Mathf.Max(EditorGUIUtility.singleLineHeight, consentStyle.CalcHeight(new GUIContent(label), Mathf.Max(100, position.width - 80)));
-            var accepted = EditorGUILayout.ToggleLeft(label, PrivacyConsentAccepted, consentStyle, GUILayout.Height(height));
+            var height = Mathf.Max(EditorGUIUtility.singleLineHeight, ExporterUi.Wrapped.CalcHeight(new GUIContent(label), Mathf.Max(100, position.width - 80)));
+            var accepted = EditorGUILayout.ToggleLeft(label, PrivacyConsentAccepted, ExporterUi.Wrapped, GUILayout.Height(height));
             if (accepted != PrivacyConsentAccepted) PrivacyConsentAccepted = accepted;
-            if (!accepted) GUILayout.Label(ExporterLocalization.T("同意すると、QRコードを作成できます。"), bodyStyle);
+            if (!accepted) GUILayout.Label(ExporterLocalization.T("同意すると、QRコードを作成できます。"), ExporterUi.Wrapped);
             EditorGUILayout.Space(12);
         }
 
         private void DrawTransferStatus()
         {
-            using (new EditorGUILayout.VerticalScope(cardStyle))
+            using (new EditorGUILayout.VerticalScope(ExporterUi.Card))
             {
                 var state = session.State;
                 var title = state == CloudTransferState.Ready ? "QRを読み取ってください"
@@ -292,11 +279,11 @@ namespace VRVlog.LilToonExporter.LanTransfer
                 if (state == CloudTransferState.Failed)
                     EditorGUILayout.HelpBox(session.DisplayMessage(ExporterLocalization.T), MessageType.Error);
                 else if (state == CloudTransferState.Ready)
-                    GUILayout.Label(ExporterLocalization.T("VR Vlogの「モデルを変更 → PCから受け取る」で読み取ります。"), bodyStyle);
+                    GUILayout.Label(ExporterLocalization.T("VR Vlogの「モデルを変更 → PCから受け取る」で読み取ります。"), ExporterUi.Wrapped);
                 else if (state == CloudTransferState.Completed)
-                    GUILayout.Label(ExporterLocalization.T("スマホのVR Vlogでアバターを確認できます。"), bodyStyle);
+                    GUILayout.Label(ExporterLocalization.T("スマホのVR Vlogでアバターを確認できます。"), ExporterUi.Wrapped);
                 else if (!session.Terminal)
-                    GUILayout.Label(ExporterLocalization.T("このまま少しお待ちください。"), bodyStyle);
+                    GUILayout.Label(ExporterLocalization.T("このまま少しお待ちください。"), ExporterUi.Wrapped);
                 if (state == CloudTransferState.Uploading && source != null)
                 {
                     EditorGUILayout.Space(8);
@@ -316,7 +303,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
                         GUILayout.FlexibleSpace();
                     }
                     EditorGUILayout.Space(8);
-                    GUILayout.Label(ExporterLocalization.T("QRコードは共有・撮影しないでください。"), bodyStyle);
+                    GUILayout.Label(ExporterLocalization.T("QRコードは共有・撮影しないでください。"), ExporterUi.Wrapped);
                 }
                 if (!session.Terminal && session.ExpiresAt != 0)
                 {
@@ -335,7 +322,7 @@ namespace VRVlog.LilToonExporter.LanTransfer
         {
             if (docked || qrTexture == null) return;
             var rect = position;
-            var height = Mathf.Max(rect.height, QrDisplaySize() + 360 + ExporterWindowHeader.Height);
+            var height = Mathf.Max(rect.height, QrDisplaySize() + 352 + ExporterWindowHeader.Height);
             if (height <= rect.height) return;
             heightBeforeQr = rect.height; expandedQrHeight = height;
             position = new Rect(rect.x, rect.y, rect.width, height);

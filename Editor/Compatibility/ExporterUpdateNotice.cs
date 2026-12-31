@@ -272,12 +272,11 @@ namespace VRVlog.LilToonExporter
             EnsureStyles();
             var band = new Rect(area.x, area.y, area.width, BandHeight);
             var failed = content.Kind == Kind.Failed;
-            var tone = failed ? ErrorColor : AccentColor;
+            var tone = failed ? ExporterColors.Error : ExporterColors.Accent;
             if (Event.current.type == EventType.Repaint)
             {
                 EditorGUI.DrawRect(band, new Color(tone.r, tone.g, tone.b, EditorGUIUtility.isProSkin ? .16f : .12f));
-                EditorGUI.DrawRect(new Rect(area.x, band.yMax, area.width, 1f),
-                    EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, .14f) : new Color(0f, 0f, 0f, .18f));
+                EditorGUI.DrawRect(new Rect(area.x, band.yMax, area.width, 1f), ExporterColors.Divider);
             }
             var middle = band.y + (BandHeight - ButtonHeight) / 2f;
             var close = new Rect(band.xMax - Padding - CloseSize + 4f, middle, CloseSize, CloseSize);
@@ -286,8 +285,8 @@ namespace VRVlog.LilToonExporter
             {
                 var button = new Rect(right - ButtonWidth, middle, ButtonWidth, ButtonHeight);
                 right = button.x - Gap * 1.5f;
-                var style = content.Primary ? primaryButton : plainButton;
-                if (GUI.Button(button, new GUIContent(Fit(content.Button, style, ButtonWidth - 8f), content.Button), style))
+                var style = content.Primary ? ExporterUi.AccentButton : ExporterUi.BandButton;
+                if (GUI.Button(button, new GUIContent(ExporterUi.Fit(content.Button, style, ButtonWidth - 8f), content.Button), style))
                     Later(failed || content.Primary ? (Action)Update : OpenSteps);
             }
             var link = new Rect(right - LinkWidth, band.y, LinkWidth, BandHeight);
@@ -298,7 +297,7 @@ namespace VRVlog.LilToonExporter
             var textRight = link.xMax - LinkTextWidth(link.width, content.Link) - Gap * 2f;
             var text = new Rect(band.x + Padding, band.y, Mathf.Max(0f, textRight - band.x - Padding), BandHeight);
             var message = content.Short != null && messageStyle.CalcSize(new GUIContent(content.Message)).x > text.width ? content.Short : content.Message;
-            GUI.Label(text, new GUIContent(Fit(message, messageStyle, text.width), content.Message), messageStyle);
+            GUI.Label(text, new GUIContent(ExporterUi.Fit(message, messageStyle, text.width), content.Message), messageStyle);
             // Two lines in the text's colour, crossing at the middle of the band: the "×" of a font sits below the middle of
             // its line, and an icon tinted with GUI.color comes out darker than the text (near black on the light skin).
             // The band's colour is drawn on whole device pixels, so the middle is taken from the band put on them too.
@@ -332,7 +331,7 @@ namespace VRVlog.LilToonExporter
         {
             EnsureStyles();
             linkStyle.normal.textColor = linkStyle.hover.textColor = color;
-            var shown = Fit(text, linkStyle, slot.width);
+            var shown = ExporterUi.Fit(text, linkStyle, slot.width);
             var width = LinkTextWidth(slot.width, text);
             var hit = new Rect(slot.xMax - width, slot.y, width, slot.height);
             if (Event.current.type == EventType.Repaint)
@@ -348,7 +347,7 @@ namespace VRVlog.LilToonExporter
         static float LinkTextWidth(float slot, string text)
         {
             EnsureStyles();
-            return Mathf.Min(slot, linkStyle.CalcSize(new GUIContent(Fit(text, linkStyle, slot))).x);
+            return Mathf.Min(slot, linkStyle.CalcSize(new GUIContent(ExporterUi.Fit(text, linkStyle, slot))).x);
         }
 
         static void Later(Action action)
@@ -595,65 +594,15 @@ namespace VRVlog.LilToonExporter
 
         static string T(string source) => ExporterLocalization.T(source);
 
-        // The accent and the red of the expressions board (ExporterColors in the Editor assembly).
-        static Color AccentColor => EditorGUIUtility.isProSkin ? new Color32(0x7f, 0xa6, 0xc9, 255) : new Color32(0x3a, 0x72, 0xb0, 255);
-        static Color ErrorColor => EditorGUIUtility.isProSkin ? new Color32(0xe0, 0x67, 0x5f, 255) : new Color32(0xb3, 0x26, 0x1e, 255);
-
-        static GUIStyle messageStyle, linkStyle, primaryButton, plainButton;
-        static Texture2D primaryNormal, primaryHover, primaryActive;
+        static GUIStyle messageStyle, linkStyle;
         static bool stylesForProSkin;
-        static readonly Dictionary<(string, GUIStyle, int), string> fitted = new Dictionary<(string, GUIStyle, int), string>();
 
         static void EnsureStyles()
         {
-            if (messageStyle != null && primaryNormal != null && stylesForProSkin == EditorGUIUtility.isProSkin) return;
+            if (messageStyle != null && stylesForProSkin == EditorGUIUtility.isProSkin) return;
             stylesForProSkin = EditorGUIUtility.isProSkin;
-            fitted.Clear();
-            messageStyle = new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false, padding = new RectOffset() };
-            linkStyle = new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false, padding = new RectOffset() };
-            plainButton = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset() };
-            // The blue of the board's "次へ" (ExperimentalExpressionCaptureWindow.accentButton).
-            Texture2D Solid(Color32 color)
-            {
-                var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-                texture.SetPixel(0, 0, color); texture.Apply();
-                return texture;
-            }
-            foreach (var texture in new[] { primaryNormal, primaryHover, primaryActive }) if (texture != null) UnityEngine.Object.DestroyImmediate(texture);
-            primaryNormal = Solid(new Color32(0x2c, 0x5d, 0x87, 255));
-            primaryHover = Solid(new Color32(0x35, 0x69, 0xa0, 255));
-            primaryActive = Solid(new Color32(0x24, 0x50, 0x7a, 255));
-            // The skin's overflow (1 in at the top, 2 out at the bottom) fits its own image with a shadow below. With the
-            // plain colour it would draw the box lower than the rect the text is centred in, so the text looked high.
-            // No padding above or below either, so the text is centred in the box whatever the skin's padding is.
-            var skinPadding = GUI.skin.button.padding;
-            primaryButton = new GUIStyle(GUI.skin.button) { border = new RectOffset(), overflow = new RectOffset(), padding = new RectOffset(skinPadding.left, skinPadding.right, 0, 0), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false, fixedHeight = 0f, margin = new RectOffset(), fontStyle = FontStyle.Bold };
-            void State(GUIStyleState state, Texture2D background)
-            {
-                state.background = background; state.scaledBackgrounds = Array.Empty<Texture2D>(); state.textColor = Color.white;
-            }
-            State(primaryButton.normal, primaryNormal); State(primaryButton.hover, primaryHover); State(primaryButton.active, primaryActive); State(primaryButton.focused, primaryNormal);
-        }
-
-        // The text cut with "…" to fit the width; the full text is the tooltip.
-        static string Fit(string text, GUIStyle style, float width)
-        {
-            if (string.IsNullOrEmpty(text) || width <= 0) return "";
-            var key = (text, style, Mathf.FloorToInt(width));
-            if (fitted.TryGetValue(key, out var value)) return value;
-            if (style.CalcSize(new GUIContent(text)).x <= width) value = text;
-            else
-            {
-                int low = 0, high = text.Length;
-                while (low < high)
-                {
-                    var middle = (low + high + 1) / 2;
-                    if (style.CalcSize(new GUIContent(text.Substring(0, middle) + "…")).x <= width) low = middle; else high = middle - 1;
-                }
-                value = text.Substring(0, low).TrimEnd() + "…";
-            }
-            if (fitted.Count > 256) fitted.Clear();
-            return fitted[key] = value;
+            messageStyle = ExporterUi.Line(EditorStyles.boldLabel, ExporterColors.Accent);
+            linkStyle = ExporterUi.Line(EditorStyles.label, ExporterColors.Accent);
         }
 
         // A small JSON reader for the listing, vpm-manifest.json and package.json. The

@@ -242,11 +242,11 @@ namespace VRVlog.LilToonExporter
             using (new EditorGUILayout.HorizontalScope())
             {
                 using (new EditorGUI.DisabledScope(preparing))
-                    if (GUILayout.Button(ExporterLocalization.T("対処を変更する"), GUILayout.Height(32)))
+                    if (ExporterUi.Button(ExporterLocalization.T("対処を変更する"), ExporterUi.ButtonSize.Primary))
                         ExportFailureWindow.Show(session, saved);
                 using (new EditorGUI.DisabledScope(preparing || !HasVrmPreview || !session.CanSave))
-                    if (GUILayout.Button(ExporterLocalization.T("このVRMを保存する"), GUILayout.Height(32))) Save();
-                if (GUILayout.Button(ExporterLocalization.T("保存せずに戻る"), GUILayout.Height(32))) Close();
+                    if (ExporterUi.Button(ExporterLocalization.T("このVRMを保存する"), ExporterUi.ButtonSize.Primary)) Save();
+                if (ExporterUi.Button(ExporterLocalization.T("保存せずに戻る"), ExporterUi.ButtonSize.Primary)) Close();
             }
         }
 

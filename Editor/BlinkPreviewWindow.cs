@@ -100,7 +100,7 @@ namespace VRVlog.LilToonExporter
                 preview.Render();
                 GUI.DrawTexture(rect, preview.EndPreview(), ScaleMode.ScaleToFit, false);
             }
-            if (GUILayout.Button(ExporterLocalization.T("閉じる"), GUILayout.Height(26))) Close();
+            if (ExporterUi.Button(ExporterLocalization.T("閉じる"), ExporterUi.ButtonSize.Action)) Close();
         }
 
         void ApplyPose()

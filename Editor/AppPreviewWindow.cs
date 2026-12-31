@@ -26,7 +26,7 @@ namespace VRVlog.LilToonExporter
         const float BlinkInterval = 4, BlinkClose = .1f, BlinkHold = .05f, BlinkOpen = .15f;
 
         static string exporterVersion;
-        static GUIStyle clipped, centered, right, heading, foldout, radio, warning;
+        static GUIStyle foldout, radio;
 
         IAppPreviewSession load;
         PreviewRenderUtility preview;
@@ -339,21 +339,15 @@ namespace VRVlog.LilToonExporter
             var top = header + toolbarHeight;
             var height = Mathf.Max(0, position.height - top);
             DrawPane(new Rect(0, top, PaneWidth, height));
-            EditorGUI.DrawRect(new Rect(PaneWidth - 1, top, 1, height), new Color(0, 0, 0, .25f));
+            EditorGUI.DrawRect(new Rect(PaneWidth - 1, top, 1, height), ExporterColors.Hairline);
             DrawPreview(new Rect(PaneWidth, top, Mathf.Max(0, position.width - PaneWidth), height));
         }
 
         static void CreateStyles()
         {
-            if (clipped != null) return;
-            clipped = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip, wordWrap = false };
-            centered = new GUIStyle(clipped) { alignment = TextAnchor.MiddleCenter };
-            right = new GUIStyle(clipped) { alignment = TextAnchor.MiddleRight };
-            heading = new GUIStyle(clipped) { fontStyle = FontStyle.Bold };
+            if (foldout != null) return;
             foldout = new GUIStyle(EditorStyles.foldout) { fontStyle = FontStyle.Bold, clipping = TextClipping.Clip, wordWrap = false };
             radio = new GUIStyle(EditorStyles.radioButton) { clipping = TextClipping.Clip, wordWrap = false };
-            warning = new GUIStyle(clipped);
-            warning.normal.textColor = EditorGUIUtility.isProSkin ? new Color(1f, .75f, .3f) : new Color(.6f, .35f, 0f);
         }
 
         void DrawToolbar(Rect rect)
@@ -361,10 +355,10 @@ namespace VRVlog.LilToonExporter
             GUI.Box(rect, GUIContent.none, EditorStyles.toolbar);
             const float versionWidth = 96;
             var inner = new Rect(rect.x, rect.y + 1, rect.width, rect.height - 2);
-            GUI.Label(new Rect(6, inner.y, PaneWidth - 12, inner.height), new GUIContent(fileName ?? "", fileName), clipped);
-            GUI.Label(new Rect(PaneWidth + 6, inner.y, Mathf.Max(0, rect.width - PaneWidth - versionWidth - 18), inner.height), ToolbarResult(), clipped);
+            GUI.Label(new Rect(6, inner.y, PaneWidth - 12, inner.height), new GUIContent(fileName ?? "", fileName), ExporterUi.Body);
+            GUI.Label(new Rect(PaneWidth + 6, inner.y, Mathf.Max(0, rect.width - PaneWidth - versionWidth - 18), inner.height), ToolbarResult(), ExporterUi.Body);
             exporterVersion ??= ExportEntry.PackageVersion();
-            GUI.Label(new Rect(rect.xMax - versionWidth - 6, inner.y, versionWidth, inner.height), "v" + exporterVersion, right);
+            GUI.Label(new Rect(rect.xMax - versionWidth - 6, inner.y, versionWidth, inner.height), "v" + exporterVersion, ExporterUi.Right);
         }
 
         GUIContent ToolbarResult()
@@ -412,10 +406,10 @@ namespace VRVlog.LilToonExporter
                     }
                 }
                 var status = Row();
-                if (load != null) GUI.Label(status, new GUIContent(MaterialDetail(load.MaterialStatus, loadedStandardMToon), load.MaterialStatus), clipped);
-                GUI.Label(Row(), lilToonVersion == null ? T("lilToon がありません") : "lilToon " + Compatibility.DependencyPolicy.DisplayLilToon(lilToonVersion, T), clipped);
+                if (load != null) GUI.Label(status, new GUIContent(MaterialDetail(load.MaterialStatus, loadedStandardMToon), load.MaterialStatus), ExporterUi.Body);
+                GUI.Label(Row(), lilToonVersion == null ? T("lilToon がありません") : "lilToon " + Compatibility.DependencyPolicy.DisplayLilToon(lilToonVersion, T), ExporterUi.Body);
                 var mismatch = Row();
-                if (lilToonVersion != null && lilToonVersion != PinnedLilToon) GUI.Label(mismatch, T("lilToon 2.3.4 とバージョンが違います"), warning);
+                if (lilToonVersion != null && lilToonVersion != PinnedLilToon) GUI.Label(mismatch, T("lilToon 2.3.4 とバージョンが違います"), ExporterUi.Tint(ExporterUi.Body, ExporterColors.Warning));
             }
             y += 6;
 
@@ -425,7 +419,7 @@ namespace VRVlog.LilToonExporter
                 {
                     var names = load?.Expressions ?? Array.Empty<string>();
                     var area = Row(ExpressionRows);
-                    if (load != null && names.Count == 0) GUI.Label(new Rect(area.x, area.y, area.width, line), T("表情はありません"), clipped);
+                    if (load != null && names.Count == 0) GUI.Label(new Rect(area.x, area.y, area.width, line), T("表情はありません"), ExporterUi.Body);
                     else if (load != null)
                     {
                         var content = new Rect(0, 0, area.width - 16, (names.Count + 1) * (line + 2));
@@ -439,10 +433,10 @@ namespace VRVlog.LilToonExporter
                         }
                         GUI.EndScrollView();
                     }
-                    GUI.Label(Row(), T("表情アニメーション"), heading);
+                    GUI.Label(Row(), T("表情アニメーション"), ExporterUi.Section);
                     var animations = load?.ExpressionAnimations ?? Array.Empty<string>();
                     area = Row(AnimationRows);
-                    if (load != null && animations.Count == 0) GUI.Label(new Rect(area.x, area.y, area.width, line), T("表情アニメーションはありません"), clipped);
+                    if (load != null && animations.Count == 0) GUI.Label(new Rect(area.x, area.y, area.width, line), T("表情アニメーションはありません"), ExporterUi.Body);
                     else if (load != null)
                     {
                         const float buttonWidth = 56;
@@ -452,7 +446,7 @@ namespace VRVlog.LilToonExporter
                         {
                             var name = animations[i];
                             var rowY = i * (line + 2);
-                            GUI.Label(new Rect(2, rowY, content.width - buttonWidth - 8, line), new GUIContent(name, name), clipped);
+                            GUI.Label(new Rect(2, rowY, content.width - buttonWidth - 8, line), new GUIContent(name, name), ExporterUi.Body);
                             var playing = playingAnimation == name;
                             if (GUI.Button(new Rect(content.width - buttonWidth - 2, rowY, buttonWidth, line), playing ? T("停止") : T("再生")))
                                 PlayAnimation(playing ? null : name);
@@ -505,7 +499,7 @@ namespace VRVlog.LilToonExporter
                     if (GUI.Button(new Rect(buttons.x + half + 4, buttons.y, half, buttons.height), T("元の位置に戻す"))) ReturnToOrigin();
                 }
                 var note = Row();
-                if (load != null && !hasSprings) GUI.Label(note, T("揺れものはありません"), clipped);
+                if (load != null && !hasSprings) GUI.Label(note, T("揺れものはありません"), ExporterUi.Body);
             }
             paneHeight = y + 4;
             GUI.EndScrollView();
@@ -527,18 +521,18 @@ namespace VRVlog.LilToonExporter
                 const float labelWidth = 200, buttonWidth = 80;
                 var x = rect.center.x - (labelWidth + 8 + buttonWidth) / 2;
                 var elapsed = (int)(EditorApplication.timeSinceStartup - loadStarted);
-                GUI.Label(new Rect(x, middle - line / 2, labelWidth, line), string.Format(T("読み込み中 {0} 秒"), elapsed), centered);
+                GUI.Label(new Rect(x, middle - line / 2, labelWidth, line), string.Format(T("読み込み中 {0} 秒"), elapsed), ExporterUi.Center);
                 if (GUI.Button(new Rect(x + labelWidth + 8, middle - line / 2, buttonWidth, line), T("中止"))) Cancel();
                 return;
             }
             if (AppPreviewEntry.Backend == null)
             {
-                GUI.Label(new Rect(rect.x + 20, middle - line / 2, rect.width - 40, line), T("VR Vlog アプリの読み込みパッケージがありません"), centered);
+                GUI.Label(new Rect(rect.x + 20, middle - line / 2, rect.width - 40, line), T("VR Vlog アプリの読み込みパッケージがありません"), ExporterUi.Center);
                 return;
             }
             if (errorText != null)
             {
-                GUI.Label(new Rect(rect.x + 20, middle - line - 4, rect.width - 40, line), new GUIContent(errorText, errorDetail), centered);
+                GUI.Label(new Rect(rect.x + 20, middle - line - 4, rect.width - 40, line), new GUIContent(errorText, errorDetail), ExporterUi.Center);
                 var button = new Rect(rect.center.x - 100, middle + 4, 200, line);
                 if (CanReload) { if (GUI.Button(button, T("もう一度読み込む"))) Reload(); }
                 else if (GUI.Button(button, T("VRM ファイルを開く"))) OpenFile();

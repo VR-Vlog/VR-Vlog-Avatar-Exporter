@@ -29,7 +29,7 @@ namespace VRVlog.LilToonExporter
         {
             if (source == null) { Close(); return; }
             ExporterWindowHeader.Layout(ExporterLocalization.T("瞬き"));
-            using (new EditorGUILayout.VerticalScope(new GUIStyle { padding = new RectOffset(16, 16, 12, 12) }))
+            using (ExporterUi.PageScope())
             using (var scrolling = new EditorGUILayout.ScrollViewScope(scroll))
             {
                 scroll = scrolling.scrollPosition;
@@ -49,10 +49,10 @@ namespace VRVlog.LilToonExporter
                 }
                 if (error != null) EditorGUILayout.HelpBox(ExporterLocalization.T(error), MessageType.Warning);
                 EditorGUILayout.Space(12);
-                if (GUILayout.Button(ExporterLocalization.T("開閉をプレビュー"), GUILayout.Height(30)))
+                if (ExporterUi.Button(ExporterLocalization.T("開閉をプレビュー"), ExporterUi.ButtonSize.Action))
                     try { BlinkPreviewWindow.Show(source, Options.Copy(), Array.Empty<GameObject>(), new ExportGimmickOptions()); error = null; }
                     catch (Exception exception) { error = exception.Message; }
-                if (GUILayout.Button(ExporterLocalization.T("設定を適用"), GUILayout.Height(32)))
+                if (ExporterUi.Button(ExporterLocalization.T("設定を適用"), ExporterUi.ButtonSize.Primary))
                     try { ApplySettings(); }
                     catch (Exception exception) { error = exception.Message; }
             }

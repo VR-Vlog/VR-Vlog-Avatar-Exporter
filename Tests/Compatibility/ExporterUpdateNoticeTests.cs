@@ -238,7 +238,7 @@ namespace VRVlog.LilToonExporter.Tests
         [Test]
         public void PrimaryButtonPaintsItsColourOnTheRectOfItsText()
         {
-            var primary = BandStyle("primaryButton", uneven: true);
+            var primary = BandStyle("accentButton", uneven: true);
             Assert.That(new[] { primary.overflow.left, primary.overflow.right, primary.overflow.top, primary.overflow.bottom }, Is.All.Zero);
             Assert.That(primary.padding.top, Is.EqualTo(primary.padding.bottom));
             Assert.That(primary.alignment, Is.EqualTo(TextAnchor.MiddleCenter));
@@ -258,13 +258,14 @@ namespace VRVlog.LilToonExporter.Tests
             foreach (var end in mark) Assert.That(rect.Contains(end), Is.True);
         }
 
-        // The band's styles are made from the skin, which can only be read in OnGUI. With uneven, they are made while the
+        // The filled button's style (ExporterUi.AccentButton, which the band's blue button uses) is made from the skin, which
+        // can only be read in OnGUI. With uneven, it is made while the
         // skin's button has a different overflow and padding above and below; the skin and the styles are put back after.
         static GUIStyle BandStyle(string name, bool uneven = false)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Assert.Ignore("Without a graphics device a window has no view, and its events do not reach OnGUI.");
-            var field = typeof(ExporterUpdateNotice).GetField(name, StyleFlags);
+            var field = typeof(ExporterUi).GetField(name, StyleFlags);
             Assert.That(field, Is.Not.Null, name);
             var window = ScriptableObject.CreateInstance<StyleWindow>();
             window.Field = field;
@@ -290,10 +291,10 @@ namespace VRVlog.LilToonExporter.Tests
             void OnGUI()
             {
                 if (Style != null) return;
-                var ensure = typeof(ExporterUpdateNotice).GetMethod("EnsureStyles", StyleFlags);
-                var built = typeof(ExporterUpdateNotice).GetField("messageStyle", StyleFlags);
-                Assert.That(ensure, Is.Not.Null, "EnsureStyles");
-                Assert.That(built, Is.Not.Null, "messageStyle");
+                var ensure = typeof(ExporterUi).GetMethod("Ensure", StyleFlags);
+                var built = typeof(ExporterUi).GetField("body", StyleFlags);
+                Assert.That(ensure, Is.Not.Null, "Ensure");
+                Assert.That(built, Is.Not.Null, "body");
                 var button = GUI.skin.button;
                 var overflow = new RectOffset(button.overflow.left, button.overflow.right, button.overflow.top, button.overflow.bottom);
                 var padding = new RectOffset(button.padding.left, button.padding.right, button.padding.top, button.padding.bottom);

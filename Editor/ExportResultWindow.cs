@@ -47,7 +47,6 @@ namespace VRVlog.LilToonExporter
         [SerializeField] string feedback;
         [SerializeField] bool feedbackFailed;
         readonly HashSet<ExportResultRow> expanded = new HashSet<ExportResultRow>();
-        GUIStyle titleStyle, mutedStyle, groupStyle, cellStyle, rightMutedStyle, wrappedStyle;
 
         internal static ExportResultWindow Open(ExportResultList result, GameObject avatar, string heading, string note, ExportDiagnostics diagnostics, Action openBlinkSettings)
         {
@@ -80,34 +79,18 @@ namespace VRVlog.LilToonExporter
             SessionState.SetString(CollapsedKey, string.Join("\n", names));
         }
 
-        void EnsureStyles()
-        {
-            if (titleStyle != null) return;
-            titleStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13, clipping = TextClipping.Clip };
-            mutedStyle = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip, normal = { textColor = Muted } };
-            rightMutedStyle = new GUIStyle(mutedStyle) { alignment = TextAnchor.MiddleRight };
-            groupStyle = new GUIStyle(EditorStyles.boldLabel) { clipping = TextClipping.Clip };
-            cellStyle = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip };
-            wrappedStyle = new GUIStyle(EditorStyles.label) { wordWrap = true };
-        }
-
-        static Color Muted => ExporterColors.Muted;
         static Color Hairline => ExporterColors.Hairline;
-        static Color GroupBackground => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.04f) : new Color(0f, 0f, 0f, 0.05f);
-        static Color OpenBackground => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.07f) : new Color(0f, 0f, 0f, 0.07f);
 
         // Only omitted and approximated lines carry a colour; the rest stay neutral.
         internal static Color OutcomeColor(ExportOutcome? outcome)
         {
-            var pro = EditorGUIUtility.isProSkin;
-            if (outcome == ExportOutcome.Omitted) return pro ? new Color(0.93f, 0.66f, 0.34f) : new Color(0.66f, 0.36f, 0.04f);
-            if (outcome == ExportOutcome.Approximated) return pro ? new Color(0.48f, 0.70f, 0.95f) : new Color(0.12f, 0.36f, 0.68f);
-            return Muted;
+            if (outcome == ExportOutcome.Omitted) return ExporterColors.Warning;
+            if (outcome == ExportOutcome.Approximated) return ExporterColors.Accent;
+            return ExporterColors.Muted;
         }
 
         void OnGUI()
         {
-            EnsureStyles();
             var width = position.width;
             var header = ExporterWindowHeader.HeightWith(true);
             ExporterWindowHeader.Draw(new Rect(0f, 0f, width, header), ExporterLocalization.T("書き出し結果"), true);
@@ -133,19 +116,19 @@ namespace VRVlog.LilToonExporter
         void DrawHeader(Rect area)
         {
             var title = Title(heading, result);
-            var titleWidth = titleStyle.CalcSize(new GUIContent(title)).x;
+            var titleWidth = ExporterUi.Title.CalcSize(new GUIContent(title)).x;
             var line = new Rect(area.x + 10f, area.y + 6f, area.width - 20f, 20f);
             // A transfer's own copy has no destination: no file name and no button.
             var hasFile = !string.IsNullOrEmpty(destination) && File.Exists(destination);
             var right = hasFile ? 104f : 0f;
             var titleRect = new Rect(line.x, line.y, Mathf.Min(titleWidth, line.width - right), line.height);
-            GUI.Label(titleRect, title, titleStyle);
+            GUI.Label(titleRect, title, ExporterUi.Title);
             var file = Path.GetFileName(destination ?? "");
             if (hasFile)
                 file += "・" + EditorUtility.FormatBytes(new FileInfo(destination).Length);
             var beside = file.Length == 0 && !string.IsNullOrEmpty(note) ? new GUIContent(note, note) : new GUIContent(file, destination);
             GUI.Label(new Rect(titleRect.xMax + 8f, line.y, Mathf.Max(0f, line.width - titleRect.width - 8f - right), line.height),
-                beside, mutedStyle);
+                beside, ExporterUi.Muted);
             if (right > 0f && GUI.Button(new Rect(line.xMax - 100f, line.y, 100f, line.height), ExporterLocalization.T(ExportResultText.OpenSaveLocation)))
                 EditorUtility.RevealInFinder(destination);
         }
@@ -168,7 +151,7 @@ namespace VRVlog.LilToonExporter
             var search = new Rect(area.xMax - searchWidth - 6f, area.y + 2f, searchWidth, area.height - 4f);
             query = EditorGUI.TextField(search, query ?? "", EditorStyles.toolbarSearchField);
             if (string.IsNullOrEmpty(query) && Event.current.type == EventType.Repaint)
-                mutedStyle.Draw(new Rect(search.x + 16f, search.y - 1f, search.width - 20f, search.height + 2f),
+                ExporterUi.Muted.Draw(new Rect(search.x + 16f, search.y - 1f, search.width - 20f, search.height + 2f),
                     ExporterLocalization.T(SearchPlaceholder), false, false, false, false);
         }
 
@@ -176,9 +159,9 @@ namespace VRVlog.LilToonExporter
 
         void DrawColumns(Rect area)
         {
-            GUI.Label(new Rect(area.x + Indent, area.y, OutcomeWidth, area.height), ExporterLocalization.T("種類"), mutedStyle);
-            GUI.Label(new Rect(area.x + Indent + OutcomeWidth, area.y, ContentWidth(area.width), area.height), ExporterLocalization.T("内容"), mutedStyle);
-            GUI.Label(new Rect(area.xMax - TargetWidth - ArrowWidth - 16f, area.y, TargetWidth, area.height), ExporterLocalization.T("対象"), mutedStyle);
+            GUI.Label(new Rect(area.x + Indent, area.y, OutcomeWidth, area.height), ExporterLocalization.T("種類"), ExporterUi.Muted);
+            GUI.Label(new Rect(area.x + Indent + OutcomeWidth, area.y, ContentWidth(area.width), area.height), ExporterLocalization.T("内容"), ExporterUi.Muted);
+            GUI.Label(new Rect(area.xMax - TargetWidth - ArrowWidth - 16f, area.y, TargetWidth, area.height), ExporterLocalization.T("対象"), ExporterUi.Muted);
             EditorGUI.DrawRect(new Rect(area.x, area.yMax - 1f, area.width, 1f), Hairline);
         }
 
@@ -200,17 +183,17 @@ namespace VRVlog.LilToonExporter
 
         // Notices always repeat their sentence; other rows only when the line cuts it off.
         bool ShowsFullText(ExportResultRow row, float width) =>
-            row.Outcome == null || cellStyle.CalcSize(new GUIContent(row.Content)).x > ContentWidth(width) - 8f;
+            row.Outcome == null || ExporterUi.Body.CalcSize(new GUIContent(row.Content)).x > ContentWidth(width) - 8f;
 
         float ReasonHeight(string text, float width) =>
-            Mathf.Max(LineHeight, wrappedStyle.CalcHeight(new GUIContent(text), Mathf.Max(60f, width - Indent - OutcomeWidth - LabelWidth - 16f)));
+            Mathf.Max(LineHeight, ExporterUi.Wrapped.CalcHeight(new GUIContent(text), Mathf.Max(60f, width - Indent - OutcomeWidth - LabelWidth - 16f)));
 
         void DrawList(Rect area)
         {
             if (result == null)
             {
                 GUI.Label(new Rect(area.x + 10f, area.y + 10f, area.width - 20f, LineHeight),
-                    ExporterLocalization.T(ReloadedList), mutedStyle);
+                    ExporterLocalization.T(ReloadedList), ExporterUi.Muted);
                 return;
             }
             var collapsed = Collapsed();
@@ -221,7 +204,7 @@ namespace VRVlog.LilToonExporter
             if (groups.Length == 0)
             {
                 var empty = result.IsEmpty ? EmptyList : NoMatch;
-                GUI.Label(new Rect(area.x + 10f, area.y + 10f, area.width - 20f, LineHeight), ExporterLocalization.T(empty), mutedStyle);
+                GUI.Label(new Rect(area.x + 10f, area.y + 10f, area.width - 20f, LineHeight), ExporterLocalization.T(empty), ExporterUi.Muted);
                 return;
             }
             scroll = GUI.BeginScrollView(area, scroll, new Rect(0f, 0f, inner, total));
@@ -229,21 +212,21 @@ namespace VRVlog.LilToonExporter
             foreach (var (group, rows) in groups)
             {
                 var header = new Rect(0f, y, inner, GroupHeight);
-                EditorGUI.DrawRect(header, GroupBackground);
+                EditorGUI.DrawRect(header, ExporterColors.Surface);
                 EditorGUI.DrawRect(new Rect(0f, header.yMax - 1f, inner, 1f), Hairline);
                 var isCollapsed = collapsed.Contains(group.Name);
                 var counts = ExportResultList.Counts(group.Rows);
                 if (GUI.Button(header, GUIContent.none, GUIStyle.none)) SetCollapsed(group.Name, !isCollapsed);
-                GUI.Label(new Rect(6f, y + 2f, 14f, GroupHeight - 4f), isCollapsed ? "▶" : "▼", mutedStyle);
-                GUI.Label(new Rect(Indent, y + 2f, inner - Indent - 168f, GroupHeight - 4f), group.Name, groupStyle);
-                GUI.Label(new Rect(inner - 166f, y + 2f, 160f, GroupHeight - 4f), counts, rightMutedStyle);
+                GUI.Label(new Rect(6f, y + 2f, 14f, GroupHeight - 4f), isCollapsed ? "▶" : "▼", ExporterUi.Muted);
+                GUI.Label(new Rect(Indent, y + 2f, inner - Indent - 168f, GroupHeight - 4f), group.Name, ExporterUi.Section);
+                GUI.Label(new Rect(inner - 166f, y + 2f, 160f, GroupHeight - 4f), counts, ExporterUi.MutedRight);
                 y += GroupHeight;
                 if (isCollapsed) continue;
                 foreach (var row in rows)
                 {
                     var open = expanded.Contains(row);
                     var line = new Rect(0f, y, inner, RowHeight);
-                    if (open) EditorGUI.DrawRect(new Rect(0f, y, inner, RowHeight + DetailHeight(row, inner)), OpenBackground);
+                    if (open) EditorGUI.DrawRect(new Rect(0f, y, inner, RowHeight + DetailHeight(row, inner)), ExporterColors.SurfaceOpen);
                     if (GUI.Button(line, GUIContent.none, GUIStyle.none)) { if (open) expanded.Remove(row); else expanded.Add(row); }
                     DrawRow(line, row, open);
                     y += RowHeight;
@@ -261,15 +244,15 @@ namespace VRVlog.LilToonExporter
 
         void DrawRow(Rect line, ExportResultRow row, bool open)
         {
-            var outcome = new GUIStyle(cellStyle) { normal = { textColor = OutcomeColor(row.Outcome) } };
-            if (row.Outcome == ExportOutcome.Omitted || row.Outcome == ExportOutcome.Approximated) outcome.fontStyle = FontStyle.Bold;
+            var bold = row.Outcome == ExportOutcome.Omitted || row.Outcome == ExportOutcome.Approximated;
+            var outcome = ExporterUi.Tint(bold ? ExporterUi.Section : ExporterUi.Body, OutcomeColor(row.Outcome));
             GUI.Label(new Rect(Indent, line.y + 1f, OutcomeWidth, line.height - 2f), ExporterLocalization.T(ExportResultList.Label(row.Outcome)), outcome);
             var content = ContentWidth(line.width);
-            GUI.Label(new Rect(Indent + OutcomeWidth, line.y + 1f, content - 8f, line.height - 2f), new GUIContent(row.Content, row.Content), cellStyle);
+            GUI.Label(new Rect(Indent + OutcomeWidth, line.y + 1f, content - 8f, line.height - 2f), new GUIContent(row.Content, row.Content), ExporterUi.Body);
             var target = row.TargetLabel;
             GUI.Label(new Rect(line.xMax - TargetWidth - ArrowWidth - 6f, line.y + 1f, TargetWidth, line.height - 2f),
-                new GUIContent(target, string.Join("\n", row.Targets.Select(item => item.Name))), cellStyle);
-            GUI.Label(new Rect(line.xMax - ArrowWidth - 2f, line.y + 1f, ArrowWidth, line.height - 2f), open ? "▼" : "▶", mutedStyle);
+                new GUIContent(target, string.Join("\n", row.Targets.Select(item => item.Name))), ExporterUi.Body);
+            GUI.Label(new Rect(line.xMax - ArrowWidth - 2f, line.y + 1f, ArrowWidth, line.height - 2f), open ? "▼" : "▶", ExporterUi.Muted);
         }
 
         void DrawDetail(Rect area, ExportResultRow row)
@@ -280,8 +263,8 @@ namespace VRVlog.LilToonExporter
             void Labelled(string label, string text, bool wrap)
             {
                 var height = wrap ? ReasonHeight(text, area.width) : LineHeight;
-                GUI.Label(new Rect(x, y, LabelWidth, LineHeight), ExporterLocalization.T(label), mutedStyle);
-                GUI.Label(new Rect(x + LabelWidth, y, width - LabelWidth, height), new GUIContent(text, text), wrap ? wrappedStyle : cellStyle);
+                GUI.Label(new Rect(x, y, LabelWidth, LineHeight), ExporterLocalization.T(label), ExporterUi.Muted);
+                GUI.Label(new Rect(x + LabelWidth, y, width - LabelWidth, height), new GUIContent(text, text), wrap ? ExporterUi.Wrapped : ExporterUi.Body);
                 y += height;
             }
             if (ShowsFullText(row, area.width)) Labelled("全文", row.Content, true);
@@ -297,11 +280,11 @@ namespace VRVlog.LilToonExporter
                 var found = Find(target);
                 // Without a path the name has the whole line.
                 var nameWidth = target.Path == null ? width : Mathf.Min(220f, (width - 64f) * 0.45f);
-                GUI.Label(new Rect(x, y, nameWidth, LineHeight), new GUIContent(target.Name, target.Name), cellStyle);
+                GUI.Label(new Rect(x, y, nameWidth, LineHeight), new GUIContent(target.Name, target.Name), ExporterUi.Body);
                 if (target.Path != null)
                 {
                     GUI.Label(new Rect(x + nameWidth + 8f, y, width - nameWidth - 72f, LineHeight),
-                        new GUIContent(target.Path, target.Path), mutedStyle);
+                        new GUIContent(target.Path, target.Path), ExporterUi.Muted);
                     using (new EditorGUI.DisabledScope(found == null))
                         if (GUI.Button(new Rect(x + width - 56f, y + 1f, 56f, LineHeight - 2f),
                                 new GUIContent(ExporterLocalization.T(SelectButton), found == null ? ExporterLocalization.T(MissingTarget) : target.Path), EditorStyles.miniButton))
@@ -333,7 +316,7 @@ namespace VRVlog.LilToonExporter
             var x = area.x + 10f;
             bool Left(string label, float buttonWidth)
             {
-                var rect = new Rect(x, y, buttonWidth, 24f);
+                var rect = new Rect(x, y, buttonWidth, ExporterUi.CompactHeight);
                 x += buttonWidth + 6f;
                 return GUI.Button(rect, ExporterLocalization.T(label));
             }
@@ -344,9 +327,9 @@ namespace VRVlog.LilToonExporter
             }
             if (result != null && diagnostics != null)
             {
-                var rect = new Rect(x, y, 128f, 24f);
+                var rect = new Rect(x, y, 128f, ExporterUi.CompactHeight);
                 // The named text is behind the arrow, with where it may be sent in the item itself.
-                var arrow = new Rect(rect.xMax, y, 20f, 24f);
+                var arrow = new Rect(rect.xMax, y, 20f, ExporterUi.CompactHeight);
                 x = arrow.xMax + 6f;
                 var label = ExporterLocalization.T(diagnosticsCopied ? ExportResultText.DiagnosticsCopied : ExportResultText.CopyDiagnostics);
                 if (GUI.Button(rect, new GUIContent(label, ExporterLocalization.T(ExportResultText.DiagnosticsHint)))) CopyDiagnostics(false);
@@ -361,11 +344,10 @@ namespace VRVlog.LilToonExporter
             var feedbackRect = new Rect(x + 4f, y + 3f, Mathf.Max(0f, area.xMax - 10f - buttonWidth - 8f - x - 4f), 18f);
             if (!string.IsNullOrEmpty(feedback))
             {
-                var style = new GUIStyle(mutedStyle);
-                if (feedbackFailed) style.normal.textColor = OutcomeColor(ExportOutcome.Omitted);
+                var style = feedbackFailed ? ExporterUi.Tint(ExporterUi.Muted, OutcomeColor(ExportOutcome.Omitted)) : ExporterUi.Muted;
                 GUI.Label(feedbackRect, new GUIContent(feedback, feedback), style);
             }
-            var button = new Rect(area.xMax - 10f - buttonWidth, y, buttonWidth, 24f);
+            var button = new Rect(area.xMax - 10f - buttonWidth, y, buttonWidth, ExporterUi.CompactHeight);
             if (GUI.Button(button, ExporterLocalization.T(CloseButton))) { Close(); GUIUtility.ExitGUI(); }
         }
 

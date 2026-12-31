@@ -122,7 +122,7 @@ namespace VRVlog.LilToonExporter
         internal bool Draw(GameObject target, Rect rect)
         {
             if (Event.current.type == EventType.Layout || Event.current.type == EventType.Repaint) Update(target);
-            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, EditorGUIUtility.isProSkin ? new Color32(0x2e, 0x2e, 0x2e, 255) : new Color32(0xd6, 0xd6, 0xd6, 255));
+            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, ExporterColors.Panel);
             if (preview != null && preview.Usable)
             {
                 if (Event.current.type == EventType.Repaint) Look(rect);
@@ -132,8 +132,7 @@ namespace VRVlog.LilToonExporter
             }
             if (Error != null)
             {
-                var style = new GUIStyle(EditorStyles.miniLabel) { clipping = TextClipping.Clip, wordWrap = false };
-                style.normal.textColor = ExporterColors.Error;
+                var style = ExporterUi.Tint(ExporterUi.Caption, ExporterColors.Error);
                 var line = new Rect(rect.x + 8, rect.y + 8, Mathf.Max(0, rect.width - 16), 18);
                 GUI.Label(line, new GUIContent(ExporterLocalization.T("プレビューを表示できませんでした"), Error), style);
             }

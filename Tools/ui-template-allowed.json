@@ -1,0 +1,44 @@
+[
+  {
+    "file": "Editor/AppPreviewWindow.cs",
+    "rule": "style",
+    "count": 2,
+    "reason": "A bold foldout and a clipped radio button: Unity's own foldout and radio look, with the text cut at the edge. No part of the template is a foldout or a radio button."
+  },
+  {
+    "file": "Editor/Compatibility/ExporterUpdateNotice.cs",
+    "rule": "colour",
+    "count": 3,
+    "reason": "The tint of the band is the accent or the red at a low alpha, and two lines compare the skin so the styles are made again when it changes."
+  },
+  {
+    "file": "Editor/ExperimentalExpressionCaptureWindow.cs",
+    "rule": "colour",
+    "count": 3,
+    "reason": "White pixels of the step circles and the skin comparison that makes the styles again when it changes."
+  },
+  {
+    "file": "Editor/GazeRangeSection.cs",
+    "rule": "colour",
+    "count": 1,
+    "reason": "The colour of the cell with its alpha halved while the cell is off."
+  },
+  {
+    "file": "Editor/LanTransfer/AppTransferPanel.cs",
+    "rule": "colour",
+    "count": 1,
+    "reason": "Chooses the dark or the light class of the UI Toolkit stylesheet."
+  },
+  {
+    "file": "Editor/LanTransfer/CloudVrmTransferWindow.cs",
+    "rule": "colour",
+    "count": 1,
+    "reason": "The QR code is drawn in black and white so a phone can read it."
+  },
+  {
+    "file": "Editor/PreviewRendering.cs",
+    "rule": "colour",
+    "count": 2,
+    "reason": "The background and the ambient light of the avatar preview scene, not a part of a window."
+  }
+]

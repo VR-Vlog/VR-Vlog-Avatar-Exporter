@@ -15,7 +15,7 @@ PYTHON_CHECKS = (
     "test-release-policy.py", "test-publish-alpha.py", "test-listing.py",
     "test-vpm-mirrors.py",
     "test-exporter-publication.py", "check-public-content.py", "check-large-files.py",
-    "test-package.py", "test-aao-vertex-buffer-patch.py",
+    "test-package.py", "test-aao-vertex-buffer-patch.py", "check-ui-template.py", "test-ui-template.py",
     "generate-compatibility.py", "test-compatibility-tooling.py",
     "check-liltoon-structure.py", "test-liltoon-catalogue.py", "test-liltoon-version-parity.py",
     "test-liltoon-version-parity-runner.py", "test-compare-exports.py", "test-installer.py",

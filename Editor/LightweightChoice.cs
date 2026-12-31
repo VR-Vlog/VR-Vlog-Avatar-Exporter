@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace VRVlog.LilToonExporter
@@ -11,8 +10,6 @@ namespace VRVlog.LilToonExporter
     {
         internal const float ButtonWidth = 80;
         internal static float Width => ButtonWidth * ExperimentalExpressionCaptureWindow.LightweightLevelNames.Length;
-
-        static readonly Dictionary<(string, GUIStyle, int), string> fitted = new Dictionary<(string, GUIStyle, int), string>();
 
         internal static LightweightLevel Saved(GameObject avatar) =>
             avatar == null ? LightweightLevels.Default : ExportSettingsStore.Load(avatar).Lightweight;
@@ -51,7 +48,7 @@ namespace VRVlog.LilToonExporter
             var levels = new GUIContent[names.Length];
             for (var i = 0; i < levels.Length; i++)
             {
-                levels[i] = new GUIContent(Fit(ExporterLocalization.T(names[i]), style, ButtonWidth - 12), Tooltip((LightweightLevel)i, optimizerInstalled));
+                levels[i] = new GUIContent(ExporterUi.Fit(ExporterLocalization.T(names[i]), style, ButtonWidth - 12), Tooltip((LightweightLevel)i, optimizerInstalled));
             }
             return levels;
         }
@@ -63,26 +60,5 @@ namespace VRVlog.LilToonExporter
             if (chosen != (int)current && LightweightLevels.IsDefined(chosen)) Choose(avatar, (LightweightLevel)chosen);
         }
 
-        // Text is clipped with an ellipsis so a long translation never widens a button.
-        static string Fit(string text, GUIStyle style, float width)
-        {
-            if (string.IsNullOrEmpty(text) || width <= 0) return "";
-            var key = (text, style, Mathf.FloorToInt(width));
-            if (fitted.TryGetValue(key, out var value)) return value;
-            if (style.CalcSize(new GUIContent(text)).x <= width) value = text;
-            else
-            {
-                int low = 0, high = text.Length;
-                while (low < high)
-                {
-                    var middle = (low + high + 1) / 2;
-                    if (style.CalcSize(new GUIContent(text.Substring(0, middle) + "…")).x <= width) low = middle; else high = middle - 1;
-                }
-                value = low > 0 ? text.Substring(0, low) + "…" : "…";
-            }
-            if (fitted.Count > 256) fitted.Clear();
-            fitted[key] = value;
-            return value;
-        }
     }
 }

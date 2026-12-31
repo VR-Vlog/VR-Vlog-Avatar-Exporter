@@ -223,7 +223,7 @@ namespace VRVlog.LilToonExporter
         }
         void DrawSimple()
         {
-            using (new EditorGUILayout.VerticalScope(new GUIStyle { padding = new RectOffset(16, 16, 12, 12) }))
+            using (ExporterUi.PageScope())
             {
                 EditorGUILayout.LabelField(ExporterLocalization.T("ポーズを確認"), EditorStyles.boldLabel);
                 EditorGUILayout.Space(8);

@@ -643,7 +643,7 @@ class ValidationReceiptTests(unittest.TestCase):
                  "check-liltoon-structure.py", "test-liltoon-catalogue.py",
                  "test-liltoon-version-parity.py", "test-liltoon-version-parity-runner.py",
                  "test-compare-exports.py", "test-installer.py", "check-large-files.py",
-                 "test-publish-alpha.py"}
+                 "test-publish-alpha.py", "check-ui-template.py", "test-ui-template.py"}
         self.assertEqual(existing, tuple(name for name in runner.PYTHON_CHECKS if name not in added))
         for name in added:
             self.assertEqual(1, runner.PYTHON_CHECKS.count(name))

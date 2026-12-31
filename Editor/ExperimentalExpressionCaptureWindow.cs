@@ -169,22 +169,10 @@ namespace VRVlog.LilToonExporter
         internal const float PanelHeight = 300, MinPanelHeight = 160, MaxPanelHeight = 1000, PanelHandle = 6;
         // The skin's own scrollbar, read while drawing, not a fixed guess.
         static float ScrollbarWidth => ExpressionSlotLayout.ScrollbarWidth(GUI.skin.verticalScrollbar);
-        // The mock colors are the dark skin; the light skin gets the same roles.
-        static Color Skin(int dark, int light) => Hex(EditorGUIUtility.isProSkin ? dark : light);
-        static Color LineColor => Skin(0x242424, 0x999999);
-        static Color PanelColor => Skin(0x2e2e2e, 0xd6d6d6);
-        static Color CardColor => Skin(0x383838, 0xe4e4e4);
-        static Color CardBorderColor => Skin(0x585858, 0x9a9a9a);
-        static Color DashColor => Skin(0x9a9a9a, 0x6a6a6a);
-        static Color TextColor => Skin(0xd2d2d2, 0x1e1e1e);
-        static Color DimColor => Skin(0x9a9a9a, 0x5a5a5a);
-        static Color ThumbEmpty => Skin(0x333333, 0xcfcfcf);
-        static readonly Color AccentButtonColor = Hex(0x2c5d87), BadgeColor = new Color(.13f, .13f, .13f, .85f);
-        GUIStyle cardText, cardTextDisabled, dimText, errorText, dimMini, dimMiniRight, dimMiniBold, errorMini, boldText, badgeText, closeText, accentButton, centeredDim, dropBox,
+        GUIStyle cardText, cardTextDisabled, dimText, errorText, dimMini, dimMiniRight, dimMiniBold, errorMini, boldText, badgeText, closeText, centeredDim, dropBox,
             nameCenter, stepMarkerText, stepMarkerDim, stepErrorBold;
         bool stylesForProSkin;
-        Texture2D accentNormal, accentHover, accentActive, discTexture, ringTexture;
-        readonly System.Collections.Generic.Dictionary<(string, GUIStyle, int), string> fitted = new System.Collections.Generic.Dictionary<(string, GUIStyle, int), string>();
+        Texture2D discTexture, ringTexture;
 
         // The board header counts the same 13 slots ("割当x/13").
         internal int SlotCount => board?.SlotCount(MainPresets) ?? 0;
@@ -656,7 +644,7 @@ namespace VRVlog.LilToonExporter
             // No band of a new version while the app transfer is uploading or showing its QR:
             // updating reloads the scripts, which would end the transfer.
             ExporterWindowHeader.Layout(ExporterLocalization.T(Title), !TransferPanelTransferring);
-            using (new EditorGUILayout.VerticalScope(new GUIStyle { padding = new RectOffset(16, 16, 12, 12) }))
+            using (ExporterUi.PageScope())
             {
                 DrawSteps();
                 EditorGUILayout.Space(12);
@@ -679,7 +667,7 @@ namespace VRVlog.LilToonExporter
                         EditorGUILayout.Space(8);
                         EditorGUILayout.LabelField(ExporterLocalization.T("Hierarchyからアバターの一番上のオブジェクトを指定します。"), EditorStyles.wordWrappedLabel);
                         using (new EditorGUI.DisabledScope(source == null))
-                            if (GUILayout.Button(ExporterLocalization.T("書き出しを準備"), GUILayout.Height(34))) Queue(Prepare);
+                            if (ExporterUi.Button(ExporterLocalization.T("書き出しを準備"), ExporterUi.ButtonSize.Primary)) Queue(Prepare);
                     }
                     else if (preview != null)
                     {
@@ -979,7 +967,7 @@ namespace VRVlog.LilToonExporter
             var repaint = Event.current.type == EventType.Repaint;
             for (var index = 0; index < names.Length; index++)
             {
-                if (index > 0 && repaint) EditorGUI.DrawRect(layout.Lines[index - 1], CardBorderColor);
+                if (index > 0 && repaint) EditorGUI.DrawRect(layout.Lines[index - 1], ExporterColors.CardBorder);
                 var text = ExporterLocalization.T(names[index]);
                 var (number, name) = StepIndicator.Split(text);
                 var state = StepIndicator.StateOf(index, shown);
@@ -988,13 +976,13 @@ namespace VRVlog.LilToonExporter
                 var look = StepIndicator.LabelOf(state, error);
                 var style = look.Error ? (look.Bold ? stepErrorBold : errorText) : look.Bold ? boldText : look.Dim ? dimText : cardText;
                 var rect = layout.Labels[index];
-                GUI.Label(rect, new GUIContent(Fit(name, style, rect.width), text), style);
+                GUI.Label(rect, new GUIContent(ExporterUi.Fit(name, style, rect.width), text), style);
             }
         }
 
         void DrawStepMarker(Rect circle, StepIndicator.Marker marker, string number)
         {
-            var fill = marker == StepIndicator.Marker.Error ? ExporterColors.Error : marker == StepIndicator.Marker.Ring ? DimColor : AccentButtonColor;
+            var fill = marker == StepIndicator.Marker.Error ? ExporterColors.Error : marker == StepIndicator.Marker.Ring ? ExporterColors.Muted : ExporterColors.AccentFill;
             GUI.DrawTexture(circle, Disc(marker == StepIndicator.Marker.Ring), ScaleMode.StretchToFill, true, 0, fill, 0, 0);
             if (marker == StepIndicator.Marker.Error) DrawStepGlyph(circle, "!", stepMarkerText);
             else if (marker == StepIndicator.Marker.Check)
@@ -1096,7 +1084,7 @@ namespace VRVlog.LilToonExporter
             var count = shown.Count(item => item != null);
             var header = GUILayoutUtility.GetRect(100, 20, GUILayout.ExpandWidth(true));
             var label = string.Format(ExporterLocalization.T("手動で除外するオブジェクト（{0}件）"), count);
-            GUI.Label(header, new GUIContent(Fit(label, boldText, header.width), label), boldText);
+            GUI.Label(header, new GUIContent(ExporterUi.Fit(label, boldText, header.width), label), boldText);
             System.Collections.Generic.List<GameObject> Edits()
             {
                 excludedObjectError = null;
@@ -1111,12 +1099,12 @@ namespace VRVlog.LilToonExporter
                     EditorGUI.BeginChangeCheck();
                     var next = (GameObject)EditorGUILayout.ObjectField(shown[index], typeof(GameObject), true);
                     if (EditorGUI.EndChangeCheck()) Edits()[index] = next;
-                    if (GUILayout.Button(new GUIContent(Fit(release, GUI.skin.button, 42), release), GUILayout.Width(50))) removed = index;
+                    if (GUILayout.Button(new GUIContent(ExporterUi.Fit(release, GUI.skin.button, 42), release), GUILayout.Width(50))) removed = index;
                 }
             }
             if (removed >= 0) Edits().RemoveAt(removed);
             var add = ExporterLocalization.T("除外するオブジェクトを追加");
-            if (GUILayout.Button(new GUIContent(Fit(add, GUI.skin.button, Mathf.Max(0, objectsColumnWidth - 16 - ScrollbarWidth)), add))) Edits().Add(null);
+            if (GUILayout.Button(new GUIContent(ExporterUi.Fit(add, GUI.skin.button, Mathf.Max(0, objectsColumnWidth - 16 - ScrollbarWidth)), add))) Edits().Add(null);
             if (!string.IsNullOrEmpty(excludedObjectError)) EditorGUILayout.HelpBox(excludedObjectError, MessageType.Error);
         }
 
@@ -1195,9 +1183,9 @@ namespace VRVlog.LilToonExporter
         {
             if (Event.current.type == EventType.Layout) RefreshObjectsPreview();
             var caption = new Rect(area.x, area.y, area.width, 22);
-            GUI.Label(new Rect(caption.x, caption.y + 2, caption.width, 18), Fit(ExporterLocalization.T("プレビュー"), dimMini, caption.width), dimMini);
+            GUI.Label(new Rect(caption.x, caption.y + 2, caption.width, 18), ExporterUi.Fit(ExporterLocalization.T("プレビュー"), dimMini, caption.width), dimMini);
             var rect = new Rect(area.x, caption.yMax, area.width, Mathf.Max(0, area.height - caption.height));
-            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, PanelColor);
+            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rect, ExporterColors.Panel);
             if (objectsPreview != null && objectsPreview.Usable)
             {
                 if (objectsPreview.Draw(rect)) Repaint();
@@ -1207,7 +1195,7 @@ namespace VRVlog.LilToonExporter
             {
                 var text = ExporterLocalization.T("プレビューを表示できませんでした");
                 var line = new Rect(rect.x + 8, rect.y + 8, Mathf.Max(0, rect.width - 16), 18);
-                GUI.Label(line, new GUIContent(Fit(text, errorMini, line.width), objectsPreviewError), errorMini);
+                GUI.Label(line, new GUIContent(ExporterUi.Fit(text, errorMini, line.width), objectsPreviewError), errorMini);
             }
         }
 
@@ -1274,18 +1262,18 @@ namespace VRVlog.LilToonExporter
             var (removedCount, includedCount) = ExportGimmickChoices.Counts(gimmickGroups, gimmicksRemoved);
             var header = GUILayoutUtility.GetRect(100, 20, GUILayout.ExpandWidth(true));
             var label = ExportGimmickChoices.Header(removedCount, includedCount);
-            GUI.Label(header, new GUIContent(Fit(label, boldText, header.width), label), boldText);
+            GUI.Label(header, new GUIContent(ExporterUi.Fit(label, boldText, header.width), label), boldText);
             var line = EditorGUIUtility.singleLineHeight;
             const float indent = 14, choiceWidth = 110, gap = 8;
             var note = ExporterLocalization.T("含めてもVRChatの中の動きは再現されません");
             var noteRect = GUILayoutUtility.GetRect(100, line, GUILayout.ExpandWidth(true));
-            GUI.Label(noteRect, new GUIContent(Fit(note, dimMini, noteRect.width), note), dimMini);
+            GUI.Label(noteRect, new GUIContent(ExporterUi.Fit(note, dimMini, noteRect.width), note), dimMini);
             if (gimmickGroups.Count == 0)
             {
                 var none = ExporterLocalization.T("見つかりませんでした");
                 var noneRect = GUILayoutUtility.GetRect(100, line, GUILayout.ExpandWidth(true));
                 noneRect.xMin += indent;
-                GUI.Label(noneRect, new GUIContent(Fit(none, dimText, noneRect.width), none), dimText);
+                GUI.Label(noneRect, new GUIContent(ExporterUi.Fit(none, dimText, noneRect.width), none), dimText);
                 return;
             }
             var settings = SavedSettings();
@@ -1302,7 +1290,7 @@ namespace VRVlog.LilToonExporter
                 var groupRect = GUILayoutUtility.GetRect(100, line, GUILayout.ExpandWidth(true));
                 groupRect.xMin += indent;
                 var groupName = ExporterLocalization.T(group);
-                GUI.Label(groupRect, new GUIContent(Fit(groupName, dimMiniBold, groupRect.width), groupName), dimMiniBold);
+                GUI.Label(groupRect, new GUIContent(ExporterUi.Fit(groupName, dimMiniBold, groupRect.width), groupName), dimMiniBold);
                 foreach (var finding in findings)
                 {
                     var row = GUILayoutUtility.GetRect(100, line, GUILayout.ExpandWidth(true));
@@ -1316,7 +1304,7 @@ namespace VRVlog.LilToonExporter
                     var reason = ExporterLocalization.T(finding.Reason ?? "");
                     var path = ExportGimmickChoices.PathOf(finding, source);
                     EditorGUIUtility.AddCursorRect(nameRect, MouseCursor.Link);
-                    if (GUI.Button(nameRect, new GUIContent(Fit(rowName, cardText, nameRect.width), reason.Length == 0 ? path : path + "\n" + reason), cardText))
+                    if (GUI.Button(nameRect, new GUIContent(ExporterUi.Fit(rowName, cardText, nameRect.width), reason.Length == 0 ? path : path + "\n" + reason), cardText))
                         EditorGUIUtility.PingObject(finding.Target);
                     // Read-only like an inspector's Script field: a click still pings it.
                     using (new EditorGUI.DisabledScope(true))
@@ -1328,10 +1316,10 @@ namespace VRVlog.LilToonExporter
                         // The choice is the parent's: its name and the result take the contents and choice columns.
                         var follows = string.Format(ExporterLocalization.T("{0}に従う：含める"), parent.name);
                         var followRect = new Rect(reasonRect.x, row.y, row.xMax - reasonRect.x, row.height);
-                        GUI.Label(followRect, new GUIContent(Fit(follows, dimMiniRight, followRect.width), contents), dimMiniRight);
+                        GUI.Label(followRect, new GUIContent(ExporterUi.Fit(follows, dimMiniRight, followRect.width), contents), dimMiniRight);
                         continue;
                     }
-                    GUI.Label(reasonRect, new GUIContent(Fit(contents, dimText, reasonRect.width), reason), dimText);
+                    GUI.Label(reasonRect, new GUIContent(ExporterUi.Fit(contents, dimText, reasonRect.width), reason), dimText);
                     var kept = ExportGimmickChoices.Kept(finding, settings);
                     var included = !gimmicksRemoved.Contains(finding);
                     // Kept by another part of the same gimmick: the choice is made there.
@@ -1422,12 +1410,12 @@ namespace VRVlog.LilToonExporter
             var header = GUILayoutUtility.GetRect(100, 22, GUILayout.ExpandWidth(true));
             var toolbar = new Rect(header.xMax - 80, header.y + 2, 80, 18);
             var sizeLabel = new Rect(toolbar.x - 70, header.y + 2, 66, 18);
-            GUI.Label(sizeLabel, Fit(ExporterLocalization.T("サムネイル"), dimMiniRight, sizeLabel.width), dimMiniRight);
+            GUI.Label(sizeLabel, ExporterUi.Fit(ExporterLocalization.T("サムネイル"), dimMiniRight, sizeLabel.width), dimMiniRight);
             var size = GUI.Toolbar(toolbar, large ? 1 : 0, new[] { ExporterLocalization.T("小"), ExporterLocalization.T("大") }, EditorStyles.miniButton);
             if (size != (large ? 1 : 0)) { largeThumbnails = large = size == 1; EditorPrefs.SetBool(LargeThumbnailsPreference, large); }
             var reset = ExporterLocalization.T("割り当てをリセット");
             var resetRect = new Rect(sizeLabel.x - 8 - 110, header.y + 2, 110, 18);
-            if (GUI.Button(resetRect, new GUIContent(Fit(reset, EditorStyles.miniButton, resetRect.width - 8), reset), EditorStyles.miniButton) &&
+            if (GUI.Button(resetRect, new GUIContent(ExporterUi.Fit(reset, EditorStyles.miniButton, resetRect.width - 8), reset), EditorStyles.miniButton) &&
                 EditorUtility.DisplayDialog(reset, ExporterLocalization.T("手で割り当てた表情と書き出さない指定を消して名前から割り当て直します"),
                     ExporterLocalization.T("リセット"), ExporterLocalization.T("戻る")))
                 Queue(ResetBoard);
@@ -1440,12 +1428,12 @@ namespace VRVlog.LilToonExporter
             var buttonWidth = automatic > 0 ? Mathf.Min(150, Mathf.Max(0, right - header.x) * .5f) : 0;
             ExpressionSlotLayout.CaptionAndButton(header.x, right, dimMini.CalcSize(new GUIContent(caption)).x, buttonWidth, out var captionWidth, out var buttonX);
             var captionRect = new Rect(header.x, header.y + 2, captionWidth, 18);
-            GUI.Label(captionRect, new GUIContent(Fit(caption, dimMini, captionRect.width), caption), dimMini);
+            GUI.Label(captionRect, new GUIContent(ExporterUi.Fit(caption, dimMini, captionRect.width), caption), dimMini);
             if (automatic > 0)
             {
                 var label = string.Format(ExporterLocalization.T("自動の候補{0}件を確定"), automatic);
                 var button = new Rect(buttonX, header.y + 2, buttonWidth, 18);
-                if (GUI.Button(button, new GUIContent(Fit(label, EditorStyles.miniButton, buttonWidth - 8), label), EditorStyles.miniButton)) Queue(() => ConfirmAutomatic(shown));
+                if (GUI.Button(button, new GUIContent(ExporterUi.Fit(label, EditorStyles.miniButton, buttonWidth - 8), label), EditorStyles.miniButton)) Queue(() => ConfirmAutomatic(shown));
             }
 
             // The slots are placed for the width of the last repaint, so every
@@ -1472,7 +1460,7 @@ namespace VRVlog.LilToonExporter
         void DrawGroupCaption(Rect rect, string label, VRVlog.LilToonExporter.Vendor.UniVRM10.ExpressionPreset[] presets)
         {
             var title = ExporterLocalization.T(label) + "　" + Count(presets);
-            GUI.Label(rect, new GUIContent(Fit(title, cardText, rect.width), title), cardText);
+            GUI.Label(rect, new GUIContent(ExporterUi.Fit(title, cardText, rect.width), title), cardText);
             if (presets != ExpressionPresetGroups.Blinks) return;
             var note = ExporterLocalization.T("左右はアバターから見て");
             var used = cardText.CalcSize(new GUIContent(title)).x + 10;
@@ -1485,7 +1473,7 @@ namespace VRVlog.LilToonExporter
         {
             var label = ExporterLocalization.T("追加のプリセット");
             var foldWidth = Mathf.Min(150, rect.width);
-            var next = EditorGUI.Foldout(new Rect(rect.x, rect.y + 1, foldWidth, 18), open, new GUIContent(Fit(label, EditorStyles.foldout, foldWidth - 16), label), true);
+            var next = EditorGUI.Foldout(new Rect(rect.x, rect.y + 1, foldWidth, 18), open, new GUIContent(ExporterUi.Fit(label, EditorStyles.foldout, foldWidth - 16), label), true);
             if (next != open) { showExtraPresets = next; EditorPrefs.SetBool(ExtraPresetsPreference, next); }
             if (open) return;
             var extra = ExperimentalExpressionCaptureSession.PresetGroups.Skip(ExpressionSlotLayout.MainGroups).ToArray();
@@ -1493,7 +1481,7 @@ namespace VRVlog.LilToonExporter
                 ? string.Join("・", extra.Select(group => ExporterLocalization.T(group.Label) + " " + group.Presets.Length)) + ExporterLocalization.T("（どれも空）")
                 : string.Join("・", extra.Select(group => ExporterLocalization.T(group.Label) + " " + Count(group.Presets)));
             var summaryRect = new Rect(rect.x + foldWidth + 6, rect.y + 1, Mathf.Max(0, rect.width - foldWidth - 6), 18);
-            GUI.Label(summaryRect, new GUIContent(Fit(summary, dimMini, summaryRect.width), summary), dimMini);
+            GUI.Label(summaryRect, new GUIContent(ExporterUi.Fit(summary, dimMini, summaryRect.width), summary), dimMini);
         }
 
         void DrawSlot(VRVlog.LilToonExporter.Vendor.UniVRM10.ExpressionPreset preset, Rect rect, bool large)
@@ -1506,7 +1494,7 @@ namespace VRVlog.LilToonExporter
             if (repaint) slotRects[target] = ScreenRect(rect);
             var labelRect = new Rect(rect.x + 1, rect.y, rect.width - 2, ExpressionSlotLayout.Label);
             var label = ExporterLocalization.T(ExperimentalExpressionCaptureSession.PresetLabel(preset));
-            GUI.Label(labelRect, Fit(label, cardText, labelRect.width), cardText);
+            GUI.Label(labelRect, ExporterUi.Fit(label, cardText, labelRect.width), cardText);
             var key = preset.ToString();
             if (cardText.CalcSize(new GUIContent(label)).x + dimMiniRight.CalcSize(new GUIContent(key)).x + 6 <= labelRect.width)
                 GUI.Label(labelRect, key, dimMiniRight);
@@ -1533,8 +1521,8 @@ namespace VRVlog.LilToonExporter
             }
             else
             {
-                if (repaint) Dashed(thumb, CardBorderColor);
-                GUI.Label(thumb, Fit(ExporterLocalization.T("ここへドロップ"), centeredDim, thumb.width), centeredDim);
+                if (repaint) Dashed(thumb, ExporterColors.CardBorder);
+                GUI.Label(thumb, ExporterUi.Fit(ExporterLocalization.T("ここへドロップ"), centeredDim, thumb.width), centeredDim);
                 // An empty slot can also be filled from the list, without a drag.
                 if (GUI.Button(thumb, new GUIContent("", ExporterLocalization.T("一覧から選ぶ")), GUIStyle.none)) ShowPresetMenu(preset, thumb);
             }
@@ -1546,7 +1534,7 @@ namespace VRVlog.LilToonExporter
             // shows its head and the tooltip all of it.
             var shown = reason == null && (state == blinkFallback || presetsLeavingOut.Contains(preset)) ? StateHead(state) : state;
             var style = reason != null ? errorMini : dimMini;
-            GUI.Label(stateRect, new GUIContent(Fit(shown, style, stateRect.width), state), style);
+            GUI.Label(stateRect, new GUIContent(ExporterUi.Fit(shown, style, stateRect.width), state), style);
             HandleDrop(rect, target);
         }
 
@@ -1625,7 +1613,7 @@ namespace VRVlog.LilToonExporter
             // A short line in the middle, so the gap does not read as the edge of the footer.
             if (current.type == EventType.Repaint)
                 EditorGUI.DrawRect(new Rect(Mathf.Round(handle.center.x - 16), Mathf.Round(handle.center.y - 1), 32, 2),
-                    GUIUtility.hotControl == id ? ExporterColors.Accent : CardBorderColor);
+                    GUIUtility.hotControl == id ? ExporterColors.Accent : ExporterColors.CardBorder);
             switch (current.GetTypeForControl(id))
             {
                 case EventType.MouseDown when current.button == 0 && handle.Contains(current.mousePosition):
@@ -1678,17 +1666,17 @@ namespace VRVlog.LilToonExporter
         {
             if (Event.current.type == EventType.Repaint)
             {
-                EditorGUI.DrawRect(rect, PanelColor);
-                Outline(rect, Nullable.Equals(dropHover, target) ? ExporterColors.Accent : LineColor);
-                EditorGUI.DrawRect(new Rect(rect.x, rect.y + PanelHeader, rect.width, 1), LineColor);
+                EditorGUI.DrawRect(rect, ExporterColors.Panel);
+                Outline(rect, Nullable.Equals(dropHover, target) ? ExporterColors.Accent : ExporterColors.Line);
+                EditorGUI.DrawRect(new Rect(rect.x, rect.y + PanelHeader, rect.width, 1), ExporterColors.Line);
             }
             var header = new Rect(rect.x + 8, rect.y, rect.width - 16, PanelHeader);
             var titleWidth = Mathf.Min(header.width, cardText.CalcSize(new GUIContent(title)).x);
-            GUI.Label(new Rect(header.x, header.y, titleWidth, header.height), Fit(title, cardText, titleWidth), cardText);
+            GUI.Label(new Rect(header.x, header.y, titleWidth, header.height), ExporterUi.Fit(title, cardText, titleWidth), cardText);
             if (caption != null)
             {
                 var captionRect = new Rect(header.x + titleWidth + 8, header.y + 1, Mathf.Max(0, header.width - titleWidth - 8), header.height);
-                GUI.Label(captionRect, new GUIContent(Fit(caption, dimMiniRight, captionRect.width), caption), dimMiniRight);
+                GUI.Label(captionRect, new GUIContent(ExporterUi.Fit(caption, dimMiniRight, captionRect.width), caption), dimMiniRight);
             }
             return new Rect(rect.x + 1, rect.y + PanelHeader + 1, rect.width - 2, rect.height - PanelHeader - 2);
         }
@@ -1756,14 +1744,14 @@ namespace VRVlog.LilToonExporter
                 var line = new Rect(body.x, body.y, body.width, MenuLossBandHeight);
                 if (Event.current.type == EventType.Repaint)
                 {
-                    EditorGUI.DrawRect(line, CardColor);
-                    EditorGUI.DrawRect(new Rect(line.x, line.yMax - 1, line.width, 1), LineColor);
+                    EditorGUI.DrawRect(line, ExporterColors.Card);
+                    EditorGUI.DrawRect(new Rect(line.x, line.yMax - 1, line.width, 1), ExporterColors.Line);
                 }
                 var icon = EditorGUIUtility.IconContent("console.warnicon.sml").image;
                 if (icon != null && Event.current.type == EventType.Repaint)
                     GUI.DrawTexture(new Rect(line.x + Gap, line.y + 3, 16, 16), icon, ScaleMode.ScaleToFit);
                 var textRect = new Rect(line.x + Gap + 20, line.y, Mathf.Max(0, line.width - Gap * 2 - 20), line.height - 1);
-                GUI.Label(textRect, new GUIContent(Fit(band.Value.Text, dimMini, textRect.width), band.Value.Tooltip), dimMini);
+                GUI.Label(textRect, new GUIContent(ExporterUi.Fit(band.Value.Text, dimMini, textRect.width), band.Value.Tooltip), dimMini);
                 // An empty label over the full line, so the icon and the gaps
                 // show the tooltip too, not only the text.
                 GUI.Label(line, new GUIContent("", band.Value.Tooltip), GUIStyle.none);
@@ -1781,7 +1769,7 @@ namespace VRVlog.LilToonExporter
             }
             if (items.Length == 0)
                 GUI.Label(new Rect(Gap, Gap, view.width - Gap * 2, body.height - Gap * 2),
-                    Fit(ExporterLocalization.T("Projectから表情の.animをドロップ（複数可）"), centeredDim, view.width - Gap * 2), centeredDim);
+                    ExporterUi.Fit(ExporterLocalization.T("Projectから表情の.animをドロップ（複数可）"), centeredDim, view.width - Gap * 2), centeredDim);
             GUI.EndScrollView();
             RestoreEvent(hidden);
             HandleDrop(rect, Place.Other, project: true);
@@ -1800,8 +1788,8 @@ namespace VRVlog.LilToonExporter
             excludedScroll = GUI.BeginScrollView(body, excludedScroll, view, false, true);
             for (var index = 0; index < items.Length; index++) DrawPanelTile(PanelTile(index, columns, size), size, items[index], null, null);
             var zone = new Rect(Gap, listed, view.width - Gap * 2, zoneHeight);
-            if (Event.current.type == EventType.Repaint) Dashed(zone, CardBorderColor);
-            GUI.Label(zone, Fit(ExporterLocalization.T("ここへドロップ"), centeredDim, zone.width), centeredDim);
+            if (Event.current.type == EventType.Repaint) Dashed(zone, ExporterColors.CardBorder);
+            GUI.Label(zone, ExporterUi.Fit(ExporterLocalization.T("ここへドロップ"), centeredDim, zone.width), centeredDim);
             GUI.EndScrollView();
             RestoreEvent(hidden);
             HandleDrop(rect, Place.Excluded);
@@ -1837,21 +1825,21 @@ namespace VRVlog.LilToonExporter
             var current = Event.current;
             if (current.type == EventType.Repaint)
             {
-                EditorGUI.DrawRect(tile, CardColor);
-                if (automatic) Dashed(tile, DashColor); else Outline(tile, CardBorderColor);
+                EditorGUI.DrawRect(tile, ExporterColors.Card);
+                if (automatic) Dashed(tile, ExporterColors.Dash); else Outline(tile, ExporterColors.CardBorder);
                 if (face != null) GUI.DrawTexture(thumb, face, ScaleMode.ScaleToFit, false);
-                else EditorGUI.DrawRect(thumb, ThumbEmpty);
+                else EditorGUI.DrawRect(thumb, ExporterColors.ThumbEmpty);
             }
             GUI.Label(tile, new GUIContent("", tooltip), GUIStyle.none);
             if (badge != null)
             {
                 var mark = new Rect(thumb.x + 2, thumb.y + 2, 30, 14);
-                if (current.type == EventType.Repaint) EditorGUI.DrawRect(mark, BadgeColor);
-                GUI.Label(mark, new GUIContent(Fit(ExporterLocalization.T(badge), badgeText, mark.width - 2), tooltip), badgeText);
+                if (current.type == EventType.Repaint) EditorGUI.DrawRect(mark, ExporterColors.Badge);
+                GUI.Label(mark, new GUIContent(ExporterUi.Fit(ExporterLocalization.T(badge), badgeText, mark.width - 2), tooltip), badgeText);
             }
             var nameRect = new Rect(tile.x + 2, thumb.yMax, tile.width - 4, ExpressionSlotLayout.Name);
             var style = nameCenter;
-            GUI.Label(nameRect, new GUIContent(Fit(name, style, nameRect.width), tooltip), style);
+            GUI.Label(nameRect, new GUIContent(ExporterUi.Fit(name, style, nameRect.width), tooltip), style);
             if (close != null)
             {
                 if (current.type == EventType.Repaint) closableTiles.Add(ScreenRect(tile));
@@ -1921,9 +1909,9 @@ namespace VRVlog.LilToonExporter
         void DrawDraggedName()
         {
             if (Event.current.type != EventType.Repaint || dragMouse == null || !(DragAndDrop.GetGenericData(DragKey) is AnimationClip clip)) return;
-            var text = Fit(board != null ? board.NameOf(clip) : clip.name, cardText, 200);
+            var text = ExporterUi.Fit(board != null ? board.NameOf(clip) : clip.name, cardText, 200);
             var rect = new Rect(dragMouse.Value.x + 14, dragMouse.Value.y + 6, Mathf.Min(216, cardText.CalcSize(new GUIContent(text)).x + 16), 22);
-            EditorGUI.DrawRect(rect, CardColor); Outline(rect, ExporterColors.Accent);
+            EditorGUI.DrawRect(rect, ExporterColors.Card); Outline(rect, ExporterColors.Accent);
             GUI.Label(new Rect(rect.x + 8, rect.y, rect.width - 12, rect.height), text, cardText);
         }
 
@@ -2050,7 +2038,7 @@ namespace VRVlog.LilToonExporter
             // A narrow window puts the summary on its own row above the buttons.
             var stacked = position.width < 760;
             var bar = GUILayoutUtility.GetRect(100, stacked ? 60 : 38, GUILayout.ExpandWidth(true));
-            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(bar.x, bar.y, bar.width, 1), LineColor);
+            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(bar.x, bar.y, bar.width, 1), ExporterColors.Line);
             var nextWidth = Mathf.Min(220, bar.width * .4f); var backWidth = Mathf.Min(80, bar.width * .18f);
             var buttons = stacked ? bar.y + 29 : bar.y + 7;
             var nextRect = new Rect(bar.xMax - nextWidth, buttons, nextWidth, 28);
@@ -2058,9 +2046,9 @@ namespace VRVlog.LilToonExporter
             var backRect = new Rect(bar.x, buttons + 3, backWidth, 22);
             var summaryRect = stacked ? new Rect(bar.x, bar.y + 5, bar.width, 20) : new Rect(backRect.xMax + 8, bar.y + 7, nextRect.x - 16 - backRect.xMax, 28);
             var (summary, summaryStyle) = Summary();
-            GUI.Label(summaryRect, new GUIContent(Fit(summary, summaryStyle, summaryRect.width), summary), summaryStyle);
+            GUI.Label(summaryRect, new GUIContent(ExporterUi.Fit(summary, summaryStyle, summaryRect.width), summary), summaryStyle);
             var back = ExporterLocalization.T("戻る");
-            if (page > ExpressionsPage && GUI.Button(backRect, new GUIContent(Fit(back, EditorStyles.miniButton, backRect.width - 8), back), EditorStyles.miniButton))
+            if (page > ExpressionsPage && GUI.Button(backRect, new GUIContent(ExporterUi.Fit(back, EditorStyles.miniButton, backRect.width - 8), back), EditorStyles.miniButton))
                 GoTo(page - 1);
             string next; bool enabled; Action action;
             if (page == ExpressionsPage)
@@ -2074,7 +2062,7 @@ namespace VRVlog.LilToonExporter
             else return;
             next = ExporterLocalization.T(next);
             using (new EditorGUI.DisabledScope(!enabled))
-                if (GUI.Button(nextRect, new GUIContent(Fit(next, accentButton, nextRect.width - 12), next), accentButton)) action();
+                if (GUI.Button(nextRect, new GUIContent(ExporterUi.Fit(next, ExporterUi.AccentButton, nextRect.width - 12), next), ExporterUi.AccentButton)) action();
         }
 
         // The objects page's next step, named as the last step is (StepIndicator.Names).
@@ -2106,8 +2094,6 @@ namespace VRVlog.LilToonExporter
 
         // ---- Drawing helpers ----
 
-        static Color Hex(int value) => new Color32((byte)(value >> 16), (byte)(value >> 8), (byte)value, 255);
-
         static void Outline(Rect rect, Color color)
         {
             EditorGUI.DrawRect(new Rect(rect.x, rect.y, rect.width, 1), color);
@@ -2132,85 +2118,44 @@ namespace VRVlog.LilToonExporter
             }
         }
 
-        // Text is clipped with an ellipsis so long names never widen a row.
-        string Fit(string text, GUIStyle style, float width)
-        {
-            if (string.IsNullOrEmpty(text) || width <= 0) return "";
-            var key = (text, style, Mathf.FloorToInt(width));
-            if (fitted.TryGetValue(key, out var value)) return value;
-            if (style.CalcSize(new GUIContent(text)).x <= width) value = text;
-            else
-            {
-                int low = 0, high = text.Length;
-                while (low < high)
-                {
-                    var middle = (low + high + 1) / 2;
-                    if (style.CalcSize(new GUIContent(text.Substring(0, middle) + "…")).x <= width) low = middle; else high = middle - 1;
-                }
-                value = low > 0 ? text.Substring(0, low) + "…" : "…";
-            }
-            if (fitted.Count > 4096) fitted.Clear();
-            fitted[key] = value;
-            return value;
-        }
-
         void EnsureStyles()
         {
-            if (cardText != null && accentNormal != null && stylesForProSkin == EditorGUIUtility.isProSkin) return;
+            if (cardText != null && stylesForProSkin == EditorGUIUtility.isProSkin) return;
             stylesForProSkin = EditorGUIUtility.isProSkin;
-            GUIStyle Label(GUIStyle basis, Color color, TextAnchor anchor = TextAnchor.MiddleLeft)
-            {
-                var style = new GUIStyle(basis) { alignment = anchor, clipping = TextClipping.Clip, wordWrap = false, padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0) };
-                style.normal.textColor = style.hover.textColor = style.active.textColor = style.focused.textColor = color;
-                return style;
-            }
-            cardText = Label(EditorStyles.label, TextColor);
-            cardTextDisabled = Label(EditorStyles.label, Hex(0x6e6e6e));
-            dimText = Label(EditorStyles.label, DimColor);
+            GUIStyle Label(GUIStyle basis, Color color, TextAnchor anchor = TextAnchor.MiddleLeft) => ExporterUi.Line(basis, color, anchor);
+            cardText = Label(EditorStyles.label, ExporterColors.Text);
+            cardTextDisabled = Label(EditorStyles.label, ExporterColors.TextDisabled);
+            dimText = Label(EditorStyles.label, ExporterColors.Muted);
             errorText = Label(EditorStyles.label, ExporterColors.Error);
-            boldText = Label(EditorStyles.boldLabel, TextColor);
-            dimMini = Label(EditorStyles.miniLabel, DimColor);
-            dimMiniRight = Label(EditorStyles.miniLabel, DimColor, TextAnchor.MiddleRight);
-            dimMiniBold = Label(EditorStyles.miniBoldLabel, DimColor);
+            boldText = Label(EditorStyles.boldLabel, ExporterColors.Text);
+            dimMini = Label(EditorStyles.miniLabel, ExporterColors.Muted);
+            dimMiniRight = Label(EditorStyles.miniLabel, ExporterColors.Muted, TextAnchor.MiddleRight);
+            dimMiniBold = Label(EditorStyles.miniBoldLabel, ExporterColors.Muted);
             errorMini = Label(EditorStyles.miniLabel, ExporterColors.Error);
-            nameCenter = Label(EditorStyles.label, TextColor, TextAnchor.MiddleCenter);
+            nameCenter = Label(EditorStyles.label, ExporterColors.Text, TextAnchor.MiddleCenter);
             // The badge sits on the thumbnail, so it is light on both skins.
-            badgeText = Label(EditorStyles.miniLabel, Hex(0xd2d2d2), TextAnchor.MiddleCenter);
-            closeText = Label(EditorStyles.label, DimColor, TextAnchor.MiddleCenter);
-            closeText.hover.textColor = TextColor;
-            centeredDim = Label(EditorStyles.miniLabel, DimColor, TextAnchor.MiddleCenter);
+            badgeText = Label(EditorStyles.miniLabel, ExporterColors.BadgeText, TextAnchor.MiddleCenter);
+            closeText = Label(EditorStyles.label, ExporterColors.Muted, TextAnchor.MiddleCenter);
+            closeText.hover.textColor = ExporterColors.Text;
+            centeredDim = Label(EditorStyles.miniLabel, ExporterColors.Muted, TextAnchor.MiddleCenter);
             // The step circles: white on the filled ones, dimmed in the ring.
             stepMarkerText = Label(EditorStyles.miniBoldLabel, Color.white, TextAnchor.MiddleCenter);
-            stepMarkerDim = Label(EditorStyles.miniBoldLabel, DimColor, TextAnchor.MiddleCenter);
+            stepMarkerDim = Label(EditorStyles.miniBoldLabel, ExporterColors.Muted, TextAnchor.MiddleCenter);
             stepErrorBold = Label(EditorStyles.boldLabel, ExporterColors.Error);
             // Drop areas: the hint is centred in the box and readable on both skins.
-            dropBox = Label(GUI.skin.box, DimColor, TextAnchor.MiddleCenter);
+            dropBox = Label(GUI.skin.box, ExporterColors.Muted, TextAnchor.MiddleCenter);
             dropBox.wordWrap = true;
             dropBox.padding = new RectOffset(6, 6, 2, 2);
-            Texture2D Solid(Color color)
-            {
-                var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
-                texture.SetPixel(0, 0, color); texture.Apply();
-                return texture;
-            }
             ReleaseTextures();
-            accentNormal = Solid(AccentButtonColor); accentHover = Solid(Hex(0x3569a0)); accentActive = Solid(Hex(0x24507a));
-            accentButton = new GUIStyle(GUI.skin.button) { border = new RectOffset(0, 0, 0, 0), alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, wordWrap = false };
-            void State(GUIStyleState state, Texture2D background)
-            {
-                state.background = background; state.scaledBackgrounds = Array.Empty<Texture2D>(); state.textColor = Color.white;
-            }
-            State(accentButton.normal, accentNormal); State(accentButton.hover, accentHover); State(accentButton.active, accentActive); State(accentButton.focused, accentNormal);
-            fitted.Clear();
         }
 
         void ReleaseTextures()
         {
-            foreach (var texture in new[] { accentNormal, accentHover, accentActive, discTexture, ringTexture }) if (texture != null) DestroyImmediate(texture);
-            accentNormal = accentHover = accentActive = discTexture = ringTexture = null;
+            foreach (var texture in new[] { discTexture, ringTexture }) if (texture != null) DestroyImmediate(texture);
+            discTexture = ringTexture = null;
         }
 
-        void ReleaseStyles() { ReleaseTextures(); cardText = null; fitted.Clear(); }
+        void ReleaseStyles() { ReleaseTextures(); cardText = null; }
 
         // ---- Save ----
 
@@ -2225,12 +2170,12 @@ namespace VRVlog.LilToonExporter
                 const float buttonWidth = 100;
                 var label = ExporterLocalization.T(BlinkSettingLabel(configuredBlink?.Mode ?? BlinkExportMode.Auto));
                 var width = Mathf.Max(0, position.width - 32 - buttonWidth - 30);
-                EditorGUILayout.LabelField(new GUIContent(Fit(label, EditorStyles.label, width), label), EditorStyles.label);
+                EditorGUILayout.LabelField(new GUIContent(ExporterUi.Fit(label, EditorStyles.label, width), label), EditorStyles.label);
                 if (GUILayout.Button(ExporterLocalization.T("確認・調整"), GUILayout.Width(buttonWidth))) Queue(ShowBlinkConfiguration);
             }
             var note = ExporterLocalization.T("枠に入れた表情が優先されます");
             var noteRect = GUILayoutUtility.GetRect(100, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
-            GUI.Label(noteRect, new GUIContent(Fit(note, dimMini, noteRect.width), note), dimMini);
+            GUI.Label(noteRect, new GUIContent(ExporterUi.Fit(note, dimMini, noteRect.width), note), dimMini);
         }
 
         internal const string LightweightLabel = "軽量化";
@@ -2262,13 +2207,13 @@ namespace VRVlog.LilToonExporter
             {
                 var label = ExporterLocalization.T(LightweightLabel);
                 var width = Mathf.Max(0, position.width - 32 - LightweightChoice.Width - 30);
-                EditorGUILayout.LabelField(new GUIContent(Fit(label, EditorStyles.label, width), label), EditorStyles.label);
+                EditorGUILayout.LabelField(new GUIContent(ExporterUi.Fit(label, EditorStyles.label, width), label), EditorStyles.label);
                 var chosen = GUILayout.Toolbar((int)level, LightweightChoice.Buttons(ExportMeshMerge.Available, GUI.skin.button), GUI.skin.button, GUI.ToolbarButtonSize.Fixed, GUILayout.Width(LightweightChoice.Width));
                 if (chosen != (int)level && LightweightLevels.IsDefined(chosen)) LightweightChoice.Choose(source, (LightweightLevel)chosen);
             }
             var note = LightweightChoice.Note(Lightweight, ExportMeshMerge.Available);
             var noteRect = GUILayoutUtility.GetRect(100, EditorGUIUtility.singleLineHeight, GUILayout.ExpandWidth(true));
-            GUI.Label(noteRect, new GUIContent(Fit(note, dimMini, noteRect.width), note), dimMini);
+            GUI.Label(noteRect, new GUIContent(ExporterUi.Fit(note, dimMini, noteRect.width), note), dimMini);
             // モデルの品質: one line under the note, off and greyed out while
             // 軽量化 is なし, which writes no tiers. Saved at once for the avatar.
             var lightens = Lightweight.Lightens();
@@ -2277,7 +2222,7 @@ namespace VRVlog.LilToonExporter
                 var label = ExporterLocalization.T(HighQualityTierLabel);
                 var tip = ExporterLocalization.T(lightens ? HighQualityTierTooltip : HighQualityTierUnavailableTooltip);
                 var on = lightens && HighQualityTier;
-                var chosen = EditorGUILayout.ToggleLeft(new GUIContent(Fit(label, EditorStyles.label, Mathf.Max(0, position.width - 32 - 20)), label + "\n" + tip), on);
+                var chosen = EditorGUILayout.ToggleLeft(new GUIContent(ExporterUi.Fit(label, EditorStyles.label, Mathf.Max(0, position.width - 32 - 20)), label + "\n" + tip), on);
                 if (lightens && chosen != on) LightweightChoice.ChooseHighQuality(source, chosen);
             }
         }
