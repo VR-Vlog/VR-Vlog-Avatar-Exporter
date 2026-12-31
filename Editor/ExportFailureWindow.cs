@@ -176,24 +176,24 @@ namespace VRVlog.LilToonExporter
                 {
                     if (stale)
                     {
-                        if (GUILayout.Button(ExporterLocalization.T("今のアバターで書き出し直す"), GUILayout.Height(36))) Schedule(true);
+                        if (ExporterUi.Button(ExporterLocalization.T("今のアバターで書き出し直す"), ExporterUi.ButtonSize.Primary)) Schedule(true);
                     }
                     else
                     {
                         var count = session.AvailableDiagnostics.Count(issue => issue.Action != null && selected.Contains(issue.Action.Id));
                         if (count > 0 || session.SelectedOptions.Actions.Count > 0 || session.WasCanceled || !issues.Any(issue => issue.hasAction))
                         {
-                            if (GUILayout.Button(ExporterLocalization.T(count > 0 ? "選んだ対処で書き出す" : "設定を変えずにもう一度試す"), GUILayout.Height(36))) Schedule(false);
+                            if (ExporterUi.Button(ExporterLocalization.T(count > 0 ? "選んだ対処で書き出す" : "設定を変えずにもう一度試す"), ExporterUi.ButtonSize.Primary)) Schedule(false);
                         }
                         else
                         {
                             // Shown disabled so the next button is visible before any fix is checked.
                             using (new EditorGUI.DisabledScope(true))
-                                GUILayout.Button(ExporterLocalization.T("選んだ対処で書き出す"), GUILayout.Height(36));
+                                ExporterUi.Button(ExporterLocalization.T("選んだ対処で書き出す"), ExporterUi.ButtonSize.Primary);
                         }
                     }
                     using (new EditorGUI.DisabledScope(stale || !session.HasCurrentSuccess || !session.HasPendingSave))
-                        if (session.HasCurrentSuccess && session.HasPendingSave && GUILayout.Button(ExporterLocalization.T("前に成功したVRMを確認する"), GUILayout.Height(28)))
+                        if (session.HasCurrentSuccess && session.HasPendingSave && ExporterUi.Button(ExporterLocalization.T("前に成功したVRMを確認する"), ExporterUi.ButtonSize.Action))
                         {
                             ExportRecoveryComparisonWindow.Show(session, saved);
                             Close();
@@ -201,7 +201,7 @@ namespace VRVlog.LilToonExporter
                 }
             }
             using (new EditorGUI.DisabledScope(busy))
-                if (GUILayout.Button(ExporterLocalization.T("書き出しをやめる"), GUILayout.Height(28))) Close();
+                if (ExporterUi.Button(ExporterLocalization.T("書き出しをやめる"), ExporterUi.ButtonSize.Action)) Close();
             EditorGUILayout.Space(4);
         }
 

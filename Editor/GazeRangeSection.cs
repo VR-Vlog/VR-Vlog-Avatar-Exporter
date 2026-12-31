@@ -47,7 +47,6 @@ namespace VRVlog.LilToonExporter
         bool inspected, inspectFailed;
         VrmLookAtExport.GazeInspection inspection;
         GameObject renderedAvatar;
-        GUIStyle captionStyle, warningStyle, centerStyle;
         bool renderFailed;
 
         // The host made a new copy or showed it differently: draw every preview again.
@@ -63,7 +62,6 @@ namespace VRVlog.LilToonExporter
         internal GazeRangeOptions Draw(Target target, GazeRangeOptions value)
         {
             value = value ?? new GazeRangeOptions();
-            EnsureStyles();
             if (!inspected || target?.Source != inspectedSource)
             {
                 inspectedSource = target?.Source;
@@ -85,7 +83,7 @@ namespace VRVlog.LilToonExporter
             var reason = inspectFailed ? null : inspection.Support == VrmLookAtExport.GazeSupport.NoEyeBones ? NoEyeBones
                 : inspection.Support == VrmLookAtExport.GazeSupport.AuthoredVrm ? AuthoredVrm : null;
             var captionRect = GUILayoutUtility.GetRect(100, CaptionHeight, GUILayout.ExpandWidth(true));
-            GUI.Label(captionRect, ExporterLocalization.T(reason ?? Caption), reason != null ? warningStyle : captionStyle);
+            GUI.Label(captionRect, ExporterLocalization.T(reason ?? Caption), reason != null ? ExporterUi.Tint(ExporterUi.Caption, ExporterColors.Warning) : ExporterUi.CaptionMuted);
 
             var initial = inspection.Ranges.Shown();
             var shown = editable ? inspection.Ranges.With(value).Shown() : initial;
@@ -140,7 +138,7 @@ namespace VRVlog.LilToonExporter
                     GUI.DrawTexture(cell, texture, ScaleMode.ScaleToFit, false);
                     GUI.color = color;
                 }
-                GUI.Label(new Rect(cell.x - Gap, cell.yMax, Cell + Gap * 2, CaptionHeight), CellLabel(direction, shown), centerStyle);
+                GUI.Label(new Rect(cell.x - Gap, cell.yMax, Cell + Gap * 2, CaptionHeight), CellLabel(direction, shown), ExporterUi.CaptionMutedCenter);
             }
         }
 
@@ -190,11 +188,11 @@ namespace VRVlog.LilToonExporter
             var side = Row(2, SideLabel, shown.Side, initial.Side);
             var note = new Rect(area.x, area.y + 3 * (line + 2) + 4, area.width, line);
             var text = InitialNote(initial, inspection.FromEyeLook);
-            GUI.Label(note, new GUIContent(text, text), captionStyle);
+            GUI.Label(note, new GUIContent(text, text), ExporterUi.CaptionMuted);
             if (editable && !inspection.FromEyeLook)
             {
                 var follow = ExporterLocalization.T(FollowNote);
-                GUI.Label(new Rect(note.x, note.yMax + 2, note.width, line), new GUIContent(follow, follow), captionStyle);
+                GUI.Label(new Rect(note.x, note.yMax + 2, note.width, line), new GUIContent(follow, follow), ExporterUi.CaptionMuted);
             }
             return Moved(editable, value, initial, shown, up, down, side);
         }
@@ -377,16 +375,6 @@ namespace VRVlog.LilToonExporter
             eye.localRotation = restLocal;
             var frame = root.rotation;
             eye.rotation = frame * Quaternion.Euler(-yawPitch.y, yawPitch.x, 0) * Quaternion.Inverse(frame) * eye.rotation;
-        }
-
-        void EnsureStyles()
-        {
-            if (captionStyle != null) return;
-            captionStyle = new GUIStyle(EditorStyles.miniLabel) { wordWrap = false, clipping = TextClipping.Clip };
-            captionStyle.normal.textColor = ExporterColors.Muted;
-            warningStyle = new GUIStyle(captionStyle);
-            warningStyle.normal.textColor = ExporterColors.Warning;
-            centerStyle = new GUIStyle(captionStyle) { alignment = TextAnchor.MiddleCenter };
         }
 
         public void Dispose()

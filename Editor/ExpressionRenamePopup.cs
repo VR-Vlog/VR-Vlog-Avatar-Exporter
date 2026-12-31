@@ -16,7 +16,6 @@ namespace VRVlog.LilToonExporter
         readonly bool renamed;
         string text;
         bool focused;
-        GUIStyle error;
 
         // problem returns why a name cannot be used, already localized, or null.
         internal ExpressionRenamePopup(string current, string fileName, bool renamed, Func<string, string> problem, Action<string> apply)
@@ -32,11 +31,6 @@ namespace VRVlog.LilToonExporter
 
         public override void OnGUI(Rect rect)
         {
-            if (error == null)
-            {
-                error = new GUIStyle(EditorStyles.miniLabel) { clipping = TextClipping.Clip, wordWrap = false };
-                error.normal.textColor = ExporterColors.Error;
-            }
             var current = Event.current;
             // Enter and Esc are read before the text field takes the key. While a
             // Japanese conversion is open, Enter only confirms the conversion.
@@ -52,9 +46,9 @@ namespace VRVlog.LilToonExporter
             if (text.Length > 256) text = text.Substring(0, 256);
             if (!focused) { EditorGUI.FocusTextInControl(Field); focused = true; }
             var file = ExporterLocalization.T("ファイル名") + "  " + fileName;
-            Line(new Rect(inner.x, inner.y + 46, inner.width, 16), file, EditorStyles.miniLabel);
+            Line(new Rect(inner.x, inner.y + 46, inner.width, 16), file, ExporterUi.Caption);
             var reason = problem(text);
-            if (reason != null) Line(new Rect(inner.x, inner.y + 62, inner.width, 16), reason, error);
+            if (reason != null) Line(new Rect(inner.x, inner.y + 62, inner.width, 16), reason, ExporterUi.Tint(ExporterUi.Caption, ExporterColors.Error));
 
             var buttons = inner.yMax - 20;
             var back = ExporterLocalization.T("ファイル名に戻す");
@@ -82,14 +76,7 @@ namespace VRVlog.LilToonExporter
         }
 
         static void Line(Rect rect, string value, GUIStyle style) =>
-            GUI.Label(rect, new GUIContent(Cut(value, style, rect.width), value), style);
+            GUI.Label(rect, new GUIContent(ExporterUi.Fit(value, style, rect.width), value), style);
 
-        static string Cut(string value, GUIStyle style, float width)
-        {
-            if (style.CalcSize(new GUIContent(value)).x <= width) return value;
-            var length = value.Length;
-            while (length > 1 && style.CalcSize(new GUIContent(value.Substring(0, length) + "…")).x > width) length--;
-            return value.Substring(0, length) + "…";
-        }
     }
 }

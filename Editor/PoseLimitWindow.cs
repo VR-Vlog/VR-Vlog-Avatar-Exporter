@@ -54,7 +54,6 @@ namespace VRVlog.LilToonExporter
         string avatarName = "";
         bool confirmed;
         Vector2 scroll;
-        GUIStyle titleStyle, boldStyle, cellStyle, mutedStyle, rightStyle, rightMutedStyle;
 
         // Blocks until the user answers. Closing the window stops the export.
         internal static bool Ask(PoseLimitPlan plan, GameObject avatar)
@@ -83,27 +82,11 @@ namespace VRVlog.LilToonExporter
             scroll = new Vector2(0f, Mathf.Max(0f, (first - 10) * RowHeight));
         }
 
-        void EnsureStyles()
-        {
-            if (titleStyle != null) return;
-            titleStyle = new GUIStyle(EditorStyles.boldLabel) { fontSize = 13, clipping = TextClipping.Clip };
-            boldStyle = new GUIStyle(EditorStyles.boldLabel) { clipping = TextClipping.Clip };
-            cellStyle = new GUIStyle(EditorStyles.label) { clipping = TextClipping.Clip };
-            mutedStyle = new GUIStyle(cellStyle) { normal = { textColor = Muted } };
-            rightStyle = new GUIStyle(cellStyle) { alignment = TextAnchor.MiddleRight };
-            rightMutedStyle = new GUIStyle(mutedStyle) { alignment = TextAnchor.MiddleRight };
-        }
-
-        static Color Muted => ExporterColors.Muted;
         static Color Hairline => ExporterColors.Hairline;
-        static Color Stripe => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.03f) : new Color(0f, 0f, 0f, 0.03f);
-        static Color Selected => EditorGUIUtility.isProSkin ? new Color(0.17f, 0.36f, 0.53f) : new Color(0.68f, 0.80f, 0.93f);
-        static Color Over => EditorGUIUtility.isProSkin ? new Color(0.94f, 0.42f, 0.36f) : new Color(0.70f, 0.14f, 0.10f);
-        static Color Fits => EditorGUIUtility.isProSkin ? new Color(0.50f, 0.78f, 0.45f) : new Color(0.16f, 0.48f, 0.16f);
+        static Color Over => ExporterColors.Error;
+        static Color Fits => ExporterColors.Success;
         // Rows the user changed from the default.
-        static Color Changed => EditorGUIUtility.isProSkin ? new Color(0.95f, 0.78f, 0.36f) : new Color(0.60f, 0.42f, 0.02f);
-
-        GUIStyle Colored(GUIStyle style, Color color) => new GUIStyle(style) { normal = { textColor = color } };
+        static Color Changed => ExporterColors.Warning;
 
         static string T(string text) => ExporterLocalization.T(text);
         static string Number(long value) => value.ToString("N0", CultureInfo.InvariantCulture);
@@ -113,7 +96,6 @@ namespace VRVlog.LilToonExporter
         void OnGUI()
         {
             if (plan == null) { Close(); return; }
-            EnsureStyles();
             var width = position.width;
             var header = ExporterWindowHeader.Height;
             ExporterWindowHeader.Draw(new Rect(0f, 0f, width, header), T(WindowTitle));
@@ -130,9 +112,9 @@ namespace VRVlog.LilToonExporter
             var line = new Rect(area.x, area.y + 8f, area.width, 20f);
             var nameWidth = 160f;
             var noticeWidth = 220f;
-            GUI.Label(new Rect(line.x, line.y, line.width - nameWidth - noticeWidth - 16f, line.height), T(Heading), titleStyle);
-            GUI.Label(new Rect(line.xMax - nameWidth - noticeWidth - 8f, line.y, noticeWidth, line.height), Notice, Colored(rightStyle, Over));
-            GUI.Label(new Rect(line.xMax - nameWidth, line.y, nameWidth, line.height), new GUIContent(avatarName, avatarName), rightMutedStyle);
+            GUI.Label(new Rect(line.x, line.y, line.width - nameWidth - noticeWidth - 16f, line.height), T(Heading), ExporterUi.Title);
+            GUI.Label(new Rect(line.xMax - nameWidth - noticeWidth - 8f, line.y, noticeWidth, line.height), Notice, ExporterUi.Tint(ExporterUi.Right, Over));
+            GUI.Label(new Rect(line.xMax - nameWidth, line.y, nameWidth, line.height), new GUIContent(avatarName, avatarName), ExporterUi.MutedRight);
         }
 
         // Shown only while a limit is exceeded; the width stays reserved.
@@ -149,22 +131,22 @@ namespace VRVlog.LilToonExporter
         // The kind on the left, as in the other limits the app may add later.
         void DrawCard(Rect area)
         {
-            EditorGUI.DrawRect(area, Stripe);
+            EditorGUI.DrawRect(area, ExporterColors.RowStripe);
             var card = new Rect(area.x, area.y, area.width, CardHeight);
-            EditorGUI.DrawRect(card, Selected);
+            EditorGUI.DrawRect(card, ExporterColors.Selection);
             var inner = new Rect(card.x + 12f, card.y + 10f, card.width - 24f, 20f);
             var over = plan.CountOver;
-            GUI.Label(new Rect(inner.x, inner.y, 80f, inner.height), T(Kind), boldStyle);
-            GUI.Label(new Rect(inner.x + 80f, inner.y, inner.width - 80f, inner.height), Number(plan.Rows.Count) + " → " + Number(plan.KeptCount), rightStyle);
+            GUI.Label(new Rect(inner.x, inner.y, 80f, inner.height), T(Kind), ExporterUi.Section);
+            GUI.Label(new Rect(inner.x + 80f, inner.y, inner.width - 80f, inner.height), Number(plan.Rows.Count) + " → " + Number(plan.KeptCount), ExporterUi.Right);
             GUI.Label(new Rect(inner.x, inner.y + 22f, inner.width, inner.height),
-                string.Format(T(LimitFormat), VRVlog.Poses.HumanoidPoseData.MaximumPoses), rightStyle);
+                string.Format(T(LimitFormat), VRVlog.Poses.HumanoidPoseData.MaximumPoses), ExporterUi.Right);
             var bar = new Rect(inner.x, inner.y + 50f, inner.width, 4f);
             var scale = (float)Math.Max(plan.Rows.Count, VRVlog.Poses.HumanoidPoseData.MaximumPoses);
-            EditorGUI.DrawRect(bar, new Color(0f, 0f, 0f, 0.35f));
+            EditorGUI.DrawRect(bar, ExporterColors.Track);
             EditorGUI.DrawRect(new Rect(bar.x, bar.y, bar.width * plan.KeptCount / scale, bar.height), over ? Over : Fits);
             EditorGUI.DrawRect(new Rect(bar.x + bar.width * VRVlog.Poses.HumanoidPoseData.MaximumPoses / scale - 1f, bar.y - 4f, 2f, bar.height + 8f), Color.white);
             var status = string.Format(T(DropsFormat), plan.Rows.Count - plan.KeptCount);
-            GUI.Label(new Rect(inner.x, inner.y + 64f, inner.width, inner.height), new GUIContent(status, status), cellStyle);
+            GUI.Label(new Rect(inner.x, inner.y + 64f, inner.width, inner.height), new GUIContent(status, status), ExporterUi.Body);
         }
 
         // The first limit still exceeded, as the next thing to do.
@@ -180,10 +162,10 @@ namespace VRVlog.LilToonExporter
         void DrawDetail(Rect area)
         {
             var line = new Rect(area.x, area.y + 4f, area.width, 20f);
-            GUI.Label(new Rect(line.x, line.y, 60f, line.height), T(Kind), boldStyle);
+            GUI.Label(new Rect(line.x, line.y, 60f, line.height), T(Kind), ExporterUi.Section);
             GUI.Label(new Rect(line.x + 60f, line.y, 110f, line.height), Number(plan.Rows.Count) + " → " + Number(plan.KeptCount),
-                Colored(cellStyle, plan.CountOver ? Over : Fits));
-            GUI.Label(new Rect(line.x + 170f, line.y, 140f, line.height), string.Format(T(LimitFormat), VRVlog.Poses.HumanoidPoseData.MaximumPoses), mutedStyle);
+                ExporterUi.Tint(ExporterUi.Body, plan.CountOver ? Over : Fits));
+            GUI.Label(new Rect(line.x + 170f, line.y, 140f, line.height), string.Format(T(LimitFormat), VRVlog.Poses.HumanoidPoseData.MaximumPoses), ExporterUi.Muted);
             using (new EditorGUI.DisabledScope(AtDefault))
                 if (GUI.Button(new Rect(line.xMax - DefaultWidth, line.y, DefaultWidth, line.height), T(DefaultButton))) plan.Default();
 
@@ -194,7 +176,7 @@ namespace VRVlog.LilToonExporter
             Stat(stats, AnimationBytesLabel, Megabytes(plan.AnimationBytes) + " / 16MB", plan.AnimationBytesOver);
             stats.x += third;
             Stat(stats, PoseBytesLabel, Megabytes(plan.PoseBytes) + " / 2MB", plan.PoseBytesOver);
-            if (Choosable) GUI.Label(new Rect(area.x, line.y + 66f, area.width, 18f), T(DefaultNote), mutedStyle);
+            if (Choosable) GUI.Label(new Rect(area.x, line.y + 66f, area.width, 18f), T(DefaultNote), ExporterUi.Muted);
 
             var table = new Rect(area.x, area.y + SummaryHeight, area.width, Mathf.Max(0f, area.height - SummaryHeight));
             DrawTable(table);
@@ -204,8 +186,8 @@ namespace VRVlog.LilToonExporter
         {
             var text = T(label);
             // Label over value, so a long label in any language never pushes the value out.
-            GUI.Label(new Rect(rect.x, rect.y, rect.width - 12f, 18f), new GUIContent(text, text), mutedStyle);
-            GUI.Label(new Rect(rect.x, rect.y + 18f, rect.width - 12f, 18f), value, Colored(cellStyle, over ? Over : Fits));
+            GUI.Label(new Rect(rect.x, rect.y, rect.width - 12f, 18f), new GUIContent(text, text), ExporterUi.Muted);
+            GUI.Label(new Rect(rect.x, rect.y + 18f, rect.width - 12f, 18f), value, ExporterUi.Tint(ExporterUi.Body, over ? Over : Fits));
         }
 
         void DrawTable(Rect area)
@@ -224,10 +206,10 @@ namespace VRVlog.LilToonExporter
                 next = EditorGUI.Toggle(new Rect(columns.x + 14f, columns.y + 2f, 18f, 18f), all);
             EditorGUI.showMixedValue = false;
             if (!Choosable) next = all;
-            GUI.Label(new Rect(columns.x + 34f, columns.y + 2f, KeepWidth - 40f, 18f), T(KeepColumn), mutedStyle);
+            GUI.Label(new Rect(columns.x + 34f, columns.y + 2f, KeepWidth - 40f, 18f), T(KeepColumn), ExporterUi.Muted);
             if (next != all) foreach (var row in selectable) row.Keep = next;
             var x = columns.x + KeepWidth;
-            void Header(string label, float columnWidth) { GUI.Label(new Rect(x, columns.y + 2f, columnWidth - 8f, 18f), T(label), mutedStyle); x += columnWidth; }
+            void Header(string label, float columnWidth) { GUI.Label(new Rect(x, columns.y + 2f, columnWidth - 8f, 18f), T(label), ExporterUi.Muted); x += columnWidth; }
             Header(NameColumn, nameWidth);
             Header(CategoryColumn, CategoryWidth);
             Header(KindColumn, kindWidth);
@@ -246,22 +228,22 @@ namespace VRVlog.LilToonExporter
         void DrawRow(int index, Rect rect, float nameWidth, float kindWidth)
         {
             var row = plan.Rows[index];
-            if (index % 2 == 1) EditorGUI.DrawRect(rect, Stripe);
+            if (index % 2 == 1) EditorGUI.DrawRect(rect, ExporterColors.RowStripe);
             var dim = !row.Keep;
             using (new EditorGUI.DisabledScope(!row.Selectable || !Choosable))
             {
                 var keep = GUI.Toggle(new Rect(rect.x + 14f, rect.y + 2f, 18f, 18f), row.Keep, GUIContent.none);
                 if (row.Selectable && Choosable) row.Keep = keep;
             }
-            var text = dim ? mutedStyle : cellStyle;
+            var text = dim ? ExporterUi.Muted : ExporterUi.Body;
             var changed = row.Selectable && defaults != null && index < defaults.Length && row.Keep != defaults[index];
             var x = rect.x + KeepWidth;
-            GUI.Label(new Rect(x, rect.y + 2f, nameWidth - 8f, 18f), new GUIContent(row.Name, row.Name), changed ? Colored(cellStyle, Changed) : text);
+            GUI.Label(new Rect(x, rect.y + 2f, nameWidth - 8f, 18f), new GUIContent(row.Name, row.Name), changed ? ExporterUi.Tint(ExporterUi.Body, Changed) : text);
             x += nameWidth;
             GUI.Label(new Rect(x, rect.y + 2f, CategoryWidth - 8f, 18f), new GUIContent(row.Category, row.Category), text);
             x += CategoryWidth;
             var kind = KindText(row);
-            GUI.Label(new Rect(x, rect.y + 2f, kindWidth - 8f, 18f), new GUIContent(kind, KindTip(row)), row.Selectable ? text : Colored(cellStyle, Over));
+            GUI.Label(new Rect(x, rect.y + 2f, kindWidth - 8f, 18f), new GUIContent(kind, KindTip(row)), row.Selectable ? text : ExporterUi.Tint(ExporterUi.Body, Over));
             x += kindWidth;
             var source = T(row.Source);
             GUI.Label(new Rect(x, rect.y + 2f, SourceWidth - 8f, 18f), new GUIContent(source, source), text);
@@ -286,19 +268,16 @@ namespace VRVlog.LilToonExporter
         {
             EditorGUI.DrawRect(new Rect(area.x, area.y, area.width, 1f), Hairline);
             var y = area.y + 10f;
-            if (GUI.Button(new Rect(area.x + Margin, y, 140f, 26f), T(CancelButton))) { confirmed = false; Close(); GUIUtility.ExitGUI(); }
-            var button = new Rect(area.xMax - Margin - ButtonWidth, y, ButtonWidth, 26f);
+            if (GUI.Button(new Rect(area.x + Margin, y, 140f, ExporterUi.ActionHeight), T(CancelButton))) { confirmed = false; Close(); GUIUtility.ExitGUI(); }
+            var button = new Rect(area.xMax - Margin - ButtonWidth, y, ButtonWidth, ExporterUi.ActionHeight);
             var noteRect = new Rect(area.x + Margin + 152f, y + 4f, Mathf.Max(0f, button.x - 12f - area.x - Margin - 152f), 18f);
             var within = plan.Within;
             // Nothing is saved when there was nothing to choose.
             var note = within ? (Choosable ? T(SavedNote) : "") : Shortfall();
-            GUI.Label(noteRect, new GUIContent(note, note), within ? rightMutedStyle : Colored(rightStyle, Over));
+            GUI.Label(noteRect, new GUIContent(note, note), within ? ExporterUi.MutedRight : ExporterUi.Tint(ExporterUi.Right, Over));
             using (new EditorGUI.DisabledScope(!within))
             {
-                var background = GUI.backgroundColor;
-                GUI.backgroundColor = EditorGUIUtility.isProSkin ? new Color(0.35f, 0.6f, 1f) : new Color(0.55f, 0.75f, 1f);
-                if (GUI.Button(button, T(ConfirmButton))) { confirmed = true; Close(); GUIUtility.ExitGUI(); }
-                GUI.backgroundColor = background;
+                if (GUI.Button(button, T(ConfirmButton), ExporterUi.AccentButton)) { confirmed = true; Close(); GUIUtility.ExitGUI(); }
             }
         }
     }

@@ -81,13 +81,13 @@ namespace VRVlog.LilToonExporter
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(details)))
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(ExporterLocalization.T("全文をコピー"), GUILayout.Height(28)))
+                if (ExporterUi.Button(ExporterLocalization.T("全文をコピー"), ExporterUi.ButtonSize.Action))
                 {
                     Copy(details);
                     feedback = ExporterLocalization.T("全文をコピーしました");
                     failed = false;
                 }
-                if (GUILayout.Button(ExporterLocalization.T("テキスト保存"), GUILayout.Height(28)))
+                if (ExporterUi.Button(ExporterLocalization.T("テキスト保存"), ExporterUi.ButtonSize.Action))
                 {
                     var saved = Save(details, () => EditorUtility.SaveFilePanel(
                         ExporterLocalization.T("書き出し詳細を保存"), "", "VRVlog-export-details", "txt"), out var error);

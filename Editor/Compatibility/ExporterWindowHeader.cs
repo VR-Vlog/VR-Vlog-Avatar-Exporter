@@ -21,8 +21,6 @@ namespace VRVlog.LilToonExporter
 
         private static GUIStyle headingStyle, versionStyle;
 
-        // The accent of the expressions board, for the version once it is a link.
-        private static Color LinkColor => EditorGUIUtility.isProSkin ? new Color32(0x7f, 0xa6, 0xc9, 255) : new Color32(0x3a, 0x72, 0xb0, 255);
         private static string version;
 
         // "v" and the version in this package's package.json, so a screenshot or a report
@@ -55,7 +53,7 @@ namespace VRVlog.LilToonExporter
                 ExporterUpdateNotice.Draw(new Rect(area.x, area.y + Height, area.width, ExporterUpdateNotice.Height));
             var link = notice && ExporterUpdateNotice.HeaderIsLink && Version.Length > 0;
             var versionRect = new Rect(area.xMax - Padding - VersionWidth, area.y, VersionWidth, RowHeight);
-            if (link && ExporterUpdateNotice.DrawLink(versionRect, ExporterUpdateNotice.HeaderText(Version), LinkColor))
+            if (link && ExporterUpdateNotice.DrawLink(versionRect, ExporterUpdateNotice.HeaderText(Version), ExporterColors.Accent))
             {
                 // Queued, so the height of the header does not change within this event.
                 Event.current.Use();
@@ -65,7 +63,7 @@ namespace VRVlog.LilToonExporter
             headingStyle ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 14, alignment = TextAnchor.MiddleLeft, clipping = TextClipping.Clip, wordWrap = false };
             versionStyle ??= new GUIStyle(EditorStyles.miniLabel) { fontSize = 10, alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip, wordWrap = false };
             // Set on every draw like the divider below, so switching the editor theme takes effect at once.
-            versionStyle.normal.textColor = EditorGUIUtility.isProSkin ? new Color32(153, 153, 153, 255) : new Color32(110, 110, 110, 255);
+            versionStyle.normal.textColor = ExporterColors.Subtle;
             var icon = new Rect(area.x + Padding, area.y + (RowHeight - IconSize) / 2f, IconSize, IconSize);
             GUI.DrawTexture(icon, ExporterWindowIcon.Texture, ScaleMode.ScaleToFit);
             var textX = icon.xMax + IconGap;
@@ -76,8 +74,7 @@ namespace VRVlog.LilToonExporter
                 textEnd -= VersionWidth + VersionGap;
             }
             GUI.Label(new Rect(textX, area.y, Mathf.Max(0f, textEnd - textX), RowHeight), title, headingStyle);
-            EditorGUI.DrawRect(new Rect(area.x, area.y + RowHeight, area.width, 1f),
-                EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, .14f) : new Color(0f, 0f, 0f, .18f));
+            EditorGUI.DrawRect(new Rect(area.x, area.y + RowHeight, area.width, 1f), ExporterColors.Divider);
         }
     }
 }
