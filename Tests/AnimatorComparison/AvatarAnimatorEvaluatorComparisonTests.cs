@@ -155,9 +155,14 @@ namespace VRVlog.AvatarAnimator.Comparison
                 var targets = new GameObject[data.Targets.Count];
                 for (var t = 0; t < targets.Length; t++)
                 {
+                    // A turn's four targets are one object's localRotation.
+                    var turn = AvatarAnimatorComparison.Turn(data, t);
+                    if (turn >= 0 && turn != t) { targets[t] = targets[turn]; continue; }
                     targets[t] = new GameObject(Path(t));
                     targets[t].transform.SetParent(root.transform, false);
-                    if (c.ActiveTargets.Contains(t)) targets[t].SetActive(data.Targets[t].Rest != 0);
+                    if (turn == t)
+                        targets[t].transform.localRotation = new Quaternion((float)data.Targets[t].Rest, (float)data.Targets[t + 1].Rest, (float)data.Targets[t + 2].Rest, (float)data.Targets[t + 3].Rest);
+                    else if (c.ActiveTargets.Contains(t)) targets[t].SetActive(data.Targets[t].Rest != 0);
                     else if (data.Targets[t].Property == "morph") Morph(targets[t]).SetBlendShapeWeight(0, (float)data.Targets[t].Rest);
                     else targets[t].transform.localPosition = new Vector3((float)data.Targets[t].Rest, 0, 0);
                 }
@@ -299,6 +304,7 @@ namespace VRVlog.AvatarAnimator.Comparison
                         values[i][t] = data.Targets[t].Property == "parameter" ? get(data.Targets[t].Parameter)
                             : data.Targets[t].Property == "muscle" ? pose.muscles[data.Targets[t].Muscle]
                             : data.Targets[t].Property == "morph" ? targets[t].GetComponent<SkinnedMeshRenderer>().GetBlendShapeWeight(0)
+                            : AvatarAnimatorComparison.Turn(data, t) >= 0 ? targets[t].transform.localRotation[t - AvatarAnimatorComparison.Turn(data, t)]
                             : c.ActiveTargets.Contains(t) ? (targets[t].activeSelf ? 1 : 0) : targets[t].transform.localPosition.x;
                     parameters[i] = new double[data.Parameters.Count];
                     for (var p = 0; p < parameters[i].Length; p++) parameters[i][p] = get(p);
@@ -450,7 +456,8 @@ namespace VRVlog.AvatarAnimator.Comparison
                 unity.SetHumanoidBodyPartActive((AvatarMaskBodyPart)part, mask.Humanoid.Contains(part));
             if (mask.Nodes != null)
             {
-                var targets = Enumerable.Range(0, c.Data.Targets.Count).Where(t => c.Data.Targets[t].Node >= 0 && mask.Nodes.Count > 0).ToList();
+                var targets = Enumerable.Range(0, c.Data.Targets.Count).Where(t => c.Data.Targets[t].Node >= 0 && mask.Nodes.Count > 0)
+                    .Where(t => AvatarAnimatorComparison.Turn(c.Data, t) < 0 || AvatarAnimatorComparison.Turn(c.Data, t) == t).ToList();
                 unity.transformCount = targets.Count + 1;
                 unity.SetTransformPath(0, "");
                 unity.SetTransformActive(0, false);
@@ -527,6 +534,8 @@ namespace VRVlog.AvatarAnimator.Comparison
                         : c.ActiveTargets.Contains(track.Target)
                         ? EditorCurveBinding.FloatCurve(Path(track.Target), typeof(GameObject), "m_IsActive")
                         : target.Property == "morph" ? EditorCurveBinding.FloatCurve(Path(track.Target), typeof(SkinnedMeshRenderer), "blendShape.Shape")
+                        : AvatarAnimatorComparison.Turn(data, track.Target) >= 0
+                        ? EditorCurveBinding.FloatCurve(Path(AvatarAnimatorComparison.Turn(data, track.Target)), typeof(Transform), "m_LocalRotation." + target.Channel)
                         : EditorCurveBinding.FloatCurve(Path(track.Target), typeof(Transform), "m_LocalPosition.x");
                     AnimationUtility.SetEditorCurve(unity, binding, Curve(track.Curves[0]));
                 }
