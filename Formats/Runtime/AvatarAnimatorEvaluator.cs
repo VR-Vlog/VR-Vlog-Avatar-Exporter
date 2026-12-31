@@ -12,7 +12,9 @@ namespace VRVlog.AvatarAnimator
     // Advance once per frame and writes Values to the targets. Values holds
     // every target's value after the last Advance: a target no layer wrote
     // keeps its previous value, starting from its Rest, except that a
-    // parameter target goes back to its Rest (M11). For a morph target
+    // parameter target goes back to its Rest (M11) and that, with more than
+    // one controller playing, a target no controller covers is its Rest
+    // (M15). For a morph target
     // that is the Unity BlendShape weight, not the glTF weight. Changed is
     // false after an Advance that skipped a settled frame (see Advance):
     // Values did not change, and the host need not write them.
@@ -139,8 +141,32 @@ namespace VRVlog.AvatarAnimator
     // see only its own (M6 and M7 take the rest where none of its layers
     // wrote a target), and the controller's output then blends over what
     // the ones before it gave by its playable weight (1 at the start, 0 for
-    // Action), which a Playable Layer Control sets; where it wrote nothing
-    // the ones before show through. A gesture or action controller whose
+    // Action), which a Playable Layer Control sets; where it covers nothing
+    // the ones before show through. How controllers lie over each other is
+    // measured in Unity's playable graph (the turnOver, turnThree and cover
+    // cases), for a target other than a muscle or a parameter: a
+    // controller's layers start each frame from the values the controller
+    // itself left in the last one, before it blended over the ones below,
+    // and those are what a state without Write Defaults keeps. A layer with
+    // a weight over 0 covers a target where a side of its blend does (the
+    // destination once it has weight): a motion covers what a clip of it
+    // with weight writes; with Write Defaults it covers nothing more, so a
+    // target it does not write shows the controllers below, also one that
+    // another state of the controller writes, and a state without a motion
+    // covers nothing; without Write Defaults a motion covers every target
+    // the layer's mask lets it move, the controller's own or not, with the
+    // controller's value of it (the rest when it never wrote it), and a
+    // state without a motion covers what the layer's last output covered.
+    // The still copy of an interrupted blend covers what that blend did. A
+    // layer resting at weight 0 covers nothing. The controller's value of a
+    // target it covers blends over the ones below by its playable weight
+    // (over the rest when none covers it), and a target no controller
+    // covers is the rest. Stacked, a transition out of a state with neither
+    // a motion nor Write Defaults blends from the layer's own value of the
+    // frame before, so it nears its destination frame by frame; an Animator
+    // playing the controller itself holds the value the transition started
+    // with (M6; one controller alone in a playable graph is not measured,
+    // and plays as in an Animator). A gesture or action controller whose
     // timing the evaluator cannot play as Unity (an additive layer, a synced
     // layer with Timing or of another shape, a blend tree of a kind it does
     // not know, or something that drives its transitions the export left out
@@ -183,34 +209,32 @@ namespace VRVlog.AvatarAnimator
     // decision record of 2026-12-29 on rotations, and the rotation cases of
     // AvatarAnimatorCaptureTests). A tree adds its children in order, each
     // with the sign nearer the sum so far (what fills the weight its children
-    // leave is added after them, the same way: its place in the order is not
-    // measured). Each side of a transition is scaled to length 1 before the
+    // leave is added after them, the same way: measured in the turnTree
+    // cases). Each side of a transition is scaled to length 1 before the
     // two blend, the destination with the sign nearer the source, and so is
     // the layer's own value before it blends over the layers below by its
     // weight, with the sign nearer theirs. What a layer writes has length 1,
     // so the value a later frame starts from has too. Under a playable
-    // weight (M15) a turn the controller wrote blends the same way over what
-    // lies under the controller; that one is not measured. Nor is a still
-    // copy that holds a turn by a part of its weight only (M5): it nears the
-    // destination's turn and shows over what lies below by that part, each
-    // time as turns blend. A node whose rotation targets are not all four
+    // weight (M15) a turn the controller covers blends the same way over what
+    // lies under the controller (measured in the turnOver...Sweep and
+    // turnThree cases). A still copy that holds a turn by a part of its
+    // weight only (M5) nears the destination's turn and shows over what lies
+    // below by that part, each time as turns blend (measured in the
+    // stillCopy...Turn cases). A node whose rotation targets are not all four
     // there, and an Euler target, blend one channel at a time as any float
     // does, and so does a still copy whose channels differ in that part.
-    // M19 a layer that keeps values covers what the controllers below wrote
-    // of the translations, rotations, scales, BlendShapes and active flags
-    // its controller does not animate, with their rest: whole at any layer
-    // weight over 0, and mixed only by the controller's playable weight. A
-    // layer keeps values in a frame in which a side of its blend is a state
-    // without Write Defaults that plays a motion, or one without a motion
-    // after such a side has played (the layer then holds values of its own,
-    // until it rests at weight 0); a still copy keeps them when the blend it
-    // stopped did. A state with Write Defaults keeps none and leaves the
-    // layer none of its own. A mask that leaves a transform out keeps the
-    // layer from covering it, the base layer's the whole controller (M16);
-    // no mask filters a BlendShape or an active flag. Measured in the covers
-    // cases (rotation and scale in trial cases only). A target the controller
-    // animates itself follows M15 as before, and the other properties
-    // (materials, enabled, constraint weights) are not measured and not covered.
+    // M19 is what M15's cover rule gives for a target the controller does
+    // not animate: a layer in whose blend a side is a state without Write
+    // Defaults that plays a motion, or one without a motion after such a
+    // side has played, covers what the controllers below wrote of it with
+    // its rest, whole at any layer weight over 0 and mixed only by the
+    // controller's playable weight. A state with Write Defaults covers none
+    // of them. A mask that leaves a transform out keeps the layer from
+    // covering it, the base layer's the whole controller (M16); no mask
+    // filters another property. Measured in the covers cases on positions,
+    // BlendShapes and active flags (rotation and scale in trial cases
+    // only); materials, enabled flags and constraint weights follow the
+    // same rule, not measured.
     public sealed class AvatarAnimatorEvaluator
     {
         // M9.
@@ -407,12 +431,6 @@ namespace VRVlog.AvatarAnimator
             // (FxLayerSkipReasons): it keeps its index but never steps or writes.
             internal int Index, Source = -1, Controller;
             internal bool First, Skipped;
-            // M19: the targets of the controllers below that this layer covers when it
-            // keeps values (those its mask lets it move), whether it keeps values in this
-            // frame, whether it holds values of its own from an earlier one, and whether
-            // it covers in this frame: it keeps values at the weight it was output with.
-            internal int[] Covers;
-            internal bool Keeps, Kept, Covering;
             // Whether Animated holds every target the controller animates
             // (no mask leaves one out), so the layer may pass them all through.
             internal bool AnimatesAll;
@@ -480,6 +498,15 @@ namespace VRVlog.AvatarAnimator
             // here (-1 none); and per turn the Output that last gave it.
             internal int[][] Turns;
             internal int[] TurnOf, TurnSeen;
+            // M15, with more than one controller playing (null otherwise): whether
+            // the layer's last Output covered Animated[k], and the same of the still
+            // copy; whether it covered every target its mask lets it move; and,
+            // when its mask or the base layer's names transforms, the translation,
+            // rotation and scale targets of the nodes they let it move (null: all
+            // of them).
+            internal bool[] OutCovered, SnapshotCovered;
+            internal bool CoversAll, SnapshotCoversAll;
+            internal int[] Unmasked;
         }
 
         readonly AvatarAnimatorData data;
@@ -500,9 +527,6 @@ namespace VRVlog.AvatarAnimator
         // Per controller: the muscle targets it writes over the controllers
         // below, its layers' or not (M16), or null when it has no layer.
         readonly bool[][] controllerPose;
-        // M19: per controller, every target it covers of the controllers below (null when none),
-        // which a layer without a mask shares as its Covers.
-        readonly int[][] coverAll;
         bool animatedWritten;
         // M16: whether a layer of the controller playing poses this frame.
         bool posed;
@@ -521,6 +545,21 @@ namespace VRVlog.AvatarAnimator
         // the controllers below leave, over which the next one blends.
         readonly double[] below;
         readonly bool[] belowWritten;
+        // M15, with more than one controller playing: per controller, the
+        // values its layers left in the last frame and in the one before,
+        // before they blended over the controllers below (its layers start
+        // from them, and a state without Write Defaults keeps them); the final
+        // values at the start of this frame; whether a controller's own values
+        // changed in this frame; per target, whether a layer of the controller
+        // playing covers it this frame, and whether one covers every target
+        // other than a transform's, and every transform's too; the list of
+        // transforms (Unmasked) last marked in covered this frame.
+        readonly double[][] own, ownLast;
+        readonly double[] last;
+        bool ownMoved;
+        readonly bool[] covered;
+        bool coversProperties, coversTransforms;
+        int[] coveredUnmasked;
         // Per target, the share of what lies under every controller (HostShare).
         readonly double[] hostShare;
         // The body parts a trackingControl last set to animation (Animated).
@@ -542,6 +581,8 @@ namespace VRVlog.AvatarAnimator
         // M6: per target, whether it is a muscle, and the muscle targets.
         readonly bool[] isMuscle;
         readonly int[] muscleTargets;
+        // Per target, whether it is a node's translation, rotation or scale, which a mask filters (M16).
+        readonly bool[] isTransform;
         // M4: triggers a transition used, reset once every layer has stepped.
         readonly bool[] spent;
         // M8: the Parameter Drivers that ran this frame, applied once every layer has stepped.
@@ -613,6 +654,7 @@ namespace VRVlog.AvatarAnimator
             isParameter = new bool[targetCount];
             stepped = new bool[targetCount];
             isMuscle = new bool[targetCount];
+            isTransform = new bool[targetCount];
             var muscles = new List<int>();
             hostShare = new double[targetCount];
             for (var i = 0; i < targetCount; i++) hostShare[i] = 1;
@@ -622,6 +664,7 @@ namespace VRVlog.AvatarAnimator
                 rest[i] = data.Targets[i].Rest;
                 stepped[i] = data.Targets[i].Stepped;
                 isMuscle[i] = data.Targets[i].Property == "muscle";
+                isTransform[i] = AvatarAnimatorData.IsTransform(data.Targets[i].Property);
                 if (isMuscle[i]) muscles.Add(i);
                 if (data.Targets[i].Property != "parameter") continue;
                 // M11: the controller's default, also when Expression Parameters declares another.
@@ -707,6 +750,15 @@ namespace VRVlog.AvatarAnimator
             {
                 below = new double[targetCount];
                 belowWritten = new bool[targetCount];
+                covered = new bool[targetCount];
+                last = (double[])rest.Clone();
+                own = new double[controllerCount][];
+                ownLast = new double[controllerCount][];
+                foreach (var c in played)
+                {
+                    own[c] = (double[])rest.Clone();
+                    ownLast[c] = (double[])rest.Clone();
+                }
             }
             isAnimated = controllerCount > 0 ? controllerAnimated[0] : new bool[targetCount];
 
@@ -729,7 +781,6 @@ namespace VRVlog.AvatarAnimator
             }
 
             layers = new LayerRun[source.Count];
-            var covers = new int[source.Count][];
             stateTargets = new int[source.Count][][];
             stateTurns = new int[source.Count][][];
             var machines = 1;
@@ -754,29 +805,6 @@ namespace VRVlog.AvatarAnimator
             // no muscle counts as written by it.
             for (var c = 0; c < controllerCount; c++)
                 foreach (var t in controllerTargets[c]) controllerAnimated[c][t] = !isMuscle[t];
-            // M19: what a controller covers of the controllers below it. The base layer's
-            // mask leaves a transform out for the whole controller, a layer's own for itself.
-            coverAll = new int[controllerCount][];
-            if (played.Length > 1)
-            {
-                var lower = new HashSet<int>();
-                foreach (var c in played)
-                {
-                    var open = new List<int>();
-                    foreach (var t in lower)
-                        if (Covered(data.Targets[t].Property) && !controllerTargets[c].Contains(t)) open.Add(t);
-                    open.Sort();
-                    var whole = open.ToArray();
-                    if (whole.Length > 0) coverAll[c] = whole;
-                    for (var l = controllerStart[c]; l < controllerEnd[c] && whole.Length > 0; l++)
-                    {
-                        if (dropped[l]) continue;
-                        var own = open.FindAll(t => !Masked(c, source[l], t));
-                        covers[l] = own.Count == whole.Length ? whole : own.ToArray();
-                    }
-                    lower.UnionWith(controllerTargets[c]);
-                }
-            }
             controllerPose = new bool[controllerCount][];
             for (var c = 0; c < controllerCount; c++)
             {
@@ -806,6 +834,7 @@ namespace VRVlog.AvatarAnimator
                     parameters[parameter] = Convert(types[parameter], data.Parameters[parameter].Default);
                 }
             var entries = 0;
+            var baseUnmasked = new int[controllerCount][];
             for (var l = 0; l < source.Count; l++)
             {
                 var layer = source[l];
@@ -841,6 +870,23 @@ namespace VRVlog.AvatarAnimator
                 var first = l == controllerStart[c];
                 // A synced layer is interrupted with its source.
                 var copies = !first && !dropped[l] && Interruptible(layer.SyncedLayer >= 0 ? data.Controllers[c].Layers[layer.SyncedLayer] : layer);
+                // M16: the transforms a mask that names some, the layer's or the base
+                // layer's, lets the layer move. The layers only the base layer's
+                // filters share one list.
+                int[] unmasked = null;
+                var shares = first || layer.Mask?.Nodes == null;
+                if (below != null && (layer.Mask?.Nodes != null || data.Controllers[c].Layers[0].Mask?.Nodes != null))
+                {
+                    unmasked = shares ? baseUnmasked[c] : null;
+                    if (unmasked == null)
+                    {
+                        var moves = new List<int>();
+                        for (var t = 0; t < targetCount; t++)
+                            if (AvatarAnimatorData.IsTransform(data.Targets[t].Property) && !Masked(c, layer, t)) moves.Add(t);
+                        unmasked = moves.ToArray();
+                        if (shares) baseUnmasked[c] = unmasked;
+                    }
+                }
                 var layerTurns = Grouped(turnOf, list.Count, i => list[i], out _);
                 var layerTurnOf = new int[list.Count];
                 for (var k = 0; k < layerTurnOf.Length; k++) layerTurnOf[k] = -1;
@@ -851,9 +897,9 @@ namespace VRVlog.AvatarAnimator
                     Turns = layerTurns, TurnOf = layerTurnOf, TurnSeen = new int[layerTurns.Length],
                     Layer = layer, Index = l, Source = layer.SyncedLayer >= 0 && !dropped[l] ? controllerStart[c] + layer.SyncedLayer : -1,
                     Controller = c, First = first, Skipped = dropped[l], AnimatesAll = list.Count == controllerTargets[c].Count, Animated = list.ToArray(),
-                    Covers = covers[l],
                     Out = new double[list.Count], Snapshot = new double[list.Count], Held = new double[list.Count], Own = new double[list.Count],
                     OutWritten = new bool[list.Count], SnapshotWritten = new bool[list.Count],
+                    OutCovered = below != null ? new bool[list.Count] : null, SnapshotCovered = below != null ? new bool[list.Count] : null, Unmasked = unmasked,
                     Share = copies ? new double[list.Count] : null, SnapshotShare = copies ? new double[list.Count] : null,
                     Mix = copies ? new double[list.Count] : null, SnapshotMix = copies ? new double[list.Count] : null,
                     Weight = first ? 1 : layer.Weight, StateKeys = keys,
@@ -1029,12 +1075,16 @@ namespace VRVlog.AvatarAnimator
         }
         // Each target's value, by the index of Data.Targets.
         public IReadOnlyList<double> Values => values;
-        // Whether a layer wrote the target in the last Advance.
+        // Whether a layer wrote the target in the last Advance. With more than
+        // one controller playing, for a target other than a muscle or a
+        // parameter: whether a controller covered it (M15); one none covered
+        // is at its Rest in Values.
         public IReadOnlyList<bool> Written => written;
         // Per target, how much of what lies under every controller (VRChat's
         // Base, which is the host's own pose) is left in Values after the last
         // Advance: the product of (1 - playable weight) over the controllers
-        // that wrote it, and 1 when none did. Values blend from the rest
+        // that wrote it (covered it, for a target other than a muscle or a
+        // parameter with more than one playing: M15), and 1 when none did. Values blend from the rest
         // there, so a host whose value is h shows Values + (h - rest) * share.
         public IReadOnlyList<double> HostShare => hostShare;
         // VRChat's VRC Animator Tracking Control: whether the last trackingControl
@@ -1143,10 +1193,21 @@ namespace VRVlog.AvatarAnimator
             Changed = true;
             moved = false;
             Array.Copy(parameters, startParameters, parameters.Length);
-            var swap = lastPrevious; lastPrevious = previous; previous = swap;
-            Array.Copy(values, previous, values.Length);
-            // A pose is made anew each frame: a muscle nothing writes is the rest, not its last value.
-            foreach (var t in muscleTargets) values[t] = rest[t];
+            if (below == null)
+            {
+                var swap = lastPrevious; lastPrevious = previous; previous = swap;
+                Array.Copy(values, previous, values.Length);
+                // A pose is made anew each frame: a muscle nothing writes is the rest, not its last value.
+                foreach (var t in muscleTargets) values[t] = rest[t];
+            }
+            else
+            {
+                // M15: what no controller covers is the rest; each controller's
+                // layers start from its own last values (Play).
+                Array.Copy(values, last, values.Length);
+                Array.Copy(rest, values, values.Length);
+                ownMoved = false;
+            }
             Array.Clear(written, 0, written.Length);
             var swapLog = lastLayer; lastLayer = logLayer; logLayer = swapLog;
             swapLog = lastEarlier; lastEarlier = logEarlier; logEarlier = swapLog;
@@ -1181,6 +1242,16 @@ namespace VRVlog.AvatarAnimator
                 values[t] = types[p] == FloatType && written[t] ? Convert(FloatType, values[t]) : rest[t];
                 parameters[p] = values[t];
             }
+            // A controller's layers start a parameter and a muscle from the value
+            // every controller left, as before (the controllers share them).
+            if (below != null)
+                foreach (var c in played)
+                {
+                    var kept = own[c];
+                    foreach (var t in parameterTargets)
+                        if (t >= 0) kept[t] = values[t];
+                    foreach (var t in muscleTargets) kept[t] = values[t];
+                }
             // M8: after every layer, so the transitions see the drivers' values from the next frame on.
             foreach (var driver in drivers)
                 foreach (var operation in driver.Operations) Drive(operation);
@@ -1243,8 +1314,10 @@ namespace VRVlog.AvatarAnimator
             if (moved || Array.IndexOf(playableBlending, true) >= 0) return false;
             for (var p = 0; p < parameters.Length; p++)
                 if (parameters[p] != startParameters[p]) return false;
+            if (ownMoved) return false;
+            var before = below == null ? previous : last;
             for (var t = 0; t < values.Length; t++)
-                if (values[t] != previous[t]) return false;
+                if (values[t] != before[t]) return false;
             // A transition whose two sides give every target one value moves
             // only its progress, until it ends; not one interrupted (M5), and
             // not in its first frame, where it may have had no progress yet.
@@ -1621,6 +1694,11 @@ namespace VRVlog.AvatarAnimator
             Array.Copy(layer.Out, layer.Snapshot, layer.Out.Length);
             Array.Copy(layer.OutWritten, layer.SnapshotWritten, layer.OutWritten.Length);
             layer.SnapshotPose = layer.Pose;
+            if (layer.OutCovered != null)
+            {
+                Array.Copy(layer.OutCovered, layer.SnapshotCovered, layer.OutCovered.Length);
+                layer.SnapshotCoversAll = layer.CoversAll;
+            }
             if (layer.Share == null) return;
             Array.Copy(layer.Share, layer.SnapshotShare, layer.Share.Length);
             Array.Copy(layer.Mix, layer.SnapshotMix, layer.Mix.Length);
@@ -1758,11 +1836,11 @@ namespace VRVlog.AvatarAnimator
         // M15: one controller's layers, each over the ones below it in the
         // controller (M6, M7), and then the controller over what the
         // controllers below it left, by its playable weight: a target it
-        // writes takes its value, blended at a weight under 1 from what
-        // the controllers below left, or from the rest when none wrote it;
-        // a target it does not write keeps theirs. Its own layers do not see
+        // covers takes its value, blended at a weight under 1 from what
+        // the controllers below left, or from the rest when none covered it;
+        // a target it does not cover keeps theirs. Its own layers do not see
         // the controllers below: there, a target none of its layers wrote
-        // is the rest, or the last frame's value (M6).
+        // is the rest, or the controller's own value of the last frame (M6).
         void Play(int c, double dt)
         {
             // A single controller has nothing below: it plays over the rest as before.
@@ -1771,12 +1849,18 @@ namespace VRVlog.AvatarAnimator
             posed = false;
             if (stacked)
             {
-                // Its layers start from the last frame's values, as a single
-                // controller does, not from what the controllers below left.
+                // Its layers start from its own values of the last frame, as a
+                // single controller does, not from what the controllers below
+                // left, nor from what the ones above it showed.
                 Array.Copy(values, below, values.Length);
+                previous = own[c];
+                lastPrevious = ownLast[c];
                 Array.Copy(previous, values, values.Length);
                 Array.Copy(written, belowWritten, written.Length);
                 Array.Clear(written, 0, written.Length);
+                Array.Clear(covered, 0, covered.Length);
+                coversProperties = coversTransforms = false;
+                coveredUnmasked = null;
             }
             for (var l = controllerStart[c]; l < controllerEnd[c]; l++)
             {
@@ -1791,6 +1875,22 @@ namespace VRVlog.AvatarAnimator
                 animatedWritten = false;
                 for (var t = 0; t < written.Length; t++) written[t] |= isAnimated[t];
             }
+            if (stacked)
+            {
+                // Its own values, for its next frame; and from here on a target
+                // other than a muscle or a parameter counts as written where the
+                // controller covers it (see Covers), not where a layer set a value.
+                var kept = ownLast[c];
+                for (var t = 0; t < values.Length; t++)
+                {
+                    kept[t] = values[t];
+                    if (isMuscle[t] || isParameter[t]) continue;
+                    if (values[t] != previous[t]) ownMoved = true;
+                    written[t] = covered[t] || (isTransform[t] ? coversTransforms : coversProperties);
+                }
+                ownLast[c] = own[c];
+                own[c] = kept;
+            }
             var weight = Math.Max(0, playableWeight[c]);
             // What lies under the controller is left by 1 - weight where it writes.
             var left = weight < 1 ? 1 - weight : 0;
@@ -1798,22 +1898,6 @@ namespace VRVlog.AvatarAnimator
             // poses, where none of them wrote one too; in a frame none does, it
             // leaves every muscle to what lies under it.
             var pose = posed ? controllerPose[c] : null;
-            // M19: a layer that keeps values, at a weight over 0, covers what the
-            // controllers below wrote of the targets this controller does not animate,
-            // with the value the controller holds of them: the rest, as it never writes them.
-            if (stacked && coverAll[c] != null)
-                for (var l = controllerStart[c]; l < controllerEnd[c]; l++)
-                {
-                    var layer = layers[l];
-                    if (layer.Covers == null || !layer.Covering) continue;
-                    foreach (var t in layer.Covers)
-                    {
-                        values[t] = rest[t];
-                        written[t] = true;
-                    }
-                    // No layer covers more than these.
-                    if (layer.Covers == coverAll[c]) break;
-                }
             // M18: a turn the controller wrote takes the sign nearer what it blends over below.
             if (weight < 1)
                 for (var g = 0; g < turns.Length; g++)
@@ -2349,7 +2433,7 @@ namespace VRVlog.AvatarAnimator
             if (layer.State < 0)
             {
                 Array.Clear(layer.OutWritten, 0, layer.OutWritten.Length);
-                layer.Keeps = layer.Kept = layer.Covering = false;
+                Forget(layer);
                 return;
             }
             if (!layer.Frozen) Evaluate(sideA, layer, layer.State, layer.Time);
@@ -2380,7 +2464,25 @@ namespace VRVlog.AvatarAnimator
             layer.Poses = layer.Frozen ? layer.Share == null || layer.Pose > 0
                 : Poses(sideA, states[layer.State]) || (layer.Transitioning && layer.Blend > 0 && Poses(sideB, states[layer.Next]));
             posed |= layer.Poses;
-            if (layer.Covers != null) Keep(layer, weight);
+            if (layer.OutCovered != null)
+            {
+                // M15: a side that is a motion without Write Defaults covers every
+                // target the layer's mask lets it move, the controller's or not.
+                var all = layer.Frozen ? layer.SnapshotCoversAll : CoversAll(sideA, layer, layer.State);
+                if (layer.Transitioning && layer.Blend > 0) all |= CoversAll(sideB, layer, layer.Next);
+                layer.CoversAll = all;
+                if (all && weight > 0)
+                {
+                    coversProperties = true;
+                    if (layer.Unmasked == null) coversTransforms = true;
+                    else if (layer.Unmasked != coveredUnmasked)
+                    {
+                        // Many layers share the base layer's list: once is enough.
+                        coveredUnmasked = layer.Unmasked;
+                        foreach (var t in coveredUnmasked) covered[t] = true;
+                    }
+                }
+            }
             // A layer resting in a motion state without Write Defaults at full weight passes
             // every target its motion does not write through unchanged: the value stays what
             // the layers below leave, the target counts as written and the layer's own value
@@ -2416,32 +2518,48 @@ namespace VRVlog.AvatarAnimator
             var forgets = weight <= 0 && !layer.Transitioning;
             if (forgets && Array.IndexOf(layer.OutWritten, true) >= 0) moved = true;
             for (var k = 0; k < animated.Length; k++) OutputTarget(layer, k, weight);
-            if (forgets) Array.Clear(layer.OutWritten, 0, layer.OutWritten.Length);
+            if (!forgets) return;
+            Array.Clear(layer.OutWritten, 0, layer.OutWritten.Length);
+            Forget(layer);
         }
 
-        // M19: whether the layer keeps values in this frame, which covers what the
-        // controllers below wrote. A side of the blend keeps them when its state is
-        // without Write Defaults and plays a motion, or plays none and the layer holds
-        // values of its own; a still copy, when the blend it was taken from did. The
-        // side counts while it has a part of the blend (Blend, so the base layer's
-        // sides as M17 mixes them). The layer holds values of its own from a side that
-        // kept them (a state with Write Defaults leaves it none), and forgets them
-        // resting at weight 0 (M7). It covers at the weight this frame's output had:
-        // a Layer Control a later layer runs in the frame counts from the next (M10).
-        void Keep(LayerRun layer, double weight)
+        void Forget(LayerRun layer)
         {
-            var states = layer.Layer.States;
-            var a = layer.Frozen ? layer.Keeps : Keeps(sideA, states[layer.State], layer.Kept);
-            var b = layer.Transitioning && Keeps(sideB, states[layer.Next], layer.Kept);
-            layer.Keeps = layer.Transitioning ? (a && layer.Blend < 1) || (b && layer.Blend > 0) : a;
-            layer.Kept = (a || b) && (weight > 0 || layer.Transitioning);
-            layer.Covering = layer.Keeps && weight > 0;
+            if (layer.OutCovered == null) return;
+            Array.Clear(layer.OutCovered, 0, layer.OutCovered.Length);
+            layer.CoversAll = false;
         }
 
-        static bool Keeps(Side side, AvatarAnimatorData.State s, bool kept) => !s.WriteDefaults && ((s.Motion >= 0 && side.Total > 0) || kept);
+        // M15: whether one side of the layer's blend covers Animated[k], a
+        // target other than a muscle, over the controllers below: a motion
+        // covers what a clip of it with weight writes and, without Write
+        // Defaults, every other target too; a state without a motion (or with
+        // one of no weight) covers nothing with Write Defaults and, without,
+        // what the layer's last Output covered.
+        bool Covers(Side side, LayerRun layer, int state, int t, int k)
+        {
+            var s = layer.Layer.States[state];
+            if (s.Motion >= 0 && side.Total > 0) return !s.WriteDefaults || side.Stamp[t] == side.Current;
+            return !s.WriteDefaults && layer.OutCovered[k];
+        }
 
-        // M19: the properties a controller covers of the controllers below it.
-        static bool Covered(string property) => AvatarAnimatorData.IsTransform(property) || property == "morph" || property == "active";
+        bool CoversAll(Side side, LayerRun layer, int state)
+        {
+            var s = layer.Layer.States[state];
+            return !s.WriteDefaults && ((s.Motion >= 0 && side.Total > 0) || layer.CoversAll);
+        }
+
+        // Keeps whether the layer covers Animated[k] this frame: its source
+        // (the still copy's part) or, once that has weight, its destination.
+        void Cover(LayerRun layer, int k, double weight)
+        {
+            if (layer.OutCovered == null) return;
+            var t = layer.Animated[k];
+            var covers = layer.Frozen ? layer.SnapshotCovered[k] : Covers(sideA, layer, layer.State, t, k);
+            if (layer.Transitioning && layer.Blend > 0) covers |= Covers(sideB, layer, layer.Next, t, k);
+            layer.OutCovered[k] = covers;
+            if (covers && weight > 0) covered[t] = true;
+        }
 
         bool Wrote(int t) => written[t] || (animatedWritten && isAnimated[t]);
 
@@ -2470,6 +2588,7 @@ namespace VRVlog.AvatarAnimator
                 }
                 // A passing layer poses nothing, so it has no value of a muscle (OutputMuscle).
                 layer.OutWritten[k] = !isMuscle[t];
+                if (layer.OutCovered != null) layer.OutCovered[k] = !isMuscle[t];
                 if (isParameter[t]) layer.Own[k] = kept;
             }
         }
@@ -2534,6 +2653,7 @@ namespace VRVlog.AvatarAnimator
                 layer.OutWritten[k] = true;
                 layer.Share[k] = part;
                 layer.Mix[k] = copy;
+                Cover(layer, k, weight);
                 if (isParameter[t])
                     layer.Own[k] = layer.Progress > 0 && next.Motion < 0 && !next.WriteDefaults ? rest[t] + (to - rest[t]) * progress : shown;
                 Write(layer, t, shown, weight);
@@ -2558,6 +2678,7 @@ namespace VRVlog.AvatarAnimator
                 else value = Blend(t, value, b, progress);
             }
             Keep(layer, k, value, a, b, has, share);
+            Cover(layer, k, weight);
             // M11: moving into an empty state without Write Defaults, a
             // parameter's own value takes the rest where the source had it:
             // it starts from the layer's last value and nears the rest.
@@ -2598,8 +2719,13 @@ namespace VRVlog.AvatarAnimator
             var hasB = SideValue(sideB, layer, layer.Next, t, k, through, bound, out b);
             share += ((layer.NextHolds ? 1 : 0) - share) * Math.Min(1, layer.Progress);
             // M6: an empty source without Write Defaults holds the layer's
-            // values from when the transition started.
-            if (!layer.Frozen && states[layer.State].Motion < 0 && !states[layer.State].WriteDefaults) value = layer.Held[k];
+            // values from when the transition started. That is an Animator
+            // playing the controller itself; stacked (M15), such a source gives
+            // what SideValue did, the layer's own value of the frame before (the
+            // controller's, where the layer has none), so the blend nears the
+            // destination frame by frame (the coverKeptNone cases). A parameter
+            // holds the value either way (the parameterHoldStacked case).
+            if ((own == null || isParameter[t]) && !layer.Frozen && states[layer.State].Motion < 0 && !states[layer.State].WriteDefaults) value = layer.Held[k];
             // M11: a parameter's own value nears the rest by the progress (OutputChannel).
             if (value != b || (isParameter[t] && b != rest[t] && states[layer.Next].Motion < 0 && !states[layer.Next].WriteDefaults))
                 layer.Mixed = true;
@@ -2631,11 +2757,11 @@ namespace VRVlog.AvatarAnimator
         // weight only (Partial, for its four channels). The copy nears the
         // destination's turn where that holds one, and the layer shows it over
         // what lies below by the part of the blend that holds a value, both as
-        // turns blend (not measured for a turn; what holds a value is decided as
-        // for any target, in OutputChannel). Leaves the turn in turnA. False,
+        // turns blend (measured in the stillCopy...Turn cases; what holds a value
+        // is decided as for any target, in OutputChannel). Leaves the turn in turnA. False,
         // with nothing kept, when the channels differ in how much of them the
         // copy holds or in whether the destination holds them.
-        bool PartialTurn(LayerRun layer, int[] keys)
+        bool PartialTurn(LayerRun layer, int[] keys, double weight)
         {
             var animated = layer.Animated;
             var next = layer.Layer.States[layer.Next];
@@ -2677,6 +2803,7 @@ namespace VRVlog.AvatarAnimator
                 layer.Share[k] = part;
                 layer.Mix[k] = turnFrom[c];
                 turnHas[c] = true;
+                Cover(layer, k, weight);
             }
             return true;
         }
@@ -2688,7 +2815,7 @@ namespace VRVlog.AvatarAnimator
             var partial = 0;
             for (var c = 0; c < 4; c++)
                 if (Partial(layer, keys[c])) partial++;
-            var has = partial == 4 && PartialTurn(layer, keys);
+            var has = partial == 4 && PartialTurn(layer, keys, weight);
             if (partial > 0 && !has)
             {
                 // The channels differ in what holds a value of them: one at a time.
@@ -2710,7 +2837,11 @@ namespace VRVlog.AvatarAnimator
                     for (var c = 0; c < 4; c++) turnA[c] += (side * turnB[c] - turnA[c]) * progress;
                     Unit(turnA);
                 }
-                for (var c = 0; c < 4; c++) Keep(layer, keys[c], turnA[c], turnFrom[c], turnB[c], turnHas[c], turnShare[c]);
+                for (var c = 0; c < 4; c++)
+                {
+                    Keep(layer, keys[c], turnA[c], turnFrom[c], turnB[c], turnHas[c], turnShare[c]);
+                    Cover(layer, keys[c], weight);
+                }
             }
             if (!has) return;
             if (weight < 1)

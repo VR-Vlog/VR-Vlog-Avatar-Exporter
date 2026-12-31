@@ -1849,8 +1849,8 @@ public static class AvatarAnimatorEvaluatorTests
         Check(e.LayerIndex(1, 0) == 1 && e.State(e.LayerIndex(1, 0)) == fist && e.LayerCount == 2, "its layers follow the FX's");
 
         // Where both write a target, the FX above takes it; where the FX's
-        // state does not write a target the FX animates, it gives the rest
-        // over the gesture, as its layers do not see the gesture (assumed).
+        // state, with Write Defaults, does not write a target the FX animates,
+        // the gesture's value shows (measured in Unity: the turnOverDefaults cases).
         b = new Builder();
         var go = b.Parameter("Go", "bool");
         var shared = b.Target();
@@ -1862,7 +1862,7 @@ public static class AvatarAnimatorEvaluatorTests
         Builder.State(b.Layer("Gesture"), "Hold", b.Clip(0, false, (shared, .3)));
         e = b.Build();
         e.Advance(Frame);
-        Check(e.Values[shared] == 0, "a Write Defaults FX state gives the rest of a target the FX animates");
+        Check(e.Values[shared] == .3 && e.Written[shared], "a Write Defaults FX state leaves a target it does not write to the gesture");
         e.Set(go, 1);
         e.Advance(Frame);
         Check(e.Values[shared] == .8, "the FX takes a target both write");
@@ -1914,7 +1914,14 @@ public static class AvatarAnimatorEvaluatorTests
         e.Set(emote, 1);
         Run(e, 1);
         Near(e.FxWeight, .5, "the FX's weight");
-        Near(e.Values[arm], 3, "an FX state not writing the target gives the rest over the action at half weight");
+        // Measured in Unity (the turnOverNone and cover cases): a state that
+        // does not write the target covers nothing, at any weight.
+        Near(e.Values[arm], 6, "an FX state not writing the target leaves it to the action at half weight");
+        b.Data.Controllers[0].Layers[0].States[play].Motion = b.Clip(0, false, (arm, 10));
+        e = b.Build();
+        e.Set(emote, 1);
+        Run(e, 1);
+        Near(e.Values[arm], 8, "and one writing it blends over the action by the FX's weight");
 
         // A Layer Control names a layer of its own playable.
         b = new Builder();

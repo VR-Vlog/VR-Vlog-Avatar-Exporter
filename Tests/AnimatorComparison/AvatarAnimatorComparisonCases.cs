@@ -38,6 +38,23 @@ namespace VRVlog.AvatarAnimator.Comparison
             public bool Humanoid => Data.Targets.Any(t => t.Property == "muscle");
         }
 
+        // The x target of the turn a quaternion rotation target is of (a
+        // case's turn is four targets in a row: x, y, z and w of one node,
+        // which Unity plays as that Transform's localRotation), or -1.
+        public static int Turn(AvatarAnimatorData data, int t)
+        {
+            var target = data.Targets[t];
+            return target.Property == "rotation" && !target.Euler ? t - Array.IndexOf(AvatarAnimatorData.QuaternionChannels, target.Channel) : -1;
+        }
+
+        // Unity's Quaternion.Euler: x, y, z and w of the turn by the angles in degrees.
+        public static double[] Quaternion(double x, double y, double z)
+        {
+            double Half(double degrees) => degrees * Math.PI / 360;
+            double sx = Math.Sin(Half(x)), cx = Math.Cos(Half(x)), sy = Math.Sin(Half(y)), cy = Math.Cos(Half(y)), sz = Math.Sin(Half(z)), cz = Math.Cos(Half(z));
+            return new[] { sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz };
+        }
+
         public static readonly string[] Timings = { "60", "30", "jitter" };
 
         // The deltaTime of each frame, Seconds long in all.
@@ -130,6 +147,26 @@ namespace VRVlog.AvatarAnimator.Comparison
             for (var i = 0; i < values.Length; i++)
             {
                 time += steps[i];
+                // A turn as a Transform takes it: of length 1, and on the side
+                // of Unity's quaternion, as q and -q are one rotation.
+                for (var t = 0; t < values[i].Length; t++)
+                {
+                    if (Turn(c.Data, t) != t) continue;
+                    double length = 0, dot = 0;
+                    for (var k = 0; k < 4; k++)
+                    {
+                        length += values[i][t + k] * values[i][t + k];
+                        dot += values[i][t + k] * unityValues[i][t + k];
+                    }
+                    if (length == 0) continue;
+                    // The evaluator gives a turn at length 1 (M18): another length is a difference.
+                    if (!(Math.Abs(Math.Sqrt(length) - 1) <= ValueTolerance))
+                    {
+                        differences++;
+                        first = first ?? string.Format(CultureInfo.InvariantCulture, "frame {0} (t={1:0.####}) target {2}: the evaluator's turn has length {3:R}", i, time, t, Math.Sqrt(length));
+                    }
+                    for (var k = 0; k < 4; k++) values[i][t + k] *= (dot < 0 ? -1 : 1) / Math.Sqrt(length);
+                }
                 for (var t = 0; t < values[i].Length; t++)
                     if (!(Math.Abs(values[i][t] - unityValues[i][t]) <= (c.Data.Targets[t].Property == "muscle" ? MuscleTolerance : ValueTolerance)))
                     {
@@ -253,6 +290,7 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return MixedWriteDefaults();
             yield return ParameterCurves();
             yield return ParameterHold();
+            yield return ParameterHold(true);
             yield return ParameterPass();
             yield return LayerZero();
             yield return Hands();
@@ -347,7 +385,67 @@ namespace VRVlog.AvatarAnimator.Comparison
             yield return BaseLayerHand("baseLayerHandMidwayToNone", "none", false, true);
             yield return BaseLayerHand("baseLayerHandNoneToPoint", "point", true, false);
             yield return BaseLayerHand("baseLayerHandNoneToNone", "none", true, false);
-            // What a controller covers of the controllers below it (M19).
+            // A node's rotation under two controllers (see TurnStacked).
+            foreach (var top in new[] { "unbound", "defaults", "kept", "none", "noneUpper", "writes" })
+                foreach (var below in new[] { true, false })
+                    foreach (var sweep in new[] { false, true })
+                        yield return TurnStacked("turn" + (below ? "Over" : "Alone") + char.ToUpperInvariant(top[0]) + top.Substring(1) + (sweep ? "Sweep" : ""), below, top, sweep);
+            yield return TurnStacked("turnOverWritesSweepHumanoid", true, "writes", true, humanoid: true);
+            yield return TurnStacked("turnOverKeptHumanoid", true, "kept", false, humanoid: true);
+            yield return TurnStackedThree("turnThreeUnbound", "unbound");
+            yield return TurnStackedThree("turnThreeKept", "kept");
+            yield return TurnStackedThree("turnThreeHalf", "half");
+            // The weight a tree's children leave of a rotation (see TurnTree).
+            yield return TurnTree("turnTreeFirst", "N T T", new[] { .4, .3, .3 }, new[] { .2, .5, .3 }, true, false);
+            yield return TurnTree("turnTreeMiddle", "T N T", new[] { .3, .4, .3 }, new[] { .5, .2, .3 }, true, false);
+            yield return TurnTree("turnTreeLast", "T T N", new[] { .3, .3, .4 }, new[] { .5, .3, .2 }, true, false);
+            yield return TurnTree("turnTreeUnder", "T T", new[] { .3, .3 }, new[] { .2, .1 }, true, false);
+            yield return TurnTree("turnTreeOver", "T T", new[] { .8, .6 }, new[] { 1, .5 }, true, false);
+            yield return TurnTree("turnTreeThree", "T T T", new[] { .3, .3, .2 }, new[] { .1, .2, .3 }, true, false);
+            yield return TurnTree("turnTreeFirstOff", "N T T", new[] { .4, .3, .3 }, new[] { .2, .5, .3 }, false, false);
+            yield return TurnTree("turnTreeLastOff", "T T N", new[] { .3, .3, .4 }, new[] { .5, .3, .2 }, false, false);
+            yield return TurnTree("turnTreeUnderOff", "T T", new[] { .3, .3 }, new[] { .2, .1 }, false, false);
+            yield return TurnTree("turnTreeFirstLower", "N T T", new[] { .4, .3, .3 }, new[] { .2, .5, .3 }, true, true);
+            yield return TurnTree("turnTreeUnderLower", "T T", new[] { .3, .3 }, new[] { .2, .1 }, true, true);
+            yield return TurnTree("turnTreeFirstLowerOff", "N T T", new[] { .4, .35, .25 }, new[] { .2, .45, .35 }, false, true);
+            yield return TurnTree("turnTreeUnderLowerOff", "T T", new[] { .3, .3 }, new[] { .2, .1 }, false, true);
+            // The still copy of a blend that holds a rotation by a part of its weight.
+            yield return StillCopy("stillCopyNoneToTurn", "N R R", afterAFrameTo, afterAFrame);
+            yield return StillCopy("stillCopyTurnToTurn", "N R R", midway, midwayAt);
+            yield return StillCopy("stillCopyTurnToNone", "N R N", midway, midwayAt);
+            yield return StillCopy("stillCopyTurnToEmpty", "N R E", midway, midwayAt);
+            yield return StillCopy("stillCopyTurnToClip", "N R W", midway, midwayAt);
+            yield return StillCopy("stillCopyNoneNoneToTurn", "N N R", midway, midwayAt);
+            yield return StillCopy("stillCopyFromTurnToTurn", "R N R", midway, midwayAt);
+            yield return StillCopy("stillCopyFromTurnToNone", "R N N", midway, midwayAt);
+            yield return StillCopy("stillCopyTurnTwice", "N R R R", "0>3:.29=3; 0>2:.31=2:source:ordered; 0>1:.33=1:source:ordered", ".3=1 .4=2 .5=3");
+            yield return StillCopy("stillCopyTurnToTurnOverTurn", "N R R", midway, midwayAt, gestureTurns: true);
+            yield return StillCopy("stillCopyTurnToNoneOverTurn", "N R N", midway, midwayAt, gestureTurns: true);
+            yield return StillCopy("stillCopyNoneToTurnOverTurnDefaults", "N R R", afterAFrameTo, afterAFrame, handDefaults: true, gestureTurns: true);
+            yield return StillCopy("stillCopyTurnToTurnOverTurnDefaults", "N R R", midway, midwayAt, handDefaults: true, gestureTurns: true);
+            yield return StillCopy("stillCopyTurnToNoneOverTurnDefaults", "N R N", midway, midwayAt, handDefaults: true, gestureTurns: true);
+            yield return StillCopy("stillCopyTurnToClipOverTurnDefaults", "N R W", midway, midwayAt, handDefaults: true, gestureTurns: true);
+            yield return StillCopy("stillCopyNoneNoneToTurnOverTurnDefaults", "N N R", midway, midwayAt, handDefaults: true, gestureTurns: true);
+            yield return StillCopy("stillCopyFromTurnToNoneOverTurnDefaults", "R N N", midway, midwayAt, handDefaults: true, gestureTurns: true);
+            yield return BaseLayerTurn("baseLayerTurn", false, .9, 0);
+            yield return BaseLayerTurn("baseLayerTurnUnder", true, .9, 0);
+            yield return BaseLayerTurn("baseLayerTurnInterrupted", false, .31, 2);
+            yield return BaseLayerTurn("baseLayerTurnInterruptedMidway", false, .45, 2);
+            yield return BaseLayerTurn("baseLayerTurnUnderInterruptedMidway", true, .45, 2);
+            // What a controller covers of the one below it, of a target it animates too (see CoverOwn).
+            foreach (var top in new[] { "keptEmpty", "keptNone", "onThenOff", "offThenOn", "bothLeave", "treeZero", "upperZero", "upperHalf", "upperZeroKept", "upperHalfKept", "upperKept", "keptMasked",
+                         "noneKeptOn", "copyKept", "copyDefaults", "copyKeptUpper", "copyDefaultsUpper" })
+                yield return CoverOwn("cover" + char.ToUpperInvariant(top[0]) + top.Substring(1), top);
+            yield return CoverOwn("coverKeptEmptySweep", "keptEmpty", true);
+            yield return CoverOwn("coverUpperHalfKeptSweep", "upperHalfKept", true);
+            yield return CoverLowerKept("coverLowerKept", false);
+            yield return CoverLowerKept("coverLowerKeptNone", true);
+            yield return CoverThree("coverThreeKept");
+            yield return CoverOwn("keptNoneAlone", "keptNone", alone: true);
+            yield return CoverOwn("noneKeptOnAlone", "noneKeptOn", alone: true);
+            yield return CoverOwn("coverKeptNoneAgain", "keptNoneAgain");
+            yield return CoverOwn("keptNoneAgainAlone", "keptNoneAgain", alone: true);
+            // What a controller covers, of the controllers below it, of a target it does not animate (M19).
             foreach (var c in Covers()) yield return c;
         }
 
@@ -1232,17 +1330,25 @@ namespace VRVlog.AvatarAnimator.Comparison
 
         // M11 with M6: a layer without Write Defaults keeps a parameter a clip
         // animates in an empty state, and the host cannot change it there.
-        static Case ParameterHold()
+        // stacked: as the FX over a Gesture that holds a position (M15).
+        static Case ParameterHold(bool stacked = false)
         {
-            var c = new Builder("parameterHold", 2);
+            var c = new Builder(stacked ? "parameterHoldStacked" : "parameterHold", 2);
             var go = c.Parameter("Go", "bool");
             var held = c.Parameter("Held", "float", .1);
             var kept = c.ParameterTarget(held);
+            var moved = stacked ? c.Position(1) : -1;
+            if (stacked) c.Controller("fx");
             var hold = c.Layer("Hold");
             var holding = c.State(hold, "Holding", c.Ramp(1, true, kept, .2, .8), writeDefaults: false);
             var empty = c.State(hold, "Empty", -1, writeDefaults: false);
             hold.States[holding].Transitions.Add(To(empty, duration: .2).When(go, "if"));
             hold.States[empty].Transitions.Add(To(holding, duration: .2).When(go, "ifNot"));
+            if (stacked)
+            {
+                c.Controller("gesture");
+                c.State(c.Layer("Body"), "Idle", c.Constant(1, true, (moved, 2)));
+            }
             c.Input(.5, go, 1).Input(.9, held, .3).Input(1.3, go, 0).Input(1.6, held, .9);
             return c.Case;
         }
@@ -2082,7 +2188,8 @@ namespace VRVlog.AvatarAnimator.Comparison
         //   kinds: per state of Face, W (a clip writing a position, the
         //     state's index), M (a blend shape, 10 times the index), A
         //     (activeSelf, the index's parity), X (the left thumb and index
-        //     finger), E (an empty clip) or N (no motion); all with Write Defaults.
+        //     finger), R (a node's rotation, each state another way), E (an
+        //     empty clip) or N (no motion); all with Write Defaults.
         //   transitions: "from>to:duration=value[:interruptionSource[:ordered]]",
         //     taken when the parameter Face equals value.
         //   inputs: "time=value" of Face.
@@ -2090,9 +2197,10 @@ namespace VRVlog.AvatarAnimator.Comparison
         //     it no clip of the FX writes a muscle). handDefaults: whether the
         //     hand's resting state has Write Defaults (without them it passes the
         //     last frame's values through to Face). rightOnly: the base layer's
-        //     mask lets only the right fingers move.
+        //     mask lets only the right fingers move. gestureTurns: the Gesture
+        //     turns the node of R too.
         static Case StillCopy(string name, string kinds, string transitions, string inputs, double seconds = 1.2,
-            bool fist = true, bool handDefaults = false, bool rightOnly = false)
+            bool fist = true, bool handDefaults = false, bool rightOnly = false, bool gestureTurns = false)
         {
             var c = new Builder(name, seconds);
             var left = c.Parameter("GestureLeft", "int");
@@ -2102,6 +2210,7 @@ namespace VRVlog.AvatarAnimator.Comparison
             var moved = c.Position(1);
             var shape = c.Morph(0);
             var active = c.Target(0, true);
+            var turn = kinds.Contains("R") ? c.Turn(5, 10, 15) : -1;
             c.Controller("fx");
             c.Layer("AllParts", mask: Mask(rightOnly ? new[] { 8 } : new[] { 7, 8 }));
             var leftHand = c.Layer("Left Hand", mask: Mask(new[] { 7 }));
@@ -2119,6 +2228,7 @@ namespace VRVlog.AvatarAnimator.Comparison
                     : kind[i] == "M" ? c.Constant(1, true, (shape, 10 * i))
                     : kind[i] == "A" ? c.Constant(1, true, (active, i % 2))
                     : kind[i] == "X" ? c.Constant(1, true, (leftThumb, .5), (leftIndex, -.3))
+                    : kind[i] == "R" ? c.Constant(1, true, c.Turned(turn, Turns[i].X, Turns[i].Y, Turns[i].Z, far: i % 2 == 0))
                     : kind[i] == "E" ? c.Constant(1, true)
                     : -1);
             foreach (var entry in transitions.Split(';'))
@@ -2134,7 +2244,9 @@ namespace VRVlog.AvatarAnimator.Comparison
             }
             c.Controller("gesture");
             c.Layer("AllParts", mask: Mask(new[] { 7 }));
-            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
+            c.State(c.Layer("Left Hand", mask: Mask(new[] { 7 })), "Idle", gestureTurns
+                ? c.Constant(1, true, c.Turned(turn, 40, -30, 20).Concat(new[] { (leftThumb, -1.5), (leftIndex, .4) }).ToArray())
+                : c.Constant(1, true, (leftThumb, -1.5), (leftIndex, .4)));
             foreach (var entry in inputs.Split(' '))
             {
                 var parts = entry.Split('=');
@@ -2322,6 +2434,363 @@ namespace VRVlog.AvatarAnimator.Comparison
             return c.Case;
         }
 
+        // Rotations far from each other, by the index of the state that holds one.
+        static readonly (double X, double Y, double Z)[] Turns = { (60, 0, -80), (-50, 20, 100), (30, 160, -40), (0, -120, 70) };
+
+        // A node's rotation under two controllers, as VRChat stacks them. The
+        // Gesture rests in a clip that turns the node (below) or leaves it,
+        // and holds a position the upper controller writes wherever it turns
+        // the node. The upper controller is the FX, at weight 1, or (sweep)
+        // the Action, whose states' Playable Layer Controls move its weight:
+        // to 0.5 from the start, to 1 with Go and back to 0.5. Its layer goes
+        // from S0 to S1 with Go and back. S1's clip turns the node (written
+        // as the quaternion of the other sign), except for "unbound", and S0
+        // is, by top:
+        //   unbound: a clip, and no clip of the controller turns the node.
+        //   defaults: a clip that leaves the node, with Write Defaults.
+        //   kept: the same without Write Defaults, in both states.
+        //   none, noneUpper: no motion, with Write Defaults; the layer is the
+        //     controller's base layer, or above one resting without a motion.
+        //   writes: a clip that turns the node another way.
+        // humanoid: the Gesture holds a muscle too, so the rig is a humanoid.
+        static Case TurnStacked(string name, bool below, string top, bool sweep, bool humanoid = false)
+        {
+            var c = new Builder(name, 1.8);
+            var go = c.Parameter("Go", "bool");
+            var turn = c.Turn(5, 10, 15);
+            var slid = c.Position(1);
+            var moved = c.Position(1);
+            var other = c.Position(1);
+            var spine = humanoid ? c.Muscle(0) : -1;
+            void Top()
+            {
+                if (top == "noneUpper") c.State(c.Layer("Base"), "Idle", -1);
+                var layer = c.Layer("Top");
+                var defaults = top != "kept";
+                var s0 = c.State(layer, "S0",
+                    top == "writes" ? c.Constant(1, true, c.Turned(turn, -50, 20, 100).Append((slid, 3)).ToArray())
+                    : top == "none" || top == "noneUpper" ? -1
+                    : c.Constant(1, true, (moved, 2)), defaults);
+                var s1 = c.State(layer, "S1",
+                    top == "unbound" ? c.Constant(1, true, (moved, 3))
+                    : c.Constant(1, true, c.Turned(turn, 30, 160, -40, far: true).Append((slid, 4)).ToArray()), defaults);
+                layer.States[s0].Transitions.Add(To(s1, duration: .3).When(go, "if"));
+                layer.States[s1].Transitions.Add(To(s0, duration: .25).When(go, "ifNot"));
+                if (!sweep) return;
+                c.PlayableControl(layer, s0, "action", .5, .2);
+                c.PlayableControl(layer, s1, "action", 1, .3);
+            }
+            c.Controller("fx");
+            if (!sweep) Top();
+            c.Controller("gesture");
+            var held = new List<(int, double)> { (other, 5) };
+            if (below) held.AddRange(c.Turned(turn, 40, -30, 20).Append((slid, 2)));
+            if (humanoid) held.Add((spine, .2));
+            c.State(c.Layer("Body"), "Idle", c.Constant(1, true, held.ToArray()));
+            if (sweep)
+            {
+                c.Controller("action");
+                Top();
+            }
+            c.Input(.5, go, 1).Input(1.2, go, 0);
+            return c.Case;
+        }
+
+        // Three controllers that turn one node: the Gesture rests in a turn,
+        // the Action goes from one turn to another with Go and back, its
+        // weight to 1 and back to 0 with it, and over them the FX, by fx:
+        //   unbound: writes a position only.
+        //   kept: goes with Hat from a clip that leaves the node to one that
+        //     turns it and back, without Write Defaults.
+        //   half: goes with Hat from one turn to another and back, its weight
+        //     at 0.5 from the start, to 1 with Hat and back to 0.5.
+        static Case TurnStackedThree(string name, string fx)
+        {
+            var c = new Builder(name, 2);
+            var go = c.Parameter("Go", "bool");
+            var hat = c.Parameter("Hat", "bool");
+            var turn = c.Turn(5, 10, 15);
+            var moved = c.Position(1);
+            c.Controller("fx");
+            var top = c.Layer("Top");
+            if (fx == "unbound") c.State(top, "Idle", c.Constant(1, true, (moved, 2)));
+            else
+            {
+                var off = c.State(top, "Off", fx == "kept" ? c.Constant(1, true, (moved, 2)) : c.Constant(1, true, c.Turned(turn, 0, -120, 70)), fx != "kept");
+                var on = c.State(top, "On", c.Constant(1, true, c.Turned(turn, 60, 0, -80, far: true)), fx != "kept");
+                top.States[off].Transitions.Add(To(on, duration: .2).When(hat, "if"));
+                top.States[on].Transitions.Add(To(off, duration: .2).When(hat, "ifNot"));
+                if (fx == "half")
+                {
+                    c.PlayableControl(top, off, "fx", .5, .2);
+                    c.PlayableControl(top, on, "fx", 1, .25);
+                }
+            }
+            c.Controller("gesture");
+            c.State(c.Layer("Body"), "Idle", c.Constant(1, true, c.Turned(turn, 40, -30, 20)));
+            c.Controller("action");
+            var action = c.Layer("Action");
+            var wait = c.State(action, "Wait", c.Constant(1, true, c.Turned(turn, -50, 20, 100)));
+            var wave = c.State(action, "Wave", c.Constant(1, true, c.Turned(turn, 30, 160, -40, far: true)));
+            c.PlayableControl(action, wait, "action", 0, .25);
+            c.PlayableControl(action, wave, "action", 1, .3);
+            action.States[wait].Transitions.Add(To(wave, duration: .2).When(go, "if"));
+            action.States[wave].Transitions.Add(To(wait, duration: .2).When(go, "ifNot"));
+            c.Input(.3, go, 1).Input(.7, hat, 1).Input(1, go, 0).Input(1.4, hat, 0);
+            return c.Case;
+        }
+
+        // A direct tree whose children turn a node or leave it: its layer
+        // goes with Go from a clip that turns the node to the tree and back.
+        // children: T for a child that turns the node, each another way, N
+        // for one that writes a position only. weights: the children's, and
+        // later theirs from 0.9 s on. lower: a layer below holds the node at
+        // one more turn. The rest is no turn, and the turns are far enough
+        // apart that the order they are added in shows.
+        static Case TurnTree(string name, string children, double[] weights, double[] later, bool writeDefaults, bool lower)
+        {
+            var c = new Builder(name, 1.6);
+            var go = c.Parameter("Go", "bool");
+            var turn = c.Turn(0, 0, 0);
+            var moved = c.Position(1);
+            var turns = new[] { (X: 10.0, Y: 170.0, Z: 0.0), (X: 0.0, Y: -60.0, Z: 20.0), (X: -70.0, Y: 30.0, Z: 110.0) };
+            if (lower) c.State(c.Layer("Lower"), "Held", c.Constant(1, true, c.Turned(turn, 0, 90, 45)));
+            var layer = c.Layer("Tree");
+            var kinds = children.Split(' ');
+            var parameters = kinds.Select((_, i) => c.Parameter("W" + i, "float", weights[i])).ToArray();
+            var turned = 0;
+            var motions = new List<(int, double, double)>();
+            for (var i = 0; i < kinds.Length; i++)
+            {
+                if (kinds[i] == "T")
+                {
+                    motions.Add((c.Constant(1, true, c.Turned(turn, turns[turned].X, turns[turned].Y, turns[turned].Z)), parameters[i], 1));
+                    turned++;
+                }
+                else motions.Add((c.Constant(1, true, (moved, 2 + i)), parameters[i], 1));
+            }
+            var off = c.State(layer, "Off", c.Constant(1, true, c.Turned(turn, 80, 0, -60)), writeDefaults);
+            var on = c.State(layer, "On", c.Tree("direct", 0, motions.ToArray()), writeDefaults);
+            layer.States[off].Transitions.Add(To(on, duration: .25).When(go, "if"));
+            layer.States[on].Transitions.Add(To(off, duration: .25).When(go, "ifNot"));
+            c.Input(.3, go, 1).Input(1.2, go, 0);
+            for (var i = 0; i < kinds.Length; i++) c.Input(.9, parameters[i], later[i]);
+            return c.Case;
+        }
+
+        // BaseLayerNone and BaseLayerNoneInterrupted with a node's rotation:
+        // one controller whose layer (under: above a layer of one state
+        // without a motion) goes with Face from a state without a motion
+        // (Write Defaults) to a clip that turns a node; at the time, Face
+        // becomes next: 0 takes it back, and 2 interrupts the transition with
+        // the one to a second turn.
+        static Case BaseLayerTurn(string name, bool under, double at, int next)
+        {
+            var c = new Builder(name, next == 0 ? 1.6 : 1.2);
+            var face = c.Parameter("Face", "int");
+            var turn = c.Turn(5, 10, 15);
+            if (under) c.State(c.Layer("Base"), "Idle", -1);
+            var layer = c.Layer("Face");
+            c.State(layer, "None", -1);
+            c.State(layer, "First", c.Constant(1, true, c.Turned(turn, Turns[1].X, Turns[1].Y, Turns[1].Z)));
+            var slow = To(1, duration: .31).When(face, "equals", 1);
+            if (next == 0)
+            {
+                layer.States[0].Transitions.Add(slow);
+                layer.States[1].Transitions.Add(To(0, duration: .29).When(face, "equals", 0));
+            }
+            else
+            {
+                c.State(layer, "Second", c.Constant(1, true, c.Turned(turn, Turns[2].X, Turns[2].Y, Turns[2].Z, far: true)));
+                slow.InterruptionSource = "source";
+                slow.OrderedInterruption = true;
+                layer.States[0].Transitions.Add(To(2, duration: .29).When(face, "equals", 2));
+                layer.States[0].Transitions.Add(slow);
+            }
+            c.Input(.3, face, 1).Input(at, face, next);
+            return c.Case;
+        }
+
+        // What an upper controller covers of the Gesture, which rests in a
+        // clip that turns a node and holds two positions, a blend shape and
+        // a GameObject on. Only the turn and the first position (in Turns)
+        // are written by a clip of the upper controller: the FX at weight 1
+        // or (sweep) the Action, which goes to weight 0.5 from the start.
+        // Its layer Top goes with Go from S0 to S1 and back, by top:
+        //   keptEmpty, keptNone: S0 an empty clip or no motion, S1 Turns,
+        //     both without Write Defaults.
+        //   onThenOff, offThenOn: S0 a clip that leaves them, S1 Turns; one
+        //     with Write Defaults and the other without.
+        //   bothLeave: S0 and S1 clips that leave them, with Write Defaults
+        //     (a state never entered has Turns).
+        //   treeZero: one state, a direct tree of a clip that leaves them
+        //     and Turns by Mix, which goes from 0 to 0.5 and back.
+        //   upper...: Top rests in a clip that leaves them, with Write
+        //     Defaults, and a layer above it at weight 0 (Zero), 0.5 (Half)
+        //     or 1 goes from a clip that leaves them to Turns, with Write
+        //     Defaults or (Kept) without.
+        //   keptMasked: as upperKept, the upper layer's mask naming only the
+        //     position its own clips write.
+        //   noneKeptOn: S0 no motion without Write Defaults, S1 Turns with them.
+        //   keptNoneAgain: as keptNone, and once back in S0, which then keeps
+        //     S1's values, the layer goes on to a clip that writes others.
+        //   copy...: S0's transition to S1 (Turns) is interrupted midway by
+        //     one to a clip that leaves them, with Write Defaults; Kept: S0
+        //     is a clip that leaves them without Write Defaults and S1 has
+        //     them; Defaults: S0 has Write Defaults and S1 none. Upper: in a
+        //     layer above one resting in a state without a motion.
+        static Case CoverOwn(string name, string top, bool sweep = false, bool alone = false)
+        {
+            var c = new Builder(name, 1.8);
+            var go = c.Parameter("Go", "bool");
+            var one = c.Parameter("One", "float", 1);
+            var mix = c.Parameter("Mix", "float");
+            var turn = c.Turn(5, 10, 15);
+            var shared = c.Position(1);
+            var moved = c.Position(1);
+            var second = c.Position(1);
+            var other = c.Position(1);
+            var shape = c.Morph(0);
+            var shown = c.Target(0, active: true);
+            int Leaves(double value) => c.Constant(1, true, (moved, value));
+            int Turns() => c.Constant(1, true, c.Turned(turn, 30, 160, -40, far: true).Append((shared, 4)).ToArray());
+            void Switch(AvatarAnimatorData.Layer layer, int off, int on)
+            {
+                layer.States[off].Transitions.Add(To(on, duration: .3).When(go, "if"));
+                layer.States[on].Transitions.Add(To(off, duration: .25).When(go, "ifNot"));
+            }
+            void Top()
+            {
+                var layer = c.Layer("Top");
+                switch (top)
+                {
+                    case "keptEmpty": Switch(layer, c.State(layer, "S0", c.Constant(1, true), false), c.State(layer, "S1", Turns(), false)); break;
+                    case "keptNone": Switch(layer, c.State(layer, "S0", -1, false), c.State(layer, "S1", Turns(), false)); break;
+                    case "onThenOff": Switch(layer, c.State(layer, "S0", Leaves(2)), c.State(layer, "S1", Turns(), false)); break;
+                    case "offThenOn": Switch(layer, c.State(layer, "S0", Leaves(2), false), c.State(layer, "S1", Turns())); break;
+                    case "noneKeptOn": Switch(layer, c.State(layer, "S0", -1, false), c.State(layer, "S1", Turns())); break;
+                    case "keptNoneAgain":
+                        var none = c.State(layer, "S0", -1, false);
+                        Switch(layer, none, c.State(layer, "S1", Turns(), false));
+                        layer.States[none].Transitions.Add(To(c.State(layer, "S2", c.Constant(1, true, c.Turned(turn, -50, 20, 100).Append((shared, 7)).ToArray()), false), duration: .29).When(mix, "greater", .25));
+                        break;
+                    case "copyKept":
+                    case "copyDefaults":
+                    case "copyKeptUpper":
+                    case "copyDefaultsUpper":
+                        if (top.EndsWith("Upper"))
+                        {
+                            c.State(layer, "Idle", -1);
+                            layer = c.Layer("Upper");
+                        }
+                        var kept = top.StartsWith("copyKept");
+                        var from = c.State(layer, "S0", Leaves(2), !kept);
+                        var slow = To(c.State(layer, "S1", Turns(), kept), duration: .31).When(go, "if");
+                        slow.InterruptionSource = "source";
+                        slow.OrderedInterruption = true;
+                        layer.States[from].Transitions.Add(To(c.State(layer, "S2", Leaves(3)), duration: .29).When(mix, "greater", .25));
+                        layer.States[from].Transitions.Add(slow);
+                        break;
+                    case "bothLeave":
+                        Switch(layer, c.State(layer, "S0", Leaves(2)), c.State(layer, "S1", Leaves(3)));
+                        c.State(layer, "Never", Turns());
+                        break;
+                    case "treeZero":
+                        c.State(layer, "S0", c.Tree("direct", 0, (Leaves(2), one, 1), (Turns(), mix, 1)));
+                        break;
+                    default:
+                        c.State(layer, "Rest", Leaves(2));
+                        var defaults = !top.EndsWith("Kept") && top != "keptMasked";
+                        var upper = c.Layer("Upper", top.StartsWith("upperZero") ? 0 : top.StartsWith("upperHalf") ? .5 : 1,
+                            top == "keptMasked" ? Mask(new int[0], new[] { c.Case.Data.Targets[second].Node }) : null);
+                        Switch(upper, c.State(upper, "S0", c.Constant(1, true, (second, 2)), defaults),
+                            c.State(upper, "S1", top == "keptMasked" ? c.Constant(1, true, (second, 3)) : Turns(), defaults));
+                        break;
+                }
+                if (sweep) c.PlayableControl(layer, 0, "action", .5, .2);
+            }
+            c.Controller("fx");
+            if (!sweep) Top();
+            if (!alone)
+            {
+                c.Controller("gesture");
+                c.State(c.Layer("Body"), "Idle", c.Constant(1, true, c.Turned(turn, 40, -30, 20).Concat(new[] { (shared, 2.0), (other, 5.0), (shape, 40.0), (shown, 1.0) }).ToArray()));
+            }
+            if (sweep)
+            {
+                c.Controller("action");
+                Top();
+            }
+            if (top.StartsWith("copy")) c.Input(.5, go, 1).Input(.65, mix, .5);
+            else if (top == "keptNoneAgain") c.Input(.5, go, 1).Input(1.2, go, 0).Input(1.5, mix, .5);
+            else c.Input(.5, go, 1).Input(1.2, go, 0).Input(.5, mix, .5).Input(1.2, mix, 0);
+            return c.Case;
+        }
+
+        // Three controllers: the Gesture rests in a clip that turns a node
+        // and holds two positions; the Action, without Write Defaults, goes
+        // with Go from an empty clip to one that turns the node and back,
+        // its weight to 1 and back to 0 with it; the FX, with Write
+        // Defaults, goes with Hat from a clip that leaves the node to one
+        // that turns it and back.
+        static Case CoverThree(string name)
+        {
+            var c = new Builder(name, 2.2);
+            var go = c.Parameter("Go", "bool");
+            var hat = c.Parameter("Hat", "bool");
+            var turn = c.Turn(5, 10, 15);
+            var shared = c.Position(1);
+            var moved = c.Position(1);
+            var other = c.Position(1);
+            c.Controller("fx");
+            var top = c.Layer("Top");
+            var off = c.State(top, "Off", c.Constant(1, true, (moved, 2)));
+            var on = c.State(top, "On", c.Constant(1, true, c.Turned(turn, 0, -120, 70).Append((shared, 6)).ToArray()));
+            top.States[off].Transitions.Add(To(on, duration: .21).When(hat, "if"));
+            top.States[on].Transitions.Add(To(off, duration: .21).When(hat, "ifNot"));
+            c.Controller("gesture");
+            c.State(c.Layer("Body"), "Idle", c.Constant(1, true, c.Turned(turn, 40, -30, 20).Concat(new[] { (shared, 2.0), (other, 5.0) }).ToArray()));
+            c.Controller("action");
+            var action = c.Layer("Action");
+            var wait = c.State(action, "Wait", c.Constant(1, true), false);
+            var wave = c.State(action, "Wave", c.Constant(1, true, c.Turned(turn, 30, 160, -40, far: true).Append((shared, 4)).ToArray()), false);
+            c.PlayableControl(action, wait, "action", 0, .25);
+            c.PlayableControl(action, wave, "action", 1, .3);
+            action.States[wait].Transitions.Add(To(wave, duration: .21).When(go, "if"));
+            action.States[wave].Transitions.Add(To(wait, duration: .21).When(go, "ifNot"));
+            c.Input(.3, go, 1).Input(.8, hat, 1).Input(1.2, go, 0).Input(1.7, hat, 0);
+            return c.Case;
+        }
+
+        // A Gesture without Write Defaults under an FX with them: the Gesture
+        // goes with Step from a clip that turns a node and holds a position
+        // to a clip that leaves both (none: to a state without a motion),
+        // and keeps them. The FX then goes with Go from a clip that leaves
+        // them to one that writes them, and back.
+        static Case CoverLowerKept(string name, bool none)
+        {
+            var c = new Builder(name, 2);
+            var go = c.Parameter("Go", "bool");
+            var step = c.Parameter("Step", "bool");
+            var turn = c.Turn(5, 10, 15);
+            var shared = c.Position(1);
+            var moved = c.Position(1);
+            var other = c.Position(1);
+            c.Controller("fx");
+            var top = c.Layer("Top");
+            var off = c.State(top, "Off", c.Constant(1, true, (moved, 2)));
+            var on = c.State(top, "On", c.Constant(1, true, c.Turned(turn, 30, 160, -40, far: true).Append((shared, 4)).ToArray()));
+            top.States[off].Transitions.Add(To(on, duration: .21).When(go, "if"));
+            top.States[on].Transitions.Add(To(off, duration: .21).When(go, "ifNot"));
+            c.Controller("gesture");
+            var body = c.Layer("Body");
+            var a = c.State(body, "A", c.Constant(1, true, c.Turned(turn, 40, -30, 20).Concat(new[] { (shared, 2.0), (other, 5.0) }).ToArray()), false);
+            var b = c.State(body, "B", none ? -1 : c.Constant(1, true, (other, 6)), false);
+            body.States[a].Transitions.Add(To(b, duration: .1).When(step, "if"));
+            c.Input(.3, step, 1).Input(.7, go, 1).Input(1.3, go, 0);
+            return c.Case;
+        }
+
         // The body parts a mask lets move and, unless null, the nodes of the
         // transforms it lets move (it names the others too).
         static AvatarAnimatorData.Mask Mask(int[] humanoid, int[] nodes = null)
@@ -2372,6 +2841,22 @@ namespace VRVlog.AvatarAnimator.Comparison
                 Data.Targets.Add(new AvatarAnimatorData.Target { Node = Data.Targets.Count, Property = "translation", Channel = "x", Rest = rest });
                 return Data.Targets.Count - 1;
             }
+
+            // A node's rotation, resting at the Euler angles: its four
+            // quaternion targets, the first of which is returned.
+            internal int Turn(double x, double y, double z)
+            {
+                var node = Data.Targets.Count;
+                var rest = Quaternion(x, y, z);
+                for (var k = 0; k < 4; k++)
+                    Data.Targets.Add(new AvatarAnimatorData.Target { Node = node, Property = "rotation", Channel = AvatarAnimatorData.QuaternionChannels[k], Rest = rest[k] });
+                return node;
+            }
+
+            // The tracks that hold a turn at the Euler angles; far: as the
+            // quaternion of the other sign, which is the same rotation.
+            internal (int Target, double Value)[] Turned(int turn, double x, double y, double z, bool far = false) =>
+                Quaternion(x, y, z).Select((value, k) => (turn + k, far ? -value : value)).ToArray();
 
             // A node's first blend shape, which Unity plays on a SkinnedMeshRenderer.
             internal int Morph(int rest)
