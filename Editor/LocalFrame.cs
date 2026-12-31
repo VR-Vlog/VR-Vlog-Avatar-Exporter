@@ -33,11 +33,8 @@ namespace VRVlog.LilToonExporter
         // Whether a curve read in this frame still means the same on the object now.
         internal bool Holds(Transform now, bool isScale) => now.parent == parent || isScale && Same(now.localScale, scale);
 
-        static bool Same(Vector3 a, Vector3 b)
-        {
-            for (var axis = 0; axis < 3; axis++)
-                if (Mathf.Abs(a[axis] - b[axis]) > ScaleTolerance * Mathf.Max(1, Mathf.Abs(b[axis]))) return false;
-            return true;
-        }
+        static bool Same(Vector3 a, Vector3 b) => Same(a.x, b.x) && Same(a.y, b.y) && Same(a.z, b.z);
+
+        static bool Same(float a, float b) => System.Math.Abs(a - b) <= ScaleTolerance * System.Math.Max(1, System.Math.Abs(b));
     }
 }
