@@ -47,12 +47,15 @@ namespace VRVlog.AvatarAnimator.Comparison
             return target.Property == "rotation" && !target.Euler ? t - Array.IndexOf(AvatarAnimatorData.QuaternionChannels, target.Channel) : -1;
         }
 
-        // Unity's Quaternion.Euler: x, y, z and w of the turn by the angles in degrees.
+        // Unity's Quaternion.Euler: x, y, z and w of the turn by the angles in degrees,
+        // as the floats Unity keeps. The last digits of a sine differ between
+        // platforms, and a recording is replayed only against the very data it
+        // was made from, so the case's data must not hold them.
         public static double[] Quaternion(double x, double y, double z)
         {
             double Half(double degrees) => degrees * Math.PI / 360;
             double sx = Math.Sin(Half(x)), cx = Math.Cos(Half(x)), sy = Math.Sin(Half(y)), cy = Math.Cos(Half(y)), sz = Math.Sin(Half(z)), cz = Math.Cos(Half(z));
-            return new[] { sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz };
+            return Array.ConvertAll(new[] { sx * cy * cz + cx * sy * sz, cx * sy * cz - sx * cy * sz, cx * cy * sz - sx * sy * cz, cx * cy * cz + sx * sy * sz }, v => (double)(float)v);
         }
 
         public static readonly string[] Timings = { "60", "30", "jitter" };
