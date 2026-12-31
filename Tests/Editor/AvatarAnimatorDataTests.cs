@@ -1157,15 +1157,18 @@ namespace VRVlog.LilToonExporter.Tests
         // A weight is a float like any other: a layer at half weight mixes it
         // halfway, and of the controllers that write it the one played last
         // (the FX) wins, while a mask, which moves transforms only, does not
-        // hold it back.
+        // hold it back. An FX state that does not write it leaves it to the
+        // gesture with Write Defaults and, without, covers it with the FX's
+        // own value, the rest (M15, measured for other properties).
         [Test]
         public void AnEvaluatorBlendsAConstraintWeightOverTheControllers()
         {
-            AvatarAnimatorData Played(double? fxValue, double? halfValue = null)
+            AvatarAnimatorData Played(double? fxValue, double? halfValue = null, bool writeDefaults = false)
             {
                 var data = new AvatarAnimatorData();
                 var fx = new AvatarAnimatorData.Controller();
                 fx.Layers.Add(Hold("Fx", 0));
+                fx.Layers[0].States[0].WriteDefaults = writeDefaults;
                 if (halfValue != null)
                 {
                     var half = Hold("Half", 2);
@@ -1208,7 +1211,8 @@ namespace VRVlog.LilToonExporter.Tests
                 return evaluator.Values[0];
             }
             Assert.That(Value(Played(.25)), Is.EqualTo(.25).Within(1e-9));
-            Assert.That(Value(Played(null)), Is.EqualTo(1).Within(1e-9));
+            Assert.That(Value(Played(null, writeDefaults: true)), Is.EqualTo(1).Within(1e-9));
+            Assert.That(Value(Played(null)), Is.EqualTo(0).Within(1e-9));
             // 0.75 under a layer of weight 0.5 that writes 0.25: halfway, not either end.
             Assert.That(Value(Played(.75, .25)), Is.EqualTo(.5).Within(1e-9));
         }
