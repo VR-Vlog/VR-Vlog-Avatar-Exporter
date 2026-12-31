@@ -89,6 +89,8 @@ namespace VRVlog.LilToonExporter
             internal UnityEngine.Object Target = null;
             internal string Path = null;
             internal string Property = null;
+            // The frame a position, rotation or scale was read in (null for a visibility).
+            internal LocalFrame? Frame = null;
             internal readonly List<ExpressionAnimationData.Curve> Curves = new List<ExpressionAnimationData.Curve>();
             internal int Node = -1;
         }

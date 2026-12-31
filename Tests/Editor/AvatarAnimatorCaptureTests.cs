@@ -2218,6 +2218,145 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(Omitted(data, "transform"), Is.EqualTo(1));
         }
 
+        // A clip's Transform curves hold values local to the object's parent
+        // when the clip is read. Once the export has put the object under
+        // another parent, as it does for a parent constraint at full weight,
+        // its position and rotation curves are counted as transform and have
+        // no target, so the object keeps the pose the file gives it; a scale
+        // the move left as it was stays. Unity cannot bind the moved object
+        // either, and nothing it shows differs from the app's player.
+        [Test]
+        public void CurvesOfAnObjectTheExportReparentedAreLeftOut()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Jaw", new Vector3(124, 0, 0));
+            Part(avatar, "Jaw point", new Vector3(124, 0, 0));
+            Part(avatar, "Tail", new Vector3(5, 10, 15));
+            var open = Angles(avatar, "Open", "Jaw", new Vector3(100, 20, 0));
+            AnimationUtility.SetEditorCurve(open, Moves("Jaw", "m_LocalPosition.y"), AnimationCurve.Constant(0, 1f / 60, .25f));
+            AnimationUtility.SetEditorCurve(open, Moves("Jaw", "m_LocalScale.x"), AnimationCurve.Constant(0, 1f / 60, 2));
+            foreach (var axis in "xyz") AnimationUtility.SetEditorCurve(open, Moves("Tail", "localEulerAnglesRaw." + axis), AnimationCurve.Constant(0, 1f / 60, 40));
+            var turned = Quaternion.Euler(0, 45, 0);
+            var shut = avatar.Clip("Shut");
+            foreach (var (channel, value) in new[] { ("x", turned.x), ("y", turned.y), ("z", turned.z), ("w", turned.w) })
+                AnimationUtility.SetEditorCurve(shut, Moves("Jaw", "m_LocalRotation." + channel), AnimationCurve.Constant(0, 1f / 60, value));
+            Switch(avatar, Machine(avatar, "Jaw", 1), .25f, true, open, shut);
+            var blend = avatar.Fx.layers.Single(l => l.name == "Blend").stateMachine;
+            blend.RemoveState(blend.states.Single(s => s.state.motion is BlendTree tree && tree.blendType != BlendTreeType.Simple1D).state);
+            AssetDatabase.SaveAssets();
+            var jaw = avatar.Source.transform.Find("Jaw");
+            var point = avatar.Source.transform.Find("Jaw point");
+            var tail = avatar.Source.transform.Find("Tail");
+            var nodes = new Dictionary<GameObject, int>();
+            int Node(GameObject gameObject) => nodes.TryGetValue(gameObject, out var node) ? node : nodes[gameObject] = nodes.Count;
+            (string, string)[] On(AvatarAnimatorData data, Transform transform) =>
+                data.Targets.Where(t => AvatarAnimatorData.IsTransform(t.Property) && t.Node == nodes[transform.gameObject]).Select(t => (t.Property, t.Channel)).ToArray();
+            var turn = new[] { ("rotation", "x"), ("rotation", "y"), ("rotation", "z"), ("rotation", "w") };
+
+            var before = AvatarAnimatorCapture.Capture(avatar.Source, null).Resolve(Node);
+            Assert.That(On(before, jaw), Is.EqualTo(new[] { ("translation", "y") }.Concat(turn).Append(("scale", "x"))));
+
+            // The clips are read before the export moves the object, the file is written after.
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            ExportAttachmentSession.ReparentPreservingPose(jaw, point);
+            var resolved = capture.Resolve(Node);
+            var bindings = capture.Bindings(resolved);
+            var data = AvatarAnimatorData.Read(AvatarAnimatorData.Write(resolved));
+            Assert.That(On(data, jaw), Is.EqualTo(new[] { ("scale", "x") }), "Only the scale, which the move left at 1.");
+            Assert.That(On(data, tail), Is.EqualTo(turn), "An object that kept its parent keeps its curves.");
+            Assert.That(Omitted(data, "transform") - Omitted(before, "transform"), Is.EqualTo(8), "The position, the three angles and the four quaternion channels of Jaw.");
+            Assert.That(Omitted(data, "missingNode"), Is.EqualTo(Omitted(before, "missingNode")));
+            Assert.That(Omitted(data, "rotationMixed"), Is.Zero);
+
+            var result = AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, data, bindings, null);
+            Assert.That(result.Unsupported, Is.Null);
+            Assert.That(result.Moved, Is.EqualTo(1), "Unity binds by path: the scale of the moved object is not compared.");
+            Assert.That(result.Mismatches.Where(m => AvatarAnimatorData.IsTransform(data.Targets[m.Target].Property))
+                .Select(m => $"{m.Input} {m.Frame} T{m.Target} {m.Unity} {m.Evaluator}"), Is.Empty);
+            Assert.That(result.Compared, Is.GreaterThan(1), "The start and the Hat toggle.");
+            Assert.That(Quaternion.Angle(jaw.localRotation, Quaternion.identity), Is.LessThan(.01f), "The object stays on its new parent.");
+
+            // A move that changes the local scale takes the scale curve with it.
+            jaw.SetParent(avatar.Source.transform, true);
+            point.localScale = new Vector3(2, 2, 2);
+            var scaled = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            ExportAttachmentSession.ReparentPreservingPose(jaw, point);
+            Assert.That(jaw.localScale.x, Is.EqualTo(.5f).Within(1e-4f));
+            var halved = scaled.Resolve(Node);
+            Assert.That(On(halved, jaw), Is.Empty);
+            Assert.That(Omitted(halved, "transform") - Omitted(before, "transform"), Is.EqualTo(9), "The scale as well.");
+            Assert.That(Omitted(halved, "missingNode"), Is.EqualTo(Omitted(before, "missingNode")));
+        }
+
+        // Unity binds a curve by the path its object had when the clips were
+        // read. An object the export renamed keeps its parent, so its curves
+        // are written, but Unity no longer moves it: its targets are left out
+        // of the comparison, those the export makes of Euler curves as well.
+        [Test]
+        public void ARenamedObjectWithEulerCurvesIsNotComparedWithUnity()
+        {
+            using var avatar = new AnimatorAvatar();
+            Part(avatar, "Ear", new Vector3(10, 20, 30));
+            AddLayer(avatar, "Ear", Angles(avatar, "Fold", "Ear", new Vector3(-40, 60, 80)));
+            var blend = avatar.Fx.layers.Single(l => l.name == "Blend").stateMachine;
+            blend.RemoveState(blend.states.Single(s => s.state.motion is BlendTree tree && tree.blendType != BlendTreeType.Simple1D).state);
+            AssetDatabase.SaveAssets();
+            var nodes = new Dictionary<GameObject, int>();
+            var capture = AvatarAnimatorCapture.Capture(avatar.Source, null);
+            avatar.Source.transform.Find("Ear").name = "Ear (renamed)";
+            var resolved = capture.Resolve(gameObject => nodes.TryGetValue(gameObject, out var node) ? node : nodes[gameObject] = nodes.Count);
+            var bindings = capture.Bindings(resolved);
+            var data = AvatarAnimatorData.Read(AvatarAnimatorData.Write(resolved));
+            Assert.That(data.Targets.Where(t => t.Property == "rotation").Select(t => (t.Channel, t.Euler)), Is.EqualTo(new[] { ("x", false), ("y", false), ("z", false), ("w", false) }));
+            Assert.That(ClipOf(data, "Ear").Tracks.Count, Is.EqualTo(4));
+
+            var result = AvatarAnimatorCrossCheck.Run(avatar.Source, avatar.Fx, data, bindings, null);
+            Assert.That(result.Unsupported, Is.Null);
+            Assert.That(result.Moved, Is.EqualTo(4));
+            Assert.That(result.Mismatches.Where(m => data.Targets[m.Target].Property == "rotation")
+                .Select(m => $"{m.Input} {m.Frame} T{m.Target} {m.Unity} {m.Evaluator}"), Is.Empty);
+        }
+
+        // In a real export, a part that a parent constraint at full weight
+        // holds on a point becomes a child of that point. A clip of the FX
+        // that turns and moves the part is written without those curves, and
+        // the export's check of the app's player against Unity finds nothing.
+        [Test]
+        public void AnExportLeavesOutTheCurvesOfAPartAParentConstraintHolds()
+        {
+            using var avatar = new AnimatorAvatar();
+            var glasses = avatar.Source.transform.Find("Glasses");
+            var head = avatar.Source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head);
+            var point = new GameObject("Glasses point").transform;
+            point.SetParent(head, false);
+            point.SetPositionAndRotation(glasses.position, Quaternion.Euler(124, 0, 0));
+            glasses.rotation = point.rotation;
+            var constraint = glasses.gameObject.AddComponent<UnityEngine.Animations.ParentConstraint>();
+            constraint.AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = point, weight = 1 });
+            constraint.locked = true;
+            constraint.constraintActive = true;
+            var tilt = Angles(avatar, "Tilt", "Glasses", new Vector3(100, 20, 0));
+            AnimationUtility.SetEditorCurve(tilt, Moves("Glasses", "m_LocalPosition.y"), AnimationCurve.Constant(0, 1f / 60, .25f));
+            AddLayer(avatar, "Tilt", tilt);
+            AssetDatabase.SaveAssets();
+
+            var warnings = new List<string>();
+            var report = new ExportRecoveryReport();
+            var json = Unpacked(GlbDocument.Read(Export(avatar.Source, warnings, report)));
+            var detail = string.Join("\n", warnings);
+            Assert.That(report.Fallbacks.Results.Single(r => r.Category == ConstraintExport.Category).Reason, Is.EqualTo(ConstraintExport.KeptParent), detail);
+            var names = Nodes(json);
+            var node = names.IndexOf("Glasses");
+            var parent = ((List<object>)json["nodes"]).Cast<Dictionary<string, object>>()
+                .Single(each => each.TryGetValue("children", out var children) && ((List<object>)children).Select(Convert.ToInt32).Contains(node));
+            Assert.That((string)parent["name"], Is.EqualTo("Glasses point"), detail);
+            var data = Read(json);
+            Assert.That(data.Targets.Where(t => AvatarAnimatorData.IsTransform(t.Property) && t.Node == node), Is.Empty, detail);
+            Assert.That(Omitted(data, "transform"), Is.EqualTo(4), "The position and the three angles of Glasses.");
+            var note = ExporterLocalization.T(AvatarAnimatorCrossCheck.MismatchNote);
+            Assert.That(warnings.Where(w => w.StartsWith(note.Substring(0, note.IndexOf('{')), StringComparison.Ordinal)), Is.Empty);
+        }
+
         // Renderers that share a material share its target: clips on either
         // move it, and a second curve of the same clip on it is counted.
         [Test]
