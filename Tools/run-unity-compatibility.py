@@ -878,6 +878,7 @@ BEHAVIOR_CASES = {
         'SmallMovesUnderAScaledParentAreKept': 1,
         'HumanoidBonesAreDroppedWithAWarning': 1,
         'BonesAndVisibilityAreWrittenInGltfSpace': 1,
+        'APartTheExportReparentedKeepsOnlyItsScale': 1,
         'TransformsReadBackAsTheClipPose': 1,
         'AFaceThatLosesEveryTrackLeavesTheFileAlone': 1,
         'FacesWithoutBonesOrVisibilityWriteNoTransforms': 1,

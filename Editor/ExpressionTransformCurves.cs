@@ -34,6 +34,7 @@ namespace VRVlog.LilToonExporter
         internal const string HumanoidWarning = "表情が動かすHumanoidのボーンは書き出しません: ";
         internal const string UnmappedWarning = "書き出すノードに結び付かない表情のボーンと表示の変化は書き出しません: ";
         internal const string HiddenShownWarning = "書き出さないオブジェクトを表示する表情は表示の変化をまとめて書き出しません: ";
+        internal const string ReparentedWarning = "書き出しで親が変わったボーンは、表情で動かさないようにしました: ";
 
         internal sealed class Reading
         {
@@ -123,7 +124,7 @@ namespace VRVlog.LilToonExporter
                         throw new InvalidOperationException("BlendShape以外の変化を含む表情アニメーションです: " + path + " / " + property);
                     rotated.Add(target, property);
                 }
-                var track = new VrmMenuExpressions.TransformTrack { Target = target.gameObject, Path = path, Property = property };
+                var track = new VrmMenuExpressions.TransformTrack { Target = target.gameObject, Path = path, Property = property, Frame = new LocalFrame(target) };
                 track.Curves.AddRange(curves);
                 reading.Tracks.Add(track);
             }
@@ -264,8 +265,11 @@ namespace VRVlog.LilToonExporter
         }
 
         // Binds every track to its output node. Tracks without one are left
-        // out with a warning. A face that shows an object the VRM leaves out
-        // loses all its visibility tracks, so it never shows half of a switch.
+        // out with a warning, and so is a position or rotation of a bone the
+        // export has put under another parent since the clip was read, whose
+        // values no longer mean the same (LocalFrame). A face that shows an
+        // object the VRM leaves out loses all its visibility tracks, so it
+        // never shows half of a switch.
         internal static void Resolve(IEnumerable<VrmMenuExpressions.Expression> expressions, Func<GameObject, int> outputNode, Transform root,
             ICollection<string> warnings)
         {
@@ -283,6 +287,7 @@ namespace VRVlog.LilToonExporter
                 var hidden = expression.Transforms.Where(track => track.Property == ExpressionTransformAnimation.Active && Alive(track) && !Exported(track) && Shows(track))
                     .Select(track => track.Path).Distinct().OrderBy(path => path, StringComparer.Ordinal).ToArray();
                 var unmapped = new SortedSet<string>(StringComparer.Ordinal);
+                var reparented = new SortedSet<string>(StringComparer.Ordinal);
                 var kept = new List<VrmMenuExpressions.TransformTrack>();
                 foreach (var track in expression.Transforms)
                 {
@@ -294,6 +299,11 @@ namespace VRVlog.LilToonExporter
                     }
                     var node = Alive(track) ? outputNode((GameObject)track.Target) : -1;
                     if (node < 0) { unmapped.Add(track.Path); continue; }
+                    if (track.Frame is LocalFrame frame && !frame.Holds(((GameObject)track.Target).transform, track.Property == ExpressionTransformAnimation.Scale))
+                    {
+                        reparented.Add(track.Path);
+                        continue;
+                    }
                     track.Node = node;
                     kept.Add(track);
                 }
@@ -301,6 +311,7 @@ namespace VRVlog.LilToonExporter
                 expression.Transforms.AddRange(kept);
                 if (hidden.Length > 0) messages.Add((expression.Name, ExporterLocalization.T(HiddenShownWarning) + string.Join(", ", hidden)));
                 if (unmapped.Count > 0) messages.Add((expression.Name, ExporterLocalization.T(UnmappedWarning) + string.Join(", ", unmapped)));
+                if (reparented.Count > 0) messages.Add((expression.Name, ExporterLocalization.T(ReparentedWarning) + string.Join(", ", reparented)));
             }
             foreach (var group in messages.GroupBy(message => message.Message, StringComparer.Ordinal))
                 warnings?.Add(string.Join(", ", group.Select(message => message.Name).Distinct()) + ": " + group.Key);

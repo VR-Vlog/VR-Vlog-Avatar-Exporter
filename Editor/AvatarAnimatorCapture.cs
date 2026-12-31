@@ -141,6 +141,9 @@ namespace VRVlog.LilToonExporter
         // The path under the root each curve's object had when the clips were
         // read; the export may rename or move it before the cross-check.
         readonly Dictionary<GameObject, string> pathAtRead = new Dictionary<GameObject, string>();
+        // The frame the values of each object's Transform curves are in: its
+        // parent and local scale when the clips were read (Reframed).
+        readonly Dictionary<GameObject, LocalFrame> frameAtRead = new Dictionary<GameObject, LocalFrame>();
         // The float parameter curves of each clip, by parameter index.
         readonly List<List<(int Parameter, ExpressionAnimationData.Curve Curve)>> clipParameterTracks = new List<List<(int, ExpressionAnimationData.Curve)>>();
         // The FX parameters a clip of the controller animates. Unity holds each
@@ -812,7 +815,7 @@ namespace VRVlog.LilToonExporter
                 {
                     // Unity adds an additive layer's Transform curves to the pose,
                     // which a player blending floats does not do.
-                    if (additiveClips.Contains(i)) { transformLost++; continue; }
+                    if (additiveClips.Contains(i) || Reframed(index)) { transformLost++; continue; }
                     if (transformMap[index] < 0) { missing++; continue; }
                     if (data.Clips[i].Tracks.Count >= AvatarAnimatorData.MaximumTracksPerClip) { transformLost++; continue; }
                     var track = new AvatarAnimatorData.Track { Target = transformMap[index] };
@@ -901,10 +904,13 @@ namespace VRVlog.LilToonExporter
         // Resolve). On a node that quaternion curves move
         // too, a clip that moves it both ways itself, or that the new keys
         // would take past the limit, has the node's rotation curves left out:
-        // mixed counts them, as rotationMixed.
+        // mixed counts them, as rotationMixed. A curve whose object the export
+        // has put under another parent since the clips were read has no
+        // target either (Reframed); Build counts it as transform.
         int[] TransformTargets(Func<GameObject, int> node, out List<(int Transform, ExpressionAnimationData.Curve Curve)>[] tracks, out int mixed)
         {
-            bool IsRotation(int i) => transforms[i].Moves.Property == "rotation" && transforms[i].Object != null;
+            // The curves of an object the export gave another parent stay as read and go with no target (Reframed).
+            bool IsRotation(int i) => transforms[i].Moves.Property == "rotation" && transforms[i].Object != null && !Reframed(i);
             // The objects with a node that an Euler curve turns, in the order read, and those a
             // quaternion curve turns. Without a node the curves stay, each counted as missingNode.
             var turnedObjects = new List<GameObject>();
@@ -965,7 +971,7 @@ namespace VRVlog.LilToonExporter
             for (var i = 0; i < transforms.Count; i++)
             {
                 var gameObject = transforms[i].Object;
-                var index = gameObject == null || !played.Contains(i) ? -1 : node(gameObject);
+                var index = gameObject == null || !played.Contains(i) || Reframed(i) ? -1 : node(gameObject);
                 map[i] = -1;
                 if (index >= 0) order.Add((i, index));
             }
@@ -2501,9 +2507,26 @@ namespace VRVlog.LilToonExporter
         {
             if (transformIndex.TryGetValue((gameObject, moves), out var index)) return index;
             transformIndex[(gameObject, moves)] = transforms.Count;
-            pathAtRead[gameObject] = AnimationUtility.CalculateTransformPath(gameObject.transform, root.transform);
+            // Taken once, when a clip is read: Build asks again for the
+            // quaternion targets of Euler curves, after the export may have
+            // renamed or moved the object.
+            if (!frameAtRead.ContainsKey(gameObject))
+            {
+                pathAtRead[gameObject] = AnimationUtility.CalculateTransformPath(gameObject.transform, root.transform);
+                frameAtRead[gameObject] = new LocalFrame(gameObject.transform);
+            }
             transforms.Add((gameObject, moves));
             return transforms.Count - 1;
+        }
+
+        // Whether a Transform curve's values no longer mean what they did when
+        // its clip was read, the export having put its object under another
+        // parent since (LocalFrame). Such a curve is left out, counted as
+        // transform, and the object keeps the pose the file gives it.
+        bool Reframed(int transform)
+        {
+            var (gameObject, moves) = transforms[transform];
+            return gameObject != null && frameAtRead.TryGetValue(gameObject, out var frame) && !frame.Holds(gameObject.transform, moves.Property == "scale");
         }
 
         HashSet<Transform> HumanoidBoneSet()

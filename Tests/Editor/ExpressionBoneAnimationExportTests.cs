@@ -270,6 +270,43 @@ namespace VRVlog.LilToonExporter.Tests
             Assert.That(warnings, Does.Contain("Prop: " + ExporterLocalization.T(ExpressionTransformCurves.HiddenShownWarning) + "Hidden prop"), detail);
         }
 
+        // A part that a parent constraint at full weight holds on a point
+        // becomes a child of that point in the file. A face's position and
+        // rotation of the part are local to the parent it had when the clip
+        // was read, so they are left out with a warning and the part stays on
+        // the point; its scale, which the move left as it was, is written.
+        [Test]
+        public void APartTheExportReparentedKeepsOnlyItsScale()
+        {
+            using var scene = new Scene();
+            var source = scene.Fixture.Source;
+            var charm = new GameObject("Charm", typeof(MeshFilter), typeof(MeshRenderer));
+            charm.transform.SetParent(source.transform, false);
+            charm.GetComponent<MeshFilter>().sharedMesh = scene.Fixture.Mesh;
+            charm.GetComponent<MeshRenderer>().sharedMaterial = source.GetComponentInChildren<SkinnedMeshRenderer>().sharedMaterial;
+            var point = new GameObject("Charm point").transform;
+            point.SetParent(source.GetComponent<Animator>().GetBoneTransform(HumanBodyBones.Head), false);
+            point.SetPositionAndRotation(charm.transform.position, Quaternion.Euler(124, 0, 0));
+            charm.transform.rotation = point.rotation;
+            var constraint = charm.AddComponent<UnityEngine.Animations.ParentConstraint>();
+            constraint.AddSource(new UnityEngine.Animations.ConstraintSource { sourceTransform = point, weight = 1 });
+            constraint.locked = true;
+            constraint.constraintActive = true;
+            var tilt = scene.Add(Clip("Tilt", Held(Bone("Charm", "localEulerAnglesRaw.y"), 30), Held(Bone("Charm", "m_LocalPosition.x"), .02f),
+                Held(Bone("Charm", "m_LocalScale.x"), 2)));
+            var warnings = new List<string>();
+            var bytes = scene.Export(warnings, tilt);
+            var detail = string.Join("\n", warnings);
+            var json = GlbDocument.Read(bytes).Json;
+            var node = NodeNamed(json, "Charm");
+            Assert.That(((List<object>)At((List<object>)json["nodes"], NodeNamed(json, "Charm point"))["children"]).Select(Convert.ToInt32), Does.Contain(node), detail);
+            var extension = Extension(bytes);
+            var transforms = ExpressionAnimationData.ReadTransforms(extension, ExpressionAnimationData.ReadDocument(extension));
+            Assert.That(transforms.Single(t => t.Expression == "Tilt").Tracks.Select(t => t.Node + ":" + t.Property),
+                Is.EqualTo(new[] { node + ":" + ExpressionTransformAnimation.Scale }), detail);
+            Assert.That(warnings, Does.Contain("Tilt: " + ExporterLocalization.T(ExpressionTransformCurves.ReparentedWarning) + "Charm"), detail);
+        }
+
         // The app reads transforms back into Unity with translation (-x, y, z),
         // Quaternion.Euler(x, -y, -z), rotation (x, -y, -z, w) and the scale as
         // is. Read that way, the file plays the pose the clip plays in Unity.
