@@ -158,10 +158,6 @@ namespace VRVlog.LilToonExporter
 
             var name = string.IsNullOrWhiteSpace(job.name) ? avatar.name : job.name.Trim();
             var written = false;
-            // The export remembers the author for the windows of this PC, which
-            // the avatar's own project shares: leave it as the user set it.
-            var identity = ExportAuthor.Identity(avatar);
-            var remembered = ExportAuthor.Remembered(identity);
             // Nothing is made lighter. The level the board had chosen for the
             // avatar is put back afterwards.
             var settings = ExportSettingsStore.Load(avatar);
@@ -172,7 +168,9 @@ namespace VRVlog.LilToonExporter
             try
             {
                 board = ExperimentalExpressionCaptureWindow.PrepareHidden(avatar);
-                var error = board.TransferExport(name, author, settings.License.Copy(), destination, () => written = true, false);
+                // The remembered author is shared with the avatar's own project
+                // on this PC: leave it as the user set it.
+                var error = board.TransferExport(name, author, settings.License.Copy(), destination, () => written = true, false, false);
                 if (!written || !File.Exists(destination))
                     return new Line { state = "failed", code = ExportFailed, error = string.IsNullOrEmpty(error) ? "no file was written" : error };
                 return new Line
@@ -188,18 +186,10 @@ namespace VRVlog.LilToonExporter
             finally
             {
                 if (board != null) Object.DestroyImmediate(board);
-                Restore(identity, remembered);
                 settings = ExportSettingsStore.Load(avatar);
                 settings.Lightweight = chosen;
                 ExportSettingsStore.Save(avatar, settings);
             }
-        }
-
-        static void Restore(string identity, string author)
-        {
-            if (string.IsNullOrEmpty(identity)) return;
-            if (ExportAuthor.IsValid(author)) ExportAuthor.Remember(identity, author);
-            else EditorPrefs.DeleteKey(ExportAuthor.PreferencePrefix + identity);
         }
 
         // The avatar of the job: a prefab is placed in an empty scene, as a user

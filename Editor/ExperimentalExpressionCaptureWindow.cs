@@ -2579,7 +2579,8 @@ namespace VRVlog.LilToonExporter
         // quick transfer passes false, so what the export worked around is not
         // listed in a window after the transfer and goes to the Console instead, and a
         // board that blocks the export also says why.
-        internal string TransferExport(string name, string author, AvatarLicenseOptions license, string destination, Action saved, bool interactive = true)
+        // remember: false leaves the author remembered for the avatar as it is, for a caller no user is at.
+        internal string TransferExport(string name, string author, AvatarLicenseOptions license, string destination, Action saved, bool interactive = true, bool remember = true)
         {
             if (saved == null) throw new ArgumentNullException(nameof(saved));
             if (session == null) return ExporterLocalization.T(AppTransferExport.BoardClosed);
@@ -2590,7 +2591,7 @@ namespace VRVlog.LilToonExporter
             // source once, and Export hashes it again as it writes.
             ExportRecoverySession recovery;
             using (ExperimentalExpressionCaptureSession.Batch())
-                recovery = Save(destination, name, author, (license ?? new AvatarLicenseOptions()).Copy(), interactive, saved);
+                recovery = Save(destination, name, author, (license ?? new AvatarLicenseOptions()).Copy(), interactive, saved, remember: remember);
             return recovery == null ? null : recovery.Failure?.Message ?? "";
         }
 
@@ -2623,7 +2624,7 @@ namespace VRVlog.LilToonExporter
         // only the dialogs and the Console text, not what is written.
         // savedTo (a file saved from the transfer screen) is told instead of this window's status line.
         ExportRecoverySession Save(string path, string name, string targetAuthor, AvatarLicenseOptions license, bool interactive, Action written,
-            Action<string, int> savedTo = null)
+            Action<string, int> savedTo = null, bool remember = true)
         {
             if (excludedObjectEdits != null) throw new InvalidOperationException(ExporterLocalization.T("書き出さないオブジェクトがプレビューに反映されていません"));
             if (GimmicksPending) throw new InvalidOperationException(ExporterLocalization.T(GimmicksPendingReason));
@@ -2647,7 +2648,7 @@ namespace VRVlog.LilToonExporter
             }
             var sourceChecked = true;
             var target = session;
-            ExportAuthor.Remember(target.Source, targetAuthor);
+            if (remember) ExportAuthor.Remember(target.Source, targetAuthor);
             var blink = ExportBlinkOptions();
             var level = Lightweight;
             var highTier = HighQualityTier;
