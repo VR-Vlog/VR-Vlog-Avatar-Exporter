@@ -158,19 +158,15 @@ namespace VRVlog.LilToonExporter
 
             var name = string.IsNullOrWhiteSpace(job.name) ? avatar.name : job.name.Trim();
             var written = false;
-            // Nothing is made lighter. The level the board had chosen for the
-            // avatar is put back afterwards.
-            var settings = ExportSettingsStore.Load(avatar);
-            var chosen = settings.Lightweight;
-            settings.Lightweight = LightweightLevel.None;
-            ExportSettingsStore.Save(avatar, settings);
+            // Nothing is made lighter, whatever level the avatar saved.
+            var license = ExportSettingsStore.Load(avatar).License.Copy();
             ExperimentalExpressionCaptureWindow board = null;
             try
             {
-                board = ExperimentalExpressionCaptureWindow.PrepareHidden(avatar);
+                board = ExperimentalExpressionCaptureWindow.PrepareHidden(avatar, LightweightLevel.None);
                 // The remembered author is shared with the avatar's own project
                 // on this PC: leave it as the user set it.
-                var error = board.TransferExport(name, author, settings.License.Copy(), destination, () => written = true, false, false);
+                var error = board.TransferExport(name, author, license, destination, () => written = true, false, false);
                 if (!written || !File.Exists(destination))
                     return new Line { state = "failed", code = ExportFailed, error = string.IsNullOrEmpty(error) ? "no file was written" : error };
                 return new Line
@@ -186,9 +182,6 @@ namespace VRVlog.LilToonExporter
             finally
             {
                 if (board != null) Object.DestroyImmediate(board);
-                settings = ExportSettingsStore.Load(avatar);
-                settings.Lightweight = chosen;
-                ExportSettingsStore.Save(avatar, settings);
             }
         }
 

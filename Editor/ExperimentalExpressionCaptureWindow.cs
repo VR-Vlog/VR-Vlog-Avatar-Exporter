@@ -46,7 +46,10 @@ namespace VRVlog.LilToonExporter
         // 軽量化: LightweightLevels.Default for a new board and for another avatar; the avatar's saved choice applies on preparing.
         // 軽量化 is the avatar's saved level, so a choice made in the quick
         // transfer while the board is open is what the board shows and exports.
-        LightweightLevel Lightweight => source != null ? SavedSettings().Lightweight : LightweightLevels.Default;
+        LightweightLevel Lightweight => lightweightForRun ?? (source != null ? SavedSettings().Lightweight : LightweightLevels.Default);
+        // The level of a caller that writes with its own, set on its hidden board
+        // only. The avatar's saved choice is neither read nor written then.
+        [NonSerialized] LightweightLevel? lightweightForRun;
         // モデルの品質: on for a new board and for another avatar, like 軽量化.
         bool HighQualityTier => source == null || SavedSettings().HighQualityTier;
         // 視線の動く範囲 the export writes; the section edits it and saves it for the avatar.
@@ -228,12 +231,13 @@ namespace VRVlog.LilToonExporter
         // "通常" would, never shown. Its export is what "通常" exports when
         // nothing on the board is touched. The caller destroys it; a failed
         // or canceled preparation destroys it here and throws.
-        internal static ExperimentalExpressionCaptureWindow PrepareHidden(GameObject avatar)
+        internal static ExperimentalExpressionCaptureWindow PrepareHidden(GameObject avatar, LightweightLevel? lightweight = null)
         {
             var window = CreateInstance<ExperimentalExpressionCaptureWindow>();
             try
             {
                 window.PrepareForTransfer(avatar);
+                window.lightweightForRun = lightweight;
                 window.Prepare();
                 return window;
             }

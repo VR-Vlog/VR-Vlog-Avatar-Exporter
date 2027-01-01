@@ -177,7 +177,7 @@ namespace VRVlog.LilToonExporter.Tests
 
                 AssertWritten(lines[1], "Placed 1", "SampleAuthor");
                 Assert.That(ExportAuthor.Remembered(identity), Is.EqualTo("KeptAuthor"));
-                // The run writes without lightening and puts the level back.
+                // The run writes without lightening and leaves the saved level.
                 Assert.That(ExportSettingsStore.Load(GameObject.Find("Placed 1")).Lightweight, Is.EqualTo(LightweightLevel.Standard));
             }
             finally
