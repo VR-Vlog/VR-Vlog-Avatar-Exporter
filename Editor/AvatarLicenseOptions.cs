@@ -20,6 +20,12 @@ namespace VRVlog.LilToonExporter
         public string CopyrightInformation = "";
         public string ThirdPartyLicenses = "";
 
+        internal bool IsValid() =>
+            Enum.IsDefined(typeof(AvatarPermissionType), AvatarPermission) &&
+            Enum.IsDefined(typeof(CommercialUsageType), CommercialUsage) &&
+            Enum.IsDefined(typeof(CreditNotationType), CreditNotation) &&
+            Enum.IsDefined(typeof(ModificationType), Modification);
+
         internal AvatarLicenseOptions Copy() => new AvatarLicenseOptions
         {
             AvatarPermission = AvatarPermission,

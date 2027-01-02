@@ -34,6 +34,8 @@ namespace VRVlog.LilToonExporter
     // caller can follow the run: {"key","state":"started"}, then
     // {"key","state":"done","file",...} or {"key","state":"failed","code","error"}.
     // {"state":"finished"} is the last line of a run that reached its end.
+    // Version 2 takes the reviewed name, author, license and local-terms
+    // confirmation per job, and writes nothing for a job that lacks any of them.
     public static class BatchExport
     {
         internal const string RequestArgument = "-vrvlogBatchExport";
@@ -41,6 +43,10 @@ namespace VRVlog.LilToonExporter
         internal const string NotFound = "not_found";
         internal const string NoAuthor = "no_author";
         internal const string ExportFailed = "export_failed";
+        internal const string InvalidMetadata = "invalid_metadata";
+        internal const int LocalConsentVersion = 1;
+        // The caller shows this text for LocalConsentVersion before it asks.
+        internal const string LocalConsentText = "元の利用規約に従って、このPCに取り込みます";
 
         [Serializable]
         internal sealed class Request
@@ -60,6 +66,9 @@ namespace VRVlog.LilToonExporter
             public string fileId;
             public string name;
             public string author;
+            public AvatarLicenseOptions license;
+            public int consentVersion;
+            public bool acceptedLocalTerms;
         }
 
         [Serializable]
@@ -99,7 +108,7 @@ namespace VRVlog.LilToonExporter
 
         internal static void Run(Request request)
         {
-            if (request == null || request.version != 1 || request.jobs == null || string.IsNullOrEmpty(request.output))
+            if (request == null || (request.version != 1 && request.version != 2) || request.jobs == null || string.IsNullOrEmpty(request.output))
                 throw new ArgumentException("unsupported request");
             Directory.CreateDirectory(request.output);
             var results = Path.Combine(request.output, ResultsName);
@@ -148,6 +157,15 @@ namespace VRVlog.LilToonExporter
         {
             var avatar = Open(job);
             if (avatar == null) return new Line { state = "failed", code = NotFound, error = job.asset };
+
+            if (request.version == 2)
+            {
+                if (!ExportAuthor.IsValid(job.author))
+                    return new Line { state = "failed", code = NoAuthor, error = ExportAuthor.Required };
+                if (string.IsNullOrWhiteSpace(job.name) || !job.acceptedLocalTerms
+                    || job.consentVersion != LocalConsentVersion || job.license?.IsValid() != true)
+                    return new Line { state = "failed", code = InvalidMetadata };
+            }
             if (!avatar.activeSelf) avatar.SetActive(true);
             for (var parent = avatar.transform.parent; parent != null; parent = parent.parent)
                 if (!parent.gameObject.activeSelf) parent.gameObject.SetActive(true);
@@ -159,7 +177,7 @@ namespace VRVlog.LilToonExporter
             var name = string.IsNullOrWhiteSpace(job.name) ? avatar.name : job.name.Trim();
             var written = false;
             // Nothing is made lighter, whatever level the avatar saved.
-            var license = ExportSettingsStore.Load(avatar).License.Copy();
+            var license = request.version == 2 ? job.license.Copy() : ExportSettingsStore.Load(avatar).License.Copy();
             ExperimentalExpressionCaptureWindow board = null;
             try
             {
