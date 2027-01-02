@@ -51,13 +51,7 @@ namespace VRVlog.LilToonExporter.Tests
             request.output = folder;
             BatchExport.Run(request);
             return File.ReadAllLines(Path.Combine(folder, BatchExport.ResultsName))
-                .Select(ParseLine).ToList();
-        }
-
-        static BatchExport.Line ParseLine(string json)
-        {
-            var line = JsonUtility.FromJson<BatchExport.Line>(json);
-            return line.state == "metadata" ? JsonUtility.FromJson<BatchExport.MetadataLine>(json) : line;
+                .Select(line => JsonUtility.FromJson<BatchExport.Line>(line)).ToList();
         }
 
         // The fixture avatar with its mesh, material and rig saved as assets, so
@@ -148,41 +142,6 @@ namespace VRVlog.LilToonExporter.Tests
             using var fixture = new AttachmentConnectionTests.Fixture();
             var lines = Run("RequestAuthor", new BatchExport.Job { key = "a", asset = SavePrefab(fixture) });
             AssertWritten(lines[1], "Avatar", "RequestAuthor");
-        }
-
-        [Test]
-        public void MetadataInspectionReadsSavedPrefabFieldsWithoutExporting()
-        {
-            using var fixture = new AttachmentConnectionTests.Fixture();
-            var path = SavePrefab(fixture);
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-            var identity = ExportAuthor.Identity(prefab);
-            var authorKey = ExportAuthor.PreferencePrefix + identity;
-            bool hadAuthor = EditorPrefs.HasKey(authorKey);
-            string previousAuthor = EditorPrefs.GetString(authorKey);
-            try
-            {
-                ExportAuthor.Remember(identity, "StoredAuthor");
-                var settings = ExportSettingsStore.Load(prefab);
-                settings.License.OtherLicenseUrl = "https://example.org/terms";
-                ExportSettingsStore.Save(prefab, settings);
-                ExportSettingsStore.SaveTransferName(prefab, "StoredName");
-                var result = (BatchExport.MetadataLine)Run(new BatchExport.Request
-                {
-                    version = 2, inspectMetadata = true, jobs = new[] { new BatchExport.Job { asset = path } },
-                })[1];
-                Assert.That(result.state, Is.EqualTo("metadata"));
-                Assert.That(result.name, Is.EqualTo("StoredName"));
-                Assert.That(result.author, Is.EqualTo("StoredAuthor"));
-                Assert.That(result.license.OtherLicenseUrl, Is.EqualTo("https://example.org/terms"));
-                Assert.That(result.consentVersion, Is.EqualTo(BatchExport.LocalConsentVersion));
-                Assert.That(Directory.GetFiles(folder, "*.vrm"), Is.Empty);
-            }
-            finally
-            {
-                if (hadAuthor) EditorPrefs.SetString(authorKey, previousAuthor);
-                else EditorPrefs.DeleteKey(authorKey);
-            }
         }
 
         [Test]

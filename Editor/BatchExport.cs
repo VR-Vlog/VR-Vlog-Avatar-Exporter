@@ -34,8 +34,8 @@ namespace VRVlog.LilToonExporter
     // caller can follow the run: {"key","state":"started"}, then
     // {"key","state":"done","file",...} or {"key","state":"failed","code","error"}.
     // {"state":"finished"} is the last line of a run that reached its end.
-    // Version 2 can inspect the saved metadata without exporting. An export
-    // then takes the reviewed name, author, license and consent revision per job.
+    // Version 2 takes the reviewed name, author, license and local-terms
+    // confirmation per job, and writes nothing for a job that lacks any of them.
     public static class BatchExport
     {
         internal const string RequestArgument = "-vrvlogBatchExport";
@@ -45,6 +45,7 @@ namespace VRVlog.LilToonExporter
         internal const string ExportFailed = "export_failed";
         internal const string InvalidMetadata = "invalid_metadata";
         internal const int LocalConsentVersion = 1;
+        // The caller shows this text for LocalConsentVersion before it asks.
         internal const string LocalConsentText = "元の利用規約に従って、このPCに取り込みます";
 
         [Serializable]
@@ -54,7 +55,6 @@ namespace VRVlog.LilToonExporter
             public string author;
             public string output;
             public Job[] jobs;
-            public bool inspectMetadata;
         }
 
         [Serializable]
@@ -72,7 +72,7 @@ namespace VRVlog.LilToonExporter
         }
 
         [Serializable]
-        internal class Line
+        internal sealed class Line
         {
             public string key;
             public string state;
@@ -84,15 +84,6 @@ namespace VRVlog.LilToonExporter
             public int omittedStages;
             public string[] notes;
             public double seconds;
-        }
-
-        [Serializable]
-        internal sealed class MetadataLine : Line
-        {
-            public string author;
-            public AvatarLicenseOptions license;
-            public int consentVersion;
-            public string consentText;
         }
 
         public static void Run()
@@ -117,8 +108,7 @@ namespace VRVlog.LilToonExporter
 
         internal static void Run(Request request)
         {
-            if (request == null || (request.version != 1 && request.version != 2) ||
-                (request.version == 1 && request.inspectMetadata) || request.jobs == null || string.IsNullOrEmpty(request.output))
+            if (request == null || (request.version != 1 && request.version != 2) || request.jobs == null || string.IsNullOrEmpty(request.output))
                 throw new ArgumentException("unsupported request");
             Directory.CreateDirectory(request.output);
             var results = Path.Combine(request.output, ResultsName);
@@ -167,23 +157,6 @@ namespace VRVlog.LilToonExporter
         {
             var avatar = Open(job);
             if (avatar == null) return new Line { state = "failed", code = NotFound, error = job.asset };
-
-            if (request.inspectMetadata)
-            {
-                // A temporary prefab instance has no saved scene identity.
-                var asset = job.asset.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)
-                    ? null : PrefabUtility.GetCorrespondingObjectFromSourceAtPath(avatar, job.asset);
-                var source = asset != null ? asset : avatar;
-                return new MetadataLine
-                {
-                    state = "metadata",
-                    name = ExportSettingsStore.LoadTransferName(source) ?? source.name,
-                    author = ExportAuthor.Remembered(source),
-                    license = ExportSettingsStore.Load(source).License.Copy(),
-                    consentVersion = LocalConsentVersion,
-                    consentText = LocalConsentText,
-                };
-            }
 
             if (request.version == 2)
             {
