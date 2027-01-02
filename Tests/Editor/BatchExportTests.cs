@@ -44,10 +44,20 @@ namespace VRVlog.LilToonExporter.Tests
         }
 
         List<BatchExport.Line> Run(string author, params BatchExport.Job[] jobs)
+            => Run(new BatchExport.Request { version = 1, author = author, jobs = jobs });
+
+        List<BatchExport.Line> Run(BatchExport.Request request)
         {
-            BatchExport.Run(new BatchExport.Request { version = 1, author = author, output = folder, jobs = jobs });
+            request.output = folder;
+            BatchExport.Run(request);
             return File.ReadAllLines(Path.Combine(folder, BatchExport.ResultsName))
-                .Select(line => JsonUtility.FromJson<BatchExport.Line>(line)).ToList();
+                .Select(ParseLine).ToList();
+        }
+
+        static BatchExport.Line ParseLine(string json)
+        {
+            var line = JsonUtility.FromJson<BatchExport.Line>(json);
+            return line.state == "metadata" ? JsonUtility.FromJson<BatchExport.MetadataLine>(json) : line;
         }
 
         // The fixture avatar with its mesh, material and rig saved as assets, so
@@ -102,7 +112,7 @@ namespace VRVlog.LilToonExporter.Tests
         public void UnsupportedRequestIsRefused()
         {
             var jobs = new BatchExport.Job[0];
-            Assert.Throws<ArgumentException>(() => BatchExport.Run(new BatchExport.Request { version = 2, output = folder, jobs = jobs }));
+            Assert.Throws<ArgumentException>(() => BatchExport.Run(new BatchExport.Request { version = 3, output = folder, jobs = jobs }));
             Assert.Throws<ArgumentException>(() => BatchExport.Run(new BatchExport.Request { version = 1, output = "", jobs = jobs }));
             Assert.Throws<ArgumentException>(() => BatchExport.Run(new BatchExport.Request { version = 1, output = folder }));
             Assert.That(Directory.Exists(folder), Is.False);
@@ -138,6 +148,85 @@ namespace VRVlog.LilToonExporter.Tests
             using var fixture = new AttachmentConnectionTests.Fixture();
             var lines = Run("RequestAuthor", new BatchExport.Job { key = "a", asset = SavePrefab(fixture) });
             AssertWritten(lines[1], "Avatar", "RequestAuthor");
+        }
+
+        [Test]
+        public void MetadataInspectionReadsSavedPrefabFieldsWithoutExporting()
+        {
+            using var fixture = new AttachmentConnectionTests.Fixture();
+            var path = SavePrefab(fixture);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            var identity = ExportAuthor.Identity(prefab);
+            var authorKey = ExportAuthor.PreferencePrefix + identity;
+            bool hadAuthor = EditorPrefs.HasKey(authorKey);
+            string previousAuthor = EditorPrefs.GetString(authorKey);
+            try
+            {
+                ExportAuthor.Remember(identity, "StoredAuthor");
+                var settings = ExportSettingsStore.Load(prefab);
+                settings.License.OtherLicenseUrl = "https://example.org/terms";
+                ExportSettingsStore.Save(prefab, settings);
+                ExportSettingsStore.SaveTransferName(prefab, "StoredName");
+                var result = (BatchExport.MetadataLine)Run(new BatchExport.Request
+                {
+                    version = 2, inspectMetadata = true, jobs = new[] { new BatchExport.Job { asset = path } },
+                })[1];
+                Assert.That(result.state, Is.EqualTo("metadata"));
+                Assert.That(result.name, Is.EqualTo("StoredName"));
+                Assert.That(result.author, Is.EqualTo("StoredAuthor"));
+                Assert.That(result.license.OtherLicenseUrl, Is.EqualTo("https://example.org/terms"));
+                Assert.That(result.consentVersion, Is.EqualTo(BatchExport.LocalConsentVersion));
+                Assert.That(Directory.GetFiles(folder, "*.vrm"), Is.Empty);
+            }
+            finally
+            {
+                if (hadAuthor) EditorPrefs.SetString(authorKey, previousAuthor);
+                else EditorPrefs.DeleteKey(authorKey);
+            }
+        }
+
+        [Test]
+        public void ReviewedMetadataIsWrittenOnlyAfterExplicitConsent()
+        {
+            using var fixture = new AttachmentConnectionTests.Fixture();
+            var path = SavePrefab(fixture);
+            var options = new AvatarLicenseOptions
+            {
+                AllowRedistribution = true, CopyrightInformation = "Copyright example",
+                OtherLicenseUrl = "https://example.org/terms",
+            };
+            var lines = Run(new BatchExport.Request
+            {
+                version = 2,
+                jobs = new[]
+                {
+                    new BatchExport.Job
+                    {
+                        asset = path, author = "Author", name = "Name", license = options,
+                        consentVersion = BatchExport.LocalConsentVersion,
+                    },
+                    new BatchExport.Job { asset = path, author = "Author", name = "Name", license = options, acceptedLocalTerms = true },
+                    new BatchExport.Job
+                    {
+                        asset = path, author = "Author", name = "Name", license = options,
+                        consentVersion = BatchExport.LocalConsentVersion + 1, acceptedLocalTerms = true,
+                    },
+                    new BatchExport.Job
+                    {
+                        asset = path, author = "Author", name = "Name", license = options,
+                        consentVersion = BatchExport.LocalConsentVersion, acceptedLocalTerms = true,
+                    },
+                },
+            });
+            Assert.That(lines[1].code, Is.EqualTo(BatchExport.InvalidMetadata));
+            Assert.That(lines[3].code, Is.EqualTo(BatchExport.InvalidMetadata));
+            Assert.That(lines[5].code, Is.EqualTo(BatchExport.InvalidMetadata));
+            Assert.That(Directory.GetFiles(folder, "*.vrm").Length, Is.EqualTo(1));
+            AssertWritten(lines[7], "Name", "Author");
+            var meta = Meta(lines[7].file);
+            Assert.That(meta["allowRedistribution"], Is.EqualTo(true));
+            Assert.That(meta["copyrightInformation"], Is.EqualTo("Copyright example"));
+            Assert.That(meta["otherLicenseUrl"], Is.EqualTo("https://example.org/terms"));
         }
 
         [TestCase(false)]
